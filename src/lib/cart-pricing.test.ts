@@ -3,12 +3,14 @@ import { priceCart, repriceForReminder } from './cart-pricing';
 
 // The riddles book launch price runs 12.11 to the end of November 2026.
 const DURING = Date.parse('2026-11-20T12:00:00+02:00');
-const AFTER = Date.parse('2026-12-01T09:00:00+02:00');
+// After the launch price and the Hanukkah sale both.
+const AFTER = Date.parse('2026-12-16T09:00:00+02:00');
 // The days of the ended Shopping IL sale, now priced like any other day.
 const SHOPPING_IL = Date.parse('2026-11-04T12:00:00+02:00');
-// Black Friday, 15% off sitewide on 26-28.11, inside the riddles launch price.
-const BLACK_FRIDAY = Date.parse('2026-11-27T12:00:00+02:00');
-const AFTER_BLACK_FRIDAY = Date.parse('2026-11-29T09:00:00+02:00');
+// The Hanukkah sale, 15% off sitewide from 29.11 through 15.12. The riddles
+// launch price has ended by 7.12, so the sale's own 15% prices it.
+const HANUKKAH = Date.parse('2026-12-07T12:00:00+02:00');
+const AFTER_HANUKKAH = Date.parse('2026-12-16T00:00:00+02:00');
 
 const line = (productId: string, quantity = 1, price = 0) => ({ productId, quantity, price });
 const BOOKS = ['ai-book', 'encryption-book', 'algorithms-book'];
@@ -40,9 +42,9 @@ describe('priceCart during the riddles launch price', () => {
   });
 });
 
-describe('priceCart during Black Friday', () => {
+describe('priceCart during the Hanukkah sale', () => {
   it('takes 15% off the trilogy, rounded down per unit', () => {
-    const cart = priceCart([line('ai-book'), line('ai-workbook')], BLACK_FRIDAY);
+    const cart = priceCart([line('ai-book'), line('ai-workbook')], HANUKKAH);
     expect(cart.lines.map((l) => l.price)).toEqual([63, 25]);
     expect(cart.lines.map((l) => l.regularPrice)).toEqual([75, 30]);
     expect(cart.total).toBe(88);
@@ -55,28 +57,31 @@ describe('priceCart during Black Friday', () => {
     ['researchers', 1, 229, 270],
     ['experts', 2, 272, 320],
   ])('charges the %s bundle its sale price', (_name, workbookQty, total, regular) => {
-    const cart = priceCart(set(workbookQty), BLACK_FRIDAY);
+    const cart = priceCart(set(workbookQty), HANUKKAH);
     expect(cart.total).toBe(total);
     expect(cart.saleSavings).toBe(regular - total);
   });
 
-  // Already 15% off at its launch price; the sale never stacks on top.
+  // The sale's 15% lands on the same ₪102 as its ended launch price.
   it('holds the riddles book at ₪102', () => {
-    const cart = priceCart([line('riddles-book-1')], BLACK_FRIDAY);
+    const cart = priceCart([line('riddles-book-1')], HANUKKAH);
     expect(cart.total).toBe(102);
     expect(cart.saleSavings).toBe(18);
   });
 
   it('adds the riddles book at ₪102 to a sale-priced bundle', () => {
-    const cart = priceCart([...set(1), line('riddles-book-1')], BLACK_FRIDAY);
+    const cart = priceCart([...set(1), line('riddles-book-1')], HANUKKAH);
     expect(cart.total).toBe(229 + 102);
     expect(cart.saleSavings).toBe(41 + 18);
   });
 
-  it('returns the trilogy to list price at midnight after Saturday', () => {
-    const cart = priceCart([line('ai-book'), line('ai-workbook')], AFTER_BLACK_FRIDAY);
+  it('holds the riddles book at ₪102 where its launch price and the sale overlap', () =>
+    expect(priceCart([line('riddles-book-1')], Date.parse('2026-11-30T12:00:00+02:00')).total).toBe(102));
+
+  it('returns everything to list price at midnight after Tuesday 15.12', () => {
+    const cart = priceCart([line('ai-book'), line('ai-workbook')], AFTER_HANUKKAH);
     expect(cart.total).toBe(105);
-    expect(priceCart([line('riddles-book-1')], AFTER_BLACK_FRIDAY).total).toBe(102);
+    expect(priceCart([line('riddles-book-1')], AFTER_HANUKKAH).total).toBe(120);
   });
 });
 
@@ -174,16 +179,16 @@ describe('repriceForReminder', () => {
     expect(result.total).toBe(105);
   });
 
-  // Abandoned on Wednesday at list price, reminded on Black Friday: quote the
-  // sale price, which drops ₪105 under the free pickup threshold.
-  it('re-quotes a list-priced order at the Black Friday price', () => {
-    const result = repriceForReminder([item('ai-book', 75), item('ai-workbook', 30)], 105, pickup, BLACK_FRIDAY);
+  // Abandoned at list price, reminded during Hanukkah: quote the sale price,
+  // which drops ₪105 under the free pickup threshold.
+  it('re-quotes a list-priced order at the Hanukkah price', () => {
+    const result = repriceForReminder([item('ai-book', 75), item('ai-workbook', 30)], 105, pickup, HANUKKAH);
     expect(result.items.map((i) => i.price)).toEqual([63, 25]);
     expect(result.total).toBe(88 + 20);
   });
 
-  it('re-quotes a Black Friday order at list price once the sale ends', () => {
-    const result = repriceForReminder([item('ai-book', 63)], 83, pickup, AFTER_BLACK_FRIDAY);
+  it('re-quotes a Hanukkah order at list price once the sale ends', () => {
+    const result = repriceForReminder([item('ai-book', 63)], 83, pickup, AFTER_HANUKKAH);
     expect(result.items[0].price).toBe(75);
     expect(result.total).toBe(95);
   });

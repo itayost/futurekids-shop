@@ -11,7 +11,7 @@ import {
 import { priceOf } from './sale';
 import { products } from './products';
 
-// Black Friday sits inside the riddles launch price, so the two overlap.
+// A sale inside the riddles launch price (Black Friday's window), so the two overlap.
 const SALE_W: PriceWindow = {
   attr: 'data-sale',
   startsAt: Date.parse('2026-11-26T00:00:00+02:00'),
@@ -77,7 +77,7 @@ describe('priceClockScript', () => {
   it('is built from the live catalog', () => expect(PRICE_CLOCK_SCRIPT).toContain('data-promo-riddles-book-1'));
 
   it('carries the live sale window', () =>
-    expect(PRICE_CLOCK_SCRIPT).toContain(`["data-sale",${Date.parse('2026-11-26T00:00:00+02:00')},${Date.parse('2026-11-29T00:00:00+02:00')}]`));
+    expect(PRICE_CLOCK_SCRIPT).toContain(`["data-sale",${Date.parse('2026-11-29T00:00:00+02:00')},${Date.parse('2026-12-16T00:00:00+02:00')}]`));
 });
 
 describe('promoCss', () => {
@@ -112,6 +112,7 @@ describe('priceMoment', () => {
       '2026-11-03T12:00:00+02:00', '2026-11-08T12:00:00+02:00', '2026-11-20T12:00:00+02:00',
       '2026-11-26T00:00:00+02:00', '2026-11-27T12:00:00+02:00', '2026-11-28T23:59:59+02:00',
       '2026-11-29T00:00:00+02:00', '2026-11-30T23:59:59+02:00', '2026-12-02T12:00:00+02:00',
+      '2026-12-15T23:59:59+02:00', '2026-12-16T00:00:00+02:00', '2026-12-20T12:00:00+02:00',
     ].map(Date.parse);
     for (const now of samples) {
       const moment = priceMoment(PRICE_BOUNDARIES, now);

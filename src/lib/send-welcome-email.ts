@@ -1,25 +1,27 @@
-// Sends the members-club welcome email (coupon inside). Shared by the
-// subscribe route and the cron's deferred-welcome delivery (phase 0) so the
-// payload cannot drift between the two senders. Fail-soft like sendEmail:
-// returns false on failure, never throws.
+// Sends the members-club welcome email (coupon inside, or the sale while one
+// runs). Shared by the subscribe route and the cron's deferred-welcome delivery
+// (phase 0) so the payload cannot drift between the two senders. The offer is
+// picked at send time, so a welcome held over Shabbat matches the site the day
+// it lands. Fail-soft like sendEmail: returns false on failure, never throws.
 
 import { sendEmail } from '@/lib/email';
-import { buildWelcomeEmailHtml, WELCOME_EMAIL_SUBJECT } from '@/lib/welcome-email';
+import { buildWelcomeEmailHtml, welcomeEmailSubject } from '@/lib/welcome-email';
 import { buildUnsubscribeUrl } from '@/lib/unsubscribe';
-import { CLUB_COUPON_CODE } from '@/lib/club-popup';
+import { clubPopupOffer } from '@/lib/club-popup';
 
 export function sendWelcomeEmail(params: {
   email: string;
   firstName?: string;
 }): Promise<boolean> {
   const unsubscribeUrl = buildUnsubscribeUrl(params.email);
+  const offer = clubPopupOffer(Date.now());
   return sendEmail({
     toEmail: params.email,
     toName: params.firstName,
-    subject: WELCOME_EMAIL_SUBJECT,
+    subject: welcomeEmailSubject(offer),
     html: buildWelcomeEmailHtml({
       firstName: params.firstName,
-      couponCode: CLUB_COUPON_CODE,
+      offer,
       unsubscribeUrl,
     }),
     unsubscribeUrl,

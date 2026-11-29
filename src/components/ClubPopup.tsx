@@ -6,13 +6,15 @@ import { X, Check, Copy, Gift } from 'lucide-react';
 import { getConsent } from '@/lib/consent';
 import { trackLead } from '@/lib/pixel';
 import { forceCartSync } from '@/lib/cart-sync';
+import { SALE } from '@/lib/sale';
 import {
-  CLUB_COUPON_CODE,
   CLUB_POPUP_STORAGE_KEY,
   POPUP_DELAY_MS,
+  clubPopupOffer,
   isExcludedPath,
   isPopupEligible,
   parseClubPopupState,
+  type ClubOffer,
   type ClubPopupState,
 } from '@/lib/club-popup';
 
@@ -33,6 +35,22 @@ function writeState(state: ClubPopupState): void {
   }
 }
 
+// The form-step headline while a sale runs: the campaign, then the percentage
+// big enough to read from across the room.
+function SaleHeadline() {
+  return (
+    <>
+      <h2 id="club-popup-title" className="text-2xl font-black text-[#3a3a3a]">
+        מבצע {SALE.name} באתר KidCode!
+      </h2>
+      <p className="mt-2 text-[#3a3a3a]">
+        <span className="block text-6xl font-black leading-none tabular-nums">{SALE.percent}%</span>
+        <span className="mt-1 block text-xl font-black">הנחה לחברי מועדון</span>
+      </p>
+    </>
+  );
+}
+
 export default function ClubPopup() {
   const pathname = usePathname();
   const [visible, setVisible] = useState(false);
@@ -42,6 +60,9 @@ export default function ClubPopup() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // Fixed when the popup opens, so the copy cannot flip under the reader if the
+  // sale happens to end while it is open.
+  const [offer, setOffer] = useState<ClubOffer>(() => clubPopupOffer(Date.now()));
 
   // Schedule the popup: only on eligible pages, only after the cookie banner
   // has been answered (consent.ts broadcasts 'consent-changed'), then a short
@@ -53,7 +74,10 @@ export default function ClubPopup() {
 
     let timer: ReturnType<typeof setTimeout> | null = null;
     const startTimer = () => {
-      timer = setTimeout(() => setVisible(true), POPUP_DELAY_MS);
+      timer = setTimeout(() => {
+        setOffer(clubPopupOffer(Date.now()));
+        setVisible(true);
+      }, POPUP_DELAY_MS);
     };
 
     const onConsentChanged = () => startTimer();
@@ -133,8 +157,9 @@ export default function ClubPopup() {
   };
 
   const copyCode = async () => {
+    if (offer.kind !== 'coupon') return;
     try {
-      await navigator.clipboard.writeText(CLUB_COUPON_CODE);
+      await navigator.clipboard.writeText(offer.code);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -155,7 +180,11 @@ export default function ClubPopup() {
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="relative bg-gradient-to-r from-pink-100 to-amber-100 border-b-4 border-[#545454] p-6 rounded-t-2xl text-center">
+        <div
+          className={`relative border-b-4 border-[#545454] p-6 rounded-t-2xl text-center ${
+            offer.kind === 'sale' ? 'bg-[#facc15]' : 'bg-gradient-to-r from-pink-100 to-amber-100'
+          }`}
+        >
           <button
             onClick={dismiss}
             className="absolute top-4 left-4 p-2 hover:bg-white/50 rounded-full transition-colors"
@@ -163,12 +192,20 @@ export default function ClubPopup() {
           >
             <X className="w-6 h-6" />
           </button>
-          <div className="inline-block bg-yellow-400 border-2 border-[#545454] px-4 py-1 rounded-full font-bold text-sm mb-3 transform -rotate-2">
+          <div
+            className={`inline-block border-2 border-[#545454] px-4 py-1 rounded-full font-bold text-sm mb-3 transform -rotate-2 ${
+              offer.kind === 'sale' ? 'bg-white' : 'bg-yellow-400'
+            }`}
+          >
             מועדון KidCode
           </div>
-          <h2 id="club-popup-title" className="text-2xl font-black text-[#545454]">
-            {step === 'form' ? '10% הנחה על ההזמנה הראשונה!' : 'איזה כיף שהצטרפת!'}
-          </h2>
+          {step === 'form' && offer.kind === 'sale' ? (
+            <SaleHeadline />
+          ) : (
+            <h2 id="club-popup-title" className="text-2xl font-black text-[#545454]">
+              {step === 'form' ? '10% הנחה על ההזמנה הראשונה!' : 'איזה כיף שהצטרפת!'}
+            </h2>
+          )}
         </div>
 
         {/* Body */}
@@ -176,8 +213,9 @@ export default function ClubPopup() {
           {step === 'form' ? (
             <form onSubmit={handleSubmit} className="space-y-4">
               <p className="text-gray-700 font-medium text-center">
-                מצטרפים למועדון החברים, מקבלים קוד הנחה למייל ושומעים ראשונים על
-                ספרים חדשים ומבצעים.
+                {offer.kind === 'sale'
+                  ? 'מצטרפים למועדון החברים ושומעים ראשונים על מבצעים וספרים חדשים.'
+                  : 'מצטרפים למועדון החברים, מקבלים קוד הנחה למייל ושומעים ראשונים על ספרים חדשים ומבצעים.'}
               </p>
 
               {/* Honeypot: off-screen (not display:none - some bots skip
@@ -223,7 +261,9 @@ export default function ClubPopup() {
                 className="btn-retro w-full bg-pink-500 hover:bg-pink-600 text-white py-4 rounded-xl font-black text-lg border-2 border-[#545454] flex items-center justify-center gap-2 disabled:opacity-60"
               >
                 <Gift className="w-5 h-5" />
-                {submitting ? 'רק רגע...' : 'קבלו 10% הנחה'}
+                {submitting
+                  ? 'רק רגע...'
+                  : `קבלו ${offer.kind === 'sale' ? SALE.percent : 10}% הנחה`}
               </button>
 
               <button
@@ -244,26 +284,35 @@ export default function ClubPopup() {
               <div className="inline-flex bg-emerald-500 rounded-full p-2 border-2 border-[#545454]">
                 <Check className="w-6 h-6 text-white" strokeWidth={3} />
               </div>
-              <p className="text-gray-700 font-medium">
-                זה קוד ההנחה שלך - אפשר להשתמש בו כבר עכשיו:
-              </p>
-              <button
-                onClick={copyCode}
-                className="mx-auto flex items-center justify-center gap-3 border-3 border-dashed border-[#545454] rounded-2xl bg-[#fefce8] px-8 py-4 hover:bg-amber-50 transition-colors"
-                aria-label="העתקת קוד הקופון"
-              >
-                <span className="font-mono text-2xl font-black tracking-widest" dir="ltr">
-                  {CLUB_COUPON_CODE}
-                </span>
-                {copied ? (
-                  <Check className="w-5 h-5 text-emerald-600" />
-                ) : (
-                  <Copy className="w-5 h-5 text-gray-500" />
-                )}
-              </button>
-              <p className="text-xs text-gray-500">
-                מזינים את הקוד בשדה הקופון בעמוד התשלום.
-              </p>
+              {offer.kind === 'sale' ? (
+                <p className="text-gray-700 font-medium">
+                  במבצע {SALE.name} ההנחה של {SALE.percent}% כבר כלולה בכל המחירים באתר,{' '}
+                  {SALE.dates}. לא צריך קוד, פשוט מוסיפים לסל.
+                </p>
+              ) : (
+                <>
+                  <p className="text-gray-700 font-medium">
+                    זה קוד ההנחה שלך - אפשר להשתמש בו כבר עכשיו:
+                  </p>
+                  <button
+                    onClick={copyCode}
+                    className="mx-auto flex items-center justify-center gap-3 border-3 border-dashed border-[#545454] rounded-2xl bg-[#fefce8] px-8 py-4 hover:bg-amber-50 transition-colors"
+                    aria-label="העתקת קוד הקופון"
+                  >
+                    <span className="font-mono text-2xl font-black tracking-widest" dir="ltr">
+                      {offer.code}
+                    </span>
+                    {copied ? (
+                      <Check className="w-5 h-5 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-5 h-5 text-gray-500" />
+                    )}
+                  </button>
+                  <p className="text-xs text-gray-500">
+                    מזינים את הקוד בשדה הקופון בעמוד התשלום.
+                  </p>
+                </>
+              )}
               <button
                 onClick={() => setVisible(false)}
                 className="btn-retro w-full bg-pink-500 hover:bg-pink-600 text-white py-3 rounded-xl font-black border-2 border-[#545454]"

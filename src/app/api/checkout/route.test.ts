@@ -25,11 +25,12 @@ import { POST } from './route';
 
 // The riddles book launch price runs 12.11 to the end of November 2026.
 const DURING = Date.parse('2026-11-20T12:00:00+02:00');
-const AFTER = Date.parse('2026-12-01T00:00:00+02:00');
+// Midnight into 16.12, when the Hanukkah sale ends; the launch price ended on 1.12.
+const AFTER = Date.parse('2026-12-16T00:00:00+02:00');
 // The days of the ended Shopping IL sale, now priced like any other day.
 const SHOPPING_IL = Date.parse('2026-11-04T12:00:00+02:00');
-// Black Friday, 15% off sitewide on 26-28.11, inside the riddles launch price.
-const BLACK_FRIDAY = Date.parse('2026-11-27T12:00:00+02:00');
+// The Hanukkah sale, 15% off sitewide from 29.11 through 15.12.
+const HANUKKAH = Date.parse('2026-12-07T12:00:00+02:00');
 
 const unit = (productId: string, quantity = 1) => ({ productId, name: 'ignored', price: 1, quantity });
 const BOOKS = ['ai-book', 'encryption-book', 'algorithms-book'].map((id) => unit(id));
@@ -120,8 +121,8 @@ describe('POST /api/checkout on the days of the ended Shopping IL sale', () => {
   });
 });
 
-describe('POST /api/checkout during Black Friday', () => {
-  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: BLACK_FRIDAY }));
+describe('POST /api/checkout during the Hanukkah sale', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: HANUKKAH }));
 
   const CLUB10 = {
     id: '1', code: 'CLUB10', discount_type: 'percent', discount_value: 10,
@@ -160,11 +161,11 @@ describe('POST /api/checkout during Black Friday', () => {
     const body = await res.json();
     expect(res.status).toBe(409);
     expect(body.couponRejected).toBe(true);
-    expect(body.message).toContain('בלאק פריידי');
+    expect(body.message).toContain('חנוכה');
     expect(wroteOrder()).toBe(false);
   });
 
-  // A tab opened on Wednesday still shows the list price with free shipping.
+  // A tab opened before the sale still shows the list price with free shipping.
   it('stops before charging when the page still showed the price from before the sale', async () => {
     const res = await checkout([unit('ai-book'), unit('ai-workbook')], { expectedTotal: 105 });
     expect(res.status).toBe(409);
@@ -173,8 +174,8 @@ describe('POST /api/checkout during Black Friday', () => {
   });
 });
 
-describe('POST /api/checkout the morning after Black Friday', () => {
-  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-11-29T09:00:00+02:00') }));
+describe('POST /api/checkout the morning after the Hanukkah sale', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-16T09:00:00+02:00') }));
 
   it('charges list price and takes coupons again', async () => {
     db.coupon = {
@@ -187,7 +188,7 @@ describe('POST /api/checkout the morning after Black Friday', () => {
   });
 });
 
-describe('POST /api/checkout after the launch price', () => {
+describe('POST /api/checkout after the launch price and the sale', () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: AFTER }));
 
   it('charges the riddles book its list price again', async () => {
