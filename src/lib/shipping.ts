@@ -26,3 +26,32 @@ export function isShippingMethod(value: unknown): value is ShippingMethod {
 export function shippingCostFor(method: ShippingMethod, productsTotal: number): number {
   return productsTotal >= FREE_SHIPPING_FROM[method] ? 0 : SHIPPING_COSTS[method];
 }
+
+export interface FreeShippingStep {
+  method: ShippingMethod;
+  threshold: number;
+  // Shekels still to add before this method ships free; 0 once it does.
+  remaining: number;
+  reached: boolean;
+  // Share of the threshold covered so far, 0 to 1.
+  progress: number;
+}
+
+// The cart's free shipping nudge: how far the products total is from each
+// threshold, pickup point first. Same rule as shippingCostFor, so the cart can
+// never promise free shipping that checkout then charges for.
+const FREE_SHIPPING_ORDER: readonly ShippingMethod[] = ['pickup-point', 'delivery'];
+
+export function freeShippingProgress(productsTotal: number): FreeShippingStep[] {
+  const total = Number.isFinite(productsTotal) ? Math.max(0, productsTotal) : 0;
+  return FREE_SHIPPING_ORDER.map((method) => {
+    const threshold = FREE_SHIPPING_FROM[method];
+    return {
+      method,
+      threshold,
+      remaining: Math.max(0, threshold - total),
+      reached: shippingCostFor(method, total) === 0,
+      progress: Math.min(1, total / threshold),
+    };
+  });
+}

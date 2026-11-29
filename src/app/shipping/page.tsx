@@ -60,18 +60,14 @@ export default function ShippingPage() {
             </p>
 
             <h3 className="text-lg font-bold text-[#545454] mb-3">איך מחזירים?</h3>
-            <p className="mb-3">
-              לביטול עסקה או תיאום החזרה, יש לשלוח לנו הודעה בכתב עם{' '}
-              <strong>מספר ההזמנה, בקשת הביטול וסיבת הביטול</strong>, ולבחור באחת מדרכי ההחזרה הבאות:
+            <p className="mb-5">
+              לביטול עסקה או תיאום החזרה, יש לשלוח לנו הודעה בכתב דרך{' '}
+              <a href="/contact" className="font-bold text-pink-600 underline underline-offset-4 hover:text-pink-700">
+                עמוד צור קשר
+              </a>{' '}
+              עם <strong>מספר ההזמנה, בקשת הביטול וסיבת הביטול</strong>. את המוצרים מחזירים אלינו בעצמכם, ללא
+              עלות ובתיאום מראש.
             </p>
-            <ul className="space-y-2 me-4 mb-5">
-              <li>
-                <strong>באמצעות שליח:</strong> איסוף מבית הלקוח בעלות של 50 ש&quot;ח (הסכום יקוזז מגובה ההחזר הכספי).
-              </li>
-              <li>
-                <strong>החזרה עצמית:</strong> ללא עלות, בתיאום מראש.
-              </li>
-            </ul>
 
             <h3 className="text-lg font-bold text-[#545454] mb-3">אפשרויות הזיכוי</h3>
             <ul className="space-y-2 me-4 mb-5">
