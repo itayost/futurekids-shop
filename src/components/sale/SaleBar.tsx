@@ -2,8 +2,9 @@ import { SALE } from '@/lib/sale';
 
 // Sits above the free shipping bar on every page while the sale is on. A Sun band
 // over the Ink one, so the sale is the first thing on the page. The offer gets the
-// big line; the dates and the no-coupons rule ride smaller, on their own line on
-// phones and beside it from md up.
+// big line; the no-coupons rule rides smaller, on its own line on phones and
+// beside it from md up. No end date here, at the client's request; the hero tag
+// still carries it.
 export function SaleBar() {
   return (
     <aside
@@ -19,8 +20,6 @@ export function SaleBar() {
         </span>
         <span className="sr-only">. </span>
         <span className="block text-[12.5px] font-bold md:mr-[1.1em] md:inline md:text-[15px]">
-          {SALE.dates}
-          <span className="mx-[0.5em] opacity-60" aria-hidden="true">·</span>
           ללא כפל קופונים
         </span>
       </p>
