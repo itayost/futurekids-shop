@@ -12,6 +12,7 @@ import { preorderShippingNote } from '@/lib/preorder';
 import { isSaleActive, priceOf, salePriceOf } from '@/lib/sale';
 import { usePriceMoment } from './sale/usePriceMoment';
 import { SaleSavings } from './sale/SaleSavings';
+import { FreeShippingProgress } from './FreeShippingProgress';
 
 export default function Cart() {
   const { items, isOpen, setIsOpen, removeItem, updateQuantity, subtotal, bundleDiscount, bundleName, hasBundle, total, saleSavings, itemCount, addItem } = useCart();
@@ -289,6 +290,8 @@ export default function Cart() {
             {shippingNote && (
               <p className="text-xs text-gray-500 mb-3">{shippingNote}</p>
             )}
+
+            <FreeShippingProgress productsTotal={total} />
 
             {/* Subtotal */}
             <div className="flex items-center justify-between mb-2">
