@@ -144,7 +144,8 @@ export const products: Product[] = [
       percent: 15,
       startsAt: Date.parse('2026-11-12T00:00:00+02:00'),
       endsAt: Date.parse('2026-12-01T00:00:00+02:00'),
-      label: 'מחיר השקה עד סוף החודש',
+      // No end date on the tag, at the client's request.
+      label: 'מחיר השקה',
       excludeFromCoupons: true,
     },
     image: '/riddles/cover.jpg',

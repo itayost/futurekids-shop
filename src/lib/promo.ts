@@ -5,7 +5,7 @@ export interface ProductPromo {
   // Window in epoch ms: on from startsAt, off from endsAt.
   startsAt: number;
   endsAt: number;
-  // Shown next to the price, e.g. 'מחיר השקה עד סוף החודש'.
+  // Shown next to the price, e.g. 'מחיר השקה'.
   label: string;
   // Already discounted, so no coupon applies to it on top while it runs.
   excludeFromCoupons: boolean;

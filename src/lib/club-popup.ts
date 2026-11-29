@@ -5,7 +5,9 @@ import { isSaleActive } from './sale';
 
 export const CLUB_POPUP_STORAGE_KEY = 'club_popup';
 export const CLUB_COUPON_CODE = 'CLUB10';
-export const POPUP_DELAY_MS = 6000;
+// How long after the cookie banner is answered the popup opens. Was 6s; the
+// client asked for it a little sooner.
+export const POPUP_DELAY_MS = 3000;
 export const DISMISS_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
 const EXCLUDED_PATH_PREFIXES = ['/checkout', '/payment', '/success', '/admin'];
