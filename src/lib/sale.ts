@@ -4,10 +4,10 @@ import { activePromo, discountedPrice } from './promo';
 // The Hanukkah sale. Everything time-boxed reads from here, so it turns itself
 // on and off with no deploy at either end, and goes inert once the window passes.
 // The banner, price tags, popup, welcome email, checkout note and coupon message
-// all take the name and dates from here too.
+// all take the name from here too. No end date is shown anywhere, at the
+// client's request.
 export const SALE = {
   name: 'חנוכה',
-  dates: 'עד 15 בדצמבר',
   percent: 15,
   // Picks up at midnight Israel time (UTC+2 through December) where Black Friday
   // closed, 29.11, and runs through the end of Tuesday 15.12.

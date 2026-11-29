@@ -286,8 +286,8 @@ export default function ClubPopup() {
               </div>
               {offer.kind === 'sale' ? (
                 <p className="text-gray-700 font-medium">
-                  במבצע {SALE.name} ההנחה של {SALE.percent}% כבר כלולה בכל המחירים באתר,{' '}
-                  {SALE.dates}. לא צריך קוד, פשוט מוסיפים לסל.
+                  במבצע {SALE.name} ההנחה של {SALE.percent}% כבר כלולה בכל המחירים באתר. לא צריך
+                  קוד, פשוט מוסיפים לסל.
                 </p>
               ) : (
                 <>

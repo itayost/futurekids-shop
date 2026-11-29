@@ -35,7 +35,7 @@ function offerHtml(offer: ClubOffer): string {
   if (offer.kind === 'sale') {
     return `<p style="margin:0 0 20px;font-size:15px;line-height:1.6;">
 תודה שהצטרפת למועדון החברים של KidCode - ספרי מדע וטכנולוגיה לילדים.
-עכשיו במבצע ${SALE.name} יש <strong>${SALE.percent}% הנחה על כל האתר</strong>, ${SALE.dates}.
+עכשיו במבצע ${SALE.name} יש <strong>${SALE.percent}% הנחה על כל האתר</strong>.
 ההנחה כבר כלולה במחירים, בלי קוד.
 </p>`;
   }

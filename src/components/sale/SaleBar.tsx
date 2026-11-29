@@ -3,8 +3,8 @@ import { SALE } from '@/lib/sale';
 // Sits above the free shipping bar on every page while the sale is on. A Sun band
 // over the Ink one, so the sale is the first thing on the page. The offer gets the
 // big line; the no-coupons rule rides smaller, on its own line on phones and
-// beside it from md up. No end date here, at the client's request; the hero tag
-// still carries it.
+// beside it from md up. No end date here or on the hero tag, at the client's
+// request.
 export function SaleBar() {
   return (
     <aside
