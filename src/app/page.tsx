@@ -102,7 +102,7 @@ export default function Home() {
               rotate={-7}
               label={`מבצע ${SALE.name}`}
               value={`${SALE.percent}% הנחה`}
-              note={`על כל האתר · ${SALE.dates}`}
+              note="על כל האתר"
             />
             <div className="relative w-[240px] h-[210px] md:w-[320px] md:h-[280px]">
               {/* Book 1 - AI (back left) */}
