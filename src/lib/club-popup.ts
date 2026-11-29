@@ -55,11 +55,20 @@ export function isPopupEligible(
   pathname: string
 ): boolean {
   if (isExcludedPath(pathname)) return false;
-  // Its only offer is a coupon, and coupons are off during a sale.
-  if (isSaleActive(now)) return false;
+  // It runs through a sale too, offering the sale instead of its coupon (see
+  // clubPopupOffer), so signups keep coming while coupons are off.
   if (!state) return true;
   if (state.status === 'joined') return false;
   return now - state.ts >= DISMISS_TTL_MS;
+}
+
+// What joining gets you right now. Coupons are off during a sale, so the popup
+// and the welcome email offer the sale price, which needs no code, instead of
+// the club coupon.
+export type ClubOffer = { kind: 'coupon'; code: string } | { kind: 'sale' };
+
+export function clubPopupOffer(now: number): ClubOffer {
+  return isSaleActive(now) ? { kind: 'sale' } : { kind: 'coupon', code: CLUB_COUPON_CODE };
 }
 
 export function getMemberEmail(state: ClubPopupState | null): string | null {

@@ -100,7 +100,7 @@ export default function Home() {
               className="when-sale absolute z-20 -top-[62px] left-0 md:-top-[50px] md:left-3 lg:-left-10 xl:-left-[104px]"
               size="hero"
               rotate={-7}
-              label={SALE.name}
+              label={`מבצע ${SALE.name}`}
               value={`${SALE.percent}% הנחה`}
               note={`על כל האתר · ${SALE.dates}`}
             />

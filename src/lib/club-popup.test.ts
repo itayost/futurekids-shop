@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import {
+  CLUB_COUPON_CODE,
   DISMISS_TTL_MS,
+  clubPopupOffer,
   getMemberEmail,
   getMemberIdentity,
   isPopupEligible,
@@ -129,12 +131,19 @@ describe('getMemberIdentity', () => {
   });
 });
 
-describe('isPopupEligible during the Black Friday sale', () => {
-  const during = Date.parse('2026-11-27T12:00:00+02:00');
+describe('the popup during the Hanukkah sale', () => {
+  const during = Date.parse('2026-12-07T12:00:00+02:00');
+  const after = Date.parse('2026-12-16T00:00:00+02:00');
 
-  test('stays closed, because its 10% coupon does not work during the sale', () =>
-    expect(isPopupEligible(null, during, '/')).toBe(false));
+  // The client wants signups to keep coming while coupons are off.
+  test('still opens for a new visitor', () => expect(isPopupEligible(null, during, '/')).toBe(true));
 
-  test('comes back when the sale ends', () =>
-    expect(isPopupEligible(null, Date.parse('2026-11-29T00:00:00+02:00'), '/')).toBe(true));
+  test('still respects a recent dismissal', () =>
+    expect(isPopupEligible({ status: 'dismissed', ts: during - 1000 }, during, '/')).toBe(false));
+
+  test('offers the sale, which needs no code, instead of the coupon', () =>
+    expect(clubPopupOffer(during)).toEqual({ kind: 'sale' }));
+
+  test('offers the club coupon again once the sale ends', () =>
+    expect(clubPopupOffer(after)).toEqual({ kind: 'coupon', code: CLUB_COUPON_CODE }));
 });
