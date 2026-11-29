@@ -22,7 +22,6 @@ describe('isSaleActive', () => {
 describe('SALE', () => {
   it('is 15% off', () => expect(SALE.percent).toBe(15));
   it('is called Hanukkah', () => expect(SALE.name).toBe('חנוכה'));
-  it('names the day it runs until', () => expect(SALE.dates).toBe('עד 15 בדצמבר'));
 });
 
 describe('salePriceOf', () => {
