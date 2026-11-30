@@ -223,16 +223,17 @@ export function getProductBySlug(slug: string): Product | undefined {
   return products.find((p) => p.slug === slug);
 }
 
-// A ₪1 product for testing a real card payment end to end (tracking, iCount,
+// A ₪10 product for testing a real card payment end to end (tracking, iCount,
 // emails). It stays out of `products`, so no page, the sitemap or the cart's
 // suggestions ever list it; /test-purchase is the only way to the cart. Checkout
-// finds it by id like any product. The sale and coupons would take it to ₪0.
+// finds it by id like any product. The sale and coupons stay off it, so it is
+// charged exactly its price. ₪1 was refused by the clearing side (code 420).
 export const testProduct: Product = {
   id: 'test-product',
   slug: 'test-product',
   name: 'מוצר בדיקה (לא נשלח)',
   description: 'מוצר לבדיקת תשלום בלבד. לא נשלח דבר.',
-  price: 1,
+  price: 10,
   image: '/logo.png',
   color: 'blue',
   features: [],

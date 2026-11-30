@@ -291,7 +291,7 @@ describe('POST /api/checkout free shipping', () => {
   });
 });
 
-describe('POST /api/checkout with the ₪1 test product', () => {
+describe('POST /api/checkout with the ₪10 test product', () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: HANUKKAH }));
 
   const shippingCost = () => db.statements.find((s) => s.text.includes('INSERT INTO orders'))?.values[11];
@@ -304,18 +304,18 @@ describe('POST /api/checkout with the ₪1 test product', () => {
     expect(icount.items).toEqual([]);
   });
 
-  it('charges exactly ₪1 with no shipping, even during the sale', async () => {
-    const res = await checkout([unit('test-product')], { expectedTotal: 1 });
+  it('charges exactly ₪10 with no shipping, even during the sale', async () => {
+    const res = await checkout([unit('test-product')], { expectedTotal: 10 });
     expect(res.status).toBe(200);
-    expect(orderTotal()).toBe(1);
+    expect(orderTotal()).toBe(10);
     expect(shippingCost()).toBe(0);
-    expect(itemPrices()).toEqual([1]);
-    expect(icount.items).toEqual([{ name: 'מוצר בדיקה (לא נשלח)', price: 1, quantity: 1 }]);
+    expect(itemPrices()).toEqual([10]);
+    expect(icount.items).toEqual([{ name: 'מוצר בדיקה (לא נשלח)', price: 10, quantity: 1 }]);
   });
 
   it('ships nothing for home delivery either', async () => {
     await checkout([unit('test-product')], { shippingMethod: 'delivery', address: undefined, street: 'Herzl', houseNumber: '1' });
-    expect(orderTotal()).toBe(1);
-    expect(icountSum()).toBe(1);
+    expect(orderTotal()).toBe(10);
+    expect(icountSum()).toBe(10);
   });
 });

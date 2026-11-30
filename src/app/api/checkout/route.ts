@@ -114,7 +114,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // The ₪1 test product is bought alone, so it can never lift a real order
+    // The test product is bought alone, so it can never lift a real order
     // over a free shipping threshold.
     const productIds = orderLines.map((line) => line.productId);
     if (hasTestProduct(productIds) && !isTestOnlyOrder(productIds)) {

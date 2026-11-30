@@ -207,19 +207,19 @@ describe('orderShippingCost', () => {
   });
 
   it('ships an order of only the test product free, by either method', () => {
-    expect(orderShippingCost('pickup-point', 1, ['test-product'])).toBe(0);
-    expect(orderShippingCost('delivery', 1, ['test-product'])).toBe(0);
+    expect(orderShippingCost('pickup-point', 10, ['test-product'])).toBe(0);
+    expect(orderShippingCost('delivery', 10, ['test-product'])).toBe(0);
   });
 
   it('charges shipping when the test product sits next to a real one', () => {
-    expect(orderShippingCost('pickup-point', 76, ['ai-book', 'test-product'])).toBe(20);
+    expect(orderShippingCost('pickup-point', 85, ['ai-book', 'test-product'])).toBe(20);
   });
 });
 
 describe('priceCart with the test product', () => {
-  it('stays ₪1 during the Hanukkah sale', () => {
+  it('stays ₪10 during the Hanukkah sale', () => {
     const { total, saleSavings } = priceCart([line('test-product')], HANUKKAH);
-    expect(total).toBe(1);
+    expect(total).toBe(10);
     expect(saleSavings).toBe(0);
   });
 });

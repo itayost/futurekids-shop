@@ -3,7 +3,7 @@ import { TrackViewItem } from '@/components/tracking/TrackViewItem';
 import { testProduct } from '@/lib/products';
 import TestPurchaseButton from './TestPurchaseButton';
 
-// An internal page for testing a real ₪1 payment. Nothing links here and search
+// An internal page for testing a real ₪10 payment. Nothing links here and search
 // engines are asked not to index it.
 export const metadata: Metadata = {
   title: 'בדיקת תשלום',
