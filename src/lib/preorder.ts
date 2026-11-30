@@ -6,7 +6,7 @@ import { getProductById } from './products';
 // it and goes out as one parcel.
 export type OrderShipping = 'regular' | 'preorder-only' | 'mixed';
 
-export type PreorderLookup = (id: string) => Pick<Product, 'name' | 'preorder'> | undefined;
+export type PreorderLookup = (id: string) => Pick<Product, 'name' | 'preorder' | 'testOnly'> | undefined;
 
 type PreorderProduct = Pick<Product, 'name'> & { preorder: NonNullable<Product['preorder']> };
 

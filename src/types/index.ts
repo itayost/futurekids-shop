@@ -34,6 +34,9 @@ export interface Product {
   preorder?: { shipsBy: string };
   // A dedicated page that replaces the generic /products/[slug] page.
   landingPath?: string;
+  // For testing a real payment only: never listed, ships nothing, and an order
+  // of only test products costs no shipping and stays out of the Chita export.
+  testOnly?: boolean;
 }
 
 export interface CartItem {

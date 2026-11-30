@@ -223,10 +223,36 @@ export function getProductBySlug(slug: string): Product | undefined {
   return products.find((p) => p.slug === slug);
 }
 
-const productsById = new Map(products.map((p) => [p.id, p]));
+// A ₪1 product for testing a real card payment end to end (tracking, iCount,
+// emails). It stays out of `products`, so no page, the sitemap or the cart's
+// suggestions ever list it; /test-purchase is the only way to the cart. Checkout
+// finds it by id like any product. The sale and coupons would take it to ₪0.
+export const testProduct: Product = {
+  id: 'test-product',
+  slug: 'test-product',
+  name: 'מוצר בדיקה (לא נשלח)',
+  description: 'מוצר לבדיקת תשלום בלבד. לא נשלח דבר.',
+  price: 1,
+  image: '/logo.png',
+  color: 'blue',
+  features: [],
+  excludeFromSale: true,
+  excludeFromCoupons: true,
+  testOnly: true,
+};
+
+const productsById = new Map([...products, testProduct].map((p) => [p.id, p]));
 
 export function getProductById(id: string): Product | undefined {
   return productsById.get(id);
+}
+
+export type TestOnlyLookup = (id: string) => Pick<Product, 'testOnly'> | undefined;
+
+// An order made up only of test products: nothing to ship, so no shipping cost
+// and no Chita label. A test product next to a real one ships like any order.
+export function isTestOnlyOrder(productIds: string[], getProduct: TestOnlyLookup = getProductById): boolean {
+  return productIds.length > 0 && productIds.every((id) => Boolean(getProduct(id)?.testOnly));
 }
 
 export function getAllProducts(): Product[] {
