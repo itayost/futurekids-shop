@@ -5,6 +5,7 @@ import { RiddlesGallery } from '@/components/riddles/RiddlesGallery';
 import { PreorderTerms, RiddleCategories, RiddlesAbout, RiddlesClose } from '@/components/riddles/RiddlesDetails';
 import { book, promo, promoPrice, shipsBy } from '@/components/riddles/content';
 import styles from '@/components/riddles/riddles.module.css';
+import { TrackViewItem } from '@/components/tracking/TrackViewItem';
 
 // Hand-lettered display face echoing the book's cover titles.
 const hand = Karantina({
@@ -76,6 +77,7 @@ export default function RiddlesPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd()) }}
       />
+      <TrackViewItem productId={book.id} />
       <RiddlesHero />
       <div className="container mx-auto px-4 pb-20 md:px-6 md:pb-24">
         <section className="mt-14 md:mt-20" aria-labelledby="riddles-gallery">

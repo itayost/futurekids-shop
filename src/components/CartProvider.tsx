@@ -7,9 +7,29 @@ import { trackAddToCart } from '@/lib/pixel';
 import { CART_STORAGE_KEY, scheduleCartSync } from '@/lib/cart-sync';
 import { priceCart } from '@/lib/cart-pricing';
 import { priceOf } from '@/lib/sale';
+import { cartEcommerce, lineFor } from '@/lib/tracking/ga4';
+import { pushEcommerce } from '@/lib/tracking/data-layer';
 import { usePriceMoment } from './sale/usePriceMoment';
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
+
+// add_to_cart / remove_from_cart with only the units this action changed.
+function trackCartChange(event: 'add_to_cart' | 'remove_from_cart', item: CartItem, quantity: number) {
+  const line = lineFor(item.productId, quantity, Date.now(), item);
+  pushEcommerce(event, cartEcommerce([line]));
+}
+
+// A bundle goes in as one action; its bundle discount is part of what it costs.
+function trackBundleAdd(products: Product[]) {
+  const now = Date.now();
+  const counts = products.reduce<Map<string, number>>(
+    (acc, product) => new Map(acc).set(product.id, (acc.get(product.id) ?? 0) + 1),
+    new Map()
+  );
+  const lines = [...counts].map(([id, quantity]) => lineFor(id, quantity, now));
+  const { bundleDiscount } = priceCart(lines, now);
+  pushEcommerce('add_to_cart', cartEcommerce(lines, { discount: bundleDiscount }));
+}
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
@@ -75,6 +95,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       content_ids: [product.id],
       value: priceOf(product, Date.now()),
     });
+    pushEcommerce('add_to_cart', cartEcommerce([lineFor(product.id, 1, Date.now())]));
     // Show toast instead of opening cart
     addToast({
       type: 'success',
@@ -122,6 +143,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         value: priceOf(product, Date.now()),
       });
     });
+    trackBundleAdd(productsToAdd);
 
     addToast({
       type: 'success',
@@ -134,6 +156,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     if (!removedItem) return;
 
     setItems((current) => current.filter((item) => item.productId !== productId));
+    trackCartChange('remove_from_cart', removedItem, removedItem.quantity);
 
     // Show undo toast
     addToast({
@@ -142,6 +165,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       productName: removedItem.name,
       undoAction: () => {
         setItems((current) => [...current, removedItem]);
+        trackCartChange('add_to_cart', removedItem, removedItem.quantity);
       },
     });
   };
@@ -150,6 +174,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     if (quantity <= 0) {
       removeItem(productId);
       return;
+    }
+    const existing = items.find((item) => item.productId === productId);
+    if (existing && quantity !== existing.quantity) {
+      const change = quantity - existing.quantity;
+      trackCartChange(change > 0 ? 'add_to_cart' : 'remove_from_cart', existing, Math.abs(change));
     }
     setItems((current) =>
       current.map((item) =>

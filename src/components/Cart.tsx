@@ -13,6 +13,8 @@ import { isSaleActive, priceOf, salePriceOf } from '@/lib/sale';
 import { usePriceMoment } from './sale/usePriceMoment';
 import { SaleSavings } from './sale/SaleSavings';
 import { FreeShippingProgress } from './FreeShippingProgress';
+import { cartEcommerce } from '@/lib/tracking/ga4';
+import { pushEcommerce } from '@/lib/tracking/data-layer';
 
 export default function Cart() {
   const { items, isOpen, setIsOpen, removeItem, updateQuantity, subtotal, bundleDiscount, bundleName, hasBundle, total, saleSavings, itemCount, addItem } = useCart();
@@ -71,6 +73,15 @@ export default function Cart() {
     if (isOpen) {
       setIsClosing(false);
     }
+  }, [isOpen]);
+
+  // view_cart each time the drawer opens on a cart with something in it. Only
+  // the opening counts as a view, so later changes while open don't refire it.
+  useEffect(() => {
+    if (isOpen && items.length > 0) {
+      pushEcommerce('view_cart', cartEcommerce(items, { discount: bundleDiscount }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   const handleClose = () => {

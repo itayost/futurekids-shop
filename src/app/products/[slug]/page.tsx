@@ -7,6 +7,7 @@ import { ProductPageCTA } from '@/components/ProductPageCTA';
 import { ExamplePagesGallery } from '@/components/ExamplePagesGallery';
 import { SwingTag, saleLayout } from '@/components/sale/SwingTag';
 import { SALE, salePriceOf } from '@/lib/sale';
+import { TrackViewItem } from '@/components/tracking/TrackViewItem';
 
 const colorClasses = {
   blue: {
@@ -58,6 +59,7 @@ export default async function ProductPage({ params }: Props) {
 
   return (
     <div className={`${colors.bg} min-h-screen`}>
+      <TrackViewItem productId={product.id} />
       <div className="container mx-auto px-6 py-12">
         {/* Breadcrumb */}
         <div className="text-sm font-bold text-gray-500 mb-8">
