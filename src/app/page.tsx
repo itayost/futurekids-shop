@@ -11,6 +11,7 @@ import { books, workbooks, bundles } from '@/lib/products';
 import { SALE, salePriceOf } from '@/lib/sale';
 import { SwingTag, saleLayout } from '@/components/sale/SwingTag';
 import { useCart } from '@/components/CartProvider';
+import { TrackItemList } from '@/components/tracking/TrackItemList';
 
 // Create book+workbook pairs
 const bookWorkbookPairs = [
@@ -18,6 +19,9 @@ const bookWorkbookPairs = [
   { book: books.find(b => b.id === 'encryption-book')!, workbook: workbooks.find(w => w.id === 'encryption-workbook')! },
   { book: books.find(b => b.id === 'algorithms-book')!, workbook: workbooks.find(w => w.id === 'algorithms-workbook')! },
 ];
+
+// The product grid in on-page order, for view_item_list.
+const HOME_LIST_IDS = bookWorkbookPairs.flatMap((pair) => [pair.book.id, pair.workbook.id]);
 
 const bundleIcons = [
   <BookOpen key="books" className="w-5 h-5" />,
@@ -74,6 +78,7 @@ export default function Home() {
 
   return (
     <div className="bg-gradient-to-br from-amber-50 via-pink-50/50 to-sky-50/50">
+      <TrackItemList listId="books" listName="ספרי KidCode" productIds={HOME_LIST_IDS} />
       {/* Hero Section */}
       <header className="container mx-auto px-6 py-16 flex flex-col md:flex-row items-center gap-12">
         <div className="md:w-1/2 text-center md:text-right">

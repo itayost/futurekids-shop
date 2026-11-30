@@ -8,6 +8,8 @@ import { bundles, books, workbooks } from '@/lib/products';
 import { useCart } from '@/components/CartProvider';
 import { SwingTag } from '@/components/sale/SwingTag';
 import { SALE, salePriceOf } from '@/lib/sale';
+import type { Product } from '@/types';
+import { TrackItemList } from '@/components/tracking/TrackItemList';
 
 const bundleIcons = [
   <BookOpen key="books" className="w-5 h-5" />,
@@ -16,7 +18,7 @@ const bundleIcons = [
 ];
 
 function BundleContent() {
-  const { addItem } = useCart();
+  const { addItems } = useCart();
   const searchParams = useSearchParams();
   const initialIndex = parseInt(searchParams.get('selected') || '1', 10);
   const [selectedIndex, setSelectedIndex] = useState(
@@ -33,24 +35,15 @@ function BundleContent() {
 
   const selectedBundle = bundles[selectedIndex];
 
+  // The whole bundle goes in as one action: one cart update, one toast and one
+  // add_to_cart event, instead of one per book and workbook.
   const handleAddBundle = () => {
-    // Add all books
-    selectedBundle.bookIds.forEach((bookId) => {
-      const book = books.find((b) => b.id === bookId);
-      if (book) addItem(book);
+    const bundleBooks = selectedBundle.bookIds.flatMap((bookId) => books.filter((b) => b.id === bookId));
+    const bundleWorkbooks = selectedBundle.workbookIds.flatMap((workbookId) => {
+      const workbook = workbooks.find((w) => w.id === workbookId);
+      return workbook ? Array<Product>(selectedBundle.workbookQuantity).fill(workbook) : [];
     });
-
-    // Add workbooks based on bundle
-    if (selectedBundle.workbookQuantity > 0) {
-      selectedBundle.workbookIds.forEach((workbookId) => {
-        const workbook = workbooks.find((w) => w.id === workbookId);
-        if (workbook) {
-          for (let i = 0; i < selectedBundle.workbookQuantity; i++) {
-            addItem(workbook);
-          }
-        }
-      });
-    }
+    addItems([...bundleBooks, ...bundleWorkbooks]);
   };
 
   // Get items to display in checklist
@@ -79,6 +72,11 @@ function BundleContent() {
 
   return (
     <div className="max-w-6xl mx-auto">
+      <TrackItemList
+        listId={selectedBundle.id}
+        listName={selectedBundle.name}
+        productIds={[...selectedBundle.bookIds, ...selectedBundle.workbookIds]}
+      />
       {/* Bundle Selector Tabs */}
       <div className="flex justify-center mb-8 mt-4">
         <div className="bg-white border-4 border-[#545454] rounded-2xl p-2 flex gap-2 hard-shadow">

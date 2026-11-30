@@ -3,6 +3,7 @@ import { sql } from '@/lib/db';
 import { sendOrderPurchaseEvent } from '@/lib/purchase-event';
 import { incrementCouponUsageForOrder } from '@/lib/coupon-usage';
 import { clearMemberCartForOrder } from '@/lib/member-cart';
+import { loadOrderSummary } from '@/lib/order-summary';
 
 // This route verifies payment and updates order status
 // Called from the success page after iCount redirect
@@ -63,12 +64,13 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      // Order already paid - that's fine
+      // Order already paid - that's fine (the IPN can win the race)
       if (existingOrder[0].status === 'PAID') {
         return NextResponse.json({
           success: true,
           alreadyPaid: true,
           orderId: existingOrder[0].id,
+          order: await loadOrderSummary(orderId),
         });
       }
 
@@ -82,6 +84,8 @@ export async function POST(request: NextRequest) {
       success: true,
       orderId: result[0].id,
       status: result[0].status,
+      // For the browser's GA4 purchase event; carries no personal details.
+      order: await loadOrderSummary(orderId),
     });
 
   } catch (error) {

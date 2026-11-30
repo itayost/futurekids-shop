@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -18,12 +18,21 @@ import { SALE, isSaleActive } from '@/lib/sale';
 import { isCouponExcluded } from '@/lib/promo';
 import { SalePrice } from '@/components/sale/SalePrice';
 import { SaleSavings } from '@/components/sale/SaleSavings';
+import { normalizeCode } from '@/lib/coupons';
+import { cartEcommerce } from '@/lib/tracking/ga4';
+import { pushEcommerce } from '@/lib/tracking/data-layer';
 
 type ShippingOption = ShippingMethod;
 
 const SHIPPING_OPTIONS = {
   'pickup-point': { label: 'נקודות איסוף', icon: MapPin },
   delivery: { label: 'משלוח עד הבית', icon: Truck },
+};
+
+// shipping_tier values reported to GA4.
+const SHIPPING_TIER: Record<ShippingOption, string> = {
+  'pickup-point': 'pickup_point',
+  delivery: 'home_delivery',
 };
 
 export default function CheckoutPage() {
@@ -71,6 +80,15 @@ export default function CheckoutPage() {
   const shownTotal = total + shippingCost - activeCoupon;
   const finalTotal = serverQuote?.shown === shownTotal ? serverQuote.total : shownTotal;
 
+  // begin_checkout once the cart is known. On a direct load the cart arrives
+  // from localStorage a moment after mount, so this waits for it.
+  const checkoutTracked = useRef(false);
+  useEffect(() => {
+    if (checkoutTracked.current || items.length === 0) return;
+    checkoutTracked.current = true;
+    pushEcommerce('begin_checkout', { ...cartEcommerce(items, { discount: bundleDiscount }), coupon: '' });
+  }, [items, bundleDiscount]);
+
   // Track InitiateCheckout on page load
   useEffect(() => {
     if (items.length > 0) {
@@ -109,6 +127,18 @@ export default function CheckoutPage() {
       setCouponApplied(false);
     }
     setCouponMsg(data.message);
+  };
+
+  // The order is created and the shipping method is final, so report the
+  // shipping and payment steps, then leave for iCount once GTM has sent them.
+  // The card is entered on iCount's page, hence a fixed payment type.
+  const trackPaymentStep = (paymentUrl: string) => {
+    const coupon = activeCoupon > 0 ? { coupon: normalizeCode(couponInput) } : {};
+    const ecommerce = { ...cartEcommerce(items, { discount: bundleDiscount + activeCoupon }), ...coupon };
+    pushEcommerce('add_shipping_info', { ...ecommerce, shipping_tier: SHIPPING_TIER[shippingMethod] });
+    pushEcommerce('add_payment_info', { ...ecommerce, payment_type: 'credit_card' }, () => {
+      window.location.href = paymentUrl;
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -196,7 +226,7 @@ export default function CheckoutPage() {
 
       // Redirect to iCount payment page
       if (result.paymentUrl) {
-        window.location.href = result.paymentUrl;
+        trackPaymentStep(result.paymentUrl);
       } else {
         // Fallback if no payment URL (shouldn't happen)
         router.push('/success');
