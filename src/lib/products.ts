@@ -223,41 +223,10 @@ export function getProductBySlug(slug: string): Product | undefined {
   return products.find((p) => p.slug === slug);
 }
 
-// A ₪10 product for testing a real card payment end to end (tracking, iCount,
-// emails). It stays out of `products`, so no page, the sitemap or the cart's
-// suggestions ever list it; /test-purchase is the only way to the cart. Checkout
-// finds it by id like any product. The sale and coupons stay off it, so it is
-// charged exactly its price. ₪1 was refused by the clearing side (code 420).
-export const testProduct: Product = {
-  id: 'test-product',
-  slug: 'test-product',
-  name: 'מוצר בדיקה (לא נשלח)',
-  description: 'מוצר לבדיקת תשלום בלבד. לא נשלח דבר.',
-  price: 10,
-  image: '/logo.png',
-  color: 'blue',
-  features: [],
-  excludeFromSale: true,
-  excludeFromCoupons: true,
-  testOnly: true,
-};
-
-const productsById = new Map([...products, testProduct].map((p) => [p.id, p]));
+const productsById = new Map(products.map((p) => [p.id, p]));
 
 export function getProductById(id: string): Product | undefined {
   return productsById.get(id);
-}
-
-export type TestOnlyLookup = (id: string) => Pick<Product, 'testOnly'> | undefined;
-
-// An order made up only of test products: nothing to ship, so no shipping cost
-// and no Chita label. Checkout refuses a test product next to a real one.
-export function isTestOnlyOrder(productIds: string[], getProduct: TestOnlyLookup = getProductById): boolean {
-  return productIds.length > 0 && productIds.every((id) => Boolean(getProduct(id)?.testOnly));
-}
-
-export function hasTestProduct(productIds: string[], getProduct: TestOnlyLookup = getProductById): boolean {
-  return productIds.some((id) => Boolean(getProduct(id)?.testOnly));
 }
 
 export function getAllProducts(): Product[] {

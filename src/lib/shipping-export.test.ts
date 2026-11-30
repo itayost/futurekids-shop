@@ -164,19 +164,6 @@ describe('buildChitaCsv', () => {
     expect(rows[3]).toContain('"אלגו ס+ח, חידה! ס"');
   });
 
-  test('a payment test with only the test product is left out', () => {
-    const testOrder: ExportOrder = { ...order, id: '4', items: [item('test-product', 'מוצר בדיקה (לא נשלח)', 1)] };
-    const rows = buildChitaCsv([testOrder, order], 'delivery', new Map()).split('\r\n').filter(Boolean);
-    expect(rows).toHaveLength(2);
-    expect(rows[1]).toContain('אלגו ס+ח');
-  });
-
-  test('an order with a real book next to the test product still ships', () => {
-    const mixed: ExportOrder = { ...order, items: [...order.items, item('test-product', 'מוצר בדיקה (לא נשלח)', 1)] };
-    const rows = buildChitaCsv([mixed], 'delivery', new Map()).split('\r\n').filter(Boolean);
-    expect(rows).toHaveLength(2);
-  });
-
   test('row carries formatted phone and detailed notes', () => {
     const csv = buildChitaCsv([order], 'delivery', new Map());
     const row = csv.split('\r\n')[1];

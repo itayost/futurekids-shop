@@ -1,7 +1,7 @@
 import { computeBundleDiscount } from './bundle-discount';
-import { getProductById, isTestOnlyOrder } from './products';
+import { getProductById } from './products';
 import { isSaleActive, priceOf } from './sale';
-import { isShippingMethod, shippingCostFor, type ShippingMethod } from './shipping';
+import { isShippingMethod, shippingCostFor } from './shipping';
 
 interface CartLine {
   productId: string;
@@ -47,13 +47,6 @@ export function priceCart<T extends CartLine>(items: T[], now: number): PricedCa
   const regularTotal = lineSum(lines, (i) => lines[i].regularPrice) - computeBundleDiscount(units).bundleDiscount;
 
   return { lines, subtotal, bundleDiscount, bundleName, total, saleSavings: regularTotal - total };
-}
-
-// What shipping costs for an order: the free shipping thresholds, except that an
-// order of only test products has nothing to ship. The checkout page and API both
-// use it, so the test is charged its price and the two never disagree.
-export function orderShippingCost(method: ShippingMethod, productsTotal: number, productIds: string[]): number {
-  return isTestOnlyOrder(productIds) ? 0 : shippingCostFor(method, productsTotal);
 }
 
 // A reminder email quotes an order that may have been priced on the other side
