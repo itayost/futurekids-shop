@@ -1,7 +1,6 @@
 'use client';
 
 import { Suspense, useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { CheckCircle, Home, Mail, Loader2 } from 'lucide-react';
 import { trackPurchase } from '@/lib/pixel';
@@ -11,6 +10,7 @@ import { CartItem } from '@/types';
 import { trackingAllowed } from '@/lib/consent';
 import { claimPurchase, parseOrderSummary, purchaseEcommerce } from '@/lib/tracking/purchase';
 import { pushEcommerce } from '@/lib/tracking/data-layer';
+import { usePaymentReturn } from '@/components/payment/usePaymentReturn';
 
 function LoadingFallback() {
   return (
@@ -24,16 +24,18 @@ function LoadingFallback() {
 }
 
 function PaymentSuccessContent() {
-  const searchParams = useSearchParams();
-  const orderId = searchParams.get('orderId');
-  const paymentId = searchParams.get('payment_id');
-  const docId = searchParams.get('doc_id');
+  // From the cookie set on the way back from iCount; the URL is kept clean.
+  const paymentReturn = usePaymentReturn();
+  const orderId = paymentReturn?.get('orderId') ?? null;
+  const paymentId = paymentReturn?.get('payment_id') ?? null;
+  const docId = paymentReturn?.get('doc_id') ?? null;
 
   const [isVerifying, setIsVerifying] = useState(true);
   const [verified, setVerified] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!paymentReturn) return;
     if (!orderId) {
       setError('מספר הזמנה חסר');
       setIsVerifying(false);
@@ -92,7 +94,7 @@ function PaymentSuccessContent() {
     };
 
     verifyPayment();
-  }, [orderId, paymentId, docId]);
+  }, [paymentReturn, orderId, paymentId, docId]);
 
   if (isVerifying) {
     return (

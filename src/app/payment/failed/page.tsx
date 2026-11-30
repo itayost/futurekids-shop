@@ -1,14 +1,15 @@
 'use client';
 
 import { Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { XCircle, Home, RefreshCw, Loader2 } from 'lucide-react';
+import { usePaymentReturn } from '@/components/payment/usePaymentReturn';
 
 function PaymentFailedContent() {
-  const searchParams = useSearchParams();
-  const orderId = searchParams.get('orderId');
-  const errorMessage = searchParams.get('error');
+  // From the cookie set on the way back from iCount; the URL is kept clean.
+  const paymentReturn = usePaymentReturn();
+  const orderId = paymentReturn?.get('orderId') ?? null;
+  const errorMessage = paymentReturn?.get('error') ?? null;
 
   return (
     <div className="bg-red-50 min-h-screen flex items-center justify-center p-6">
