@@ -21,6 +21,9 @@ vi.mock('@/lib/icount', () => ({
   },
 }));
 
+const admin = vi.hoisted(() => ({ signedIn: false }));
+vi.mock('@/lib/admin-auth', () => ({ isAdmin: async () => admin.signedIn }));
+
 import { POST } from './route';
 
 // The riddles book launch price runs 12.11 to the end of November 2026.
@@ -292,10 +295,30 @@ describe('POST /api/checkout free shipping', () => {
 });
 
 describe('POST /api/checkout with the ₪1 test product', () => {
-  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: HANUKKAH }));
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: HANUKKAH });
+    admin.signedIn = true;
+  });
+  afterEach(() => {
+    admin.signedIn = false;
+  });
 
   const shippingCost = () => db.statements.find((s) => s.text.includes('INSERT INTO orders'))?.values[11];
   const icountSum = () => icount.items.reduce((total, line) => total + line.price * line.quantity, 0);
+
+  it('refuses anyone who is not a signed-in admin, before writing an order', async () => {
+    admin.signedIn = false;
+    const res = await checkout([unit('test-product')], { expectedTotal: 1 });
+    expect(res.status).toBe(403);
+    expect(wroteOrder()).toBe(false);
+    expect(icount.items).toEqual([]);
+  });
+
+  it('refuses the test product next to a real one, even for an admin', async () => {
+    const res = await checkout([unit('ai-book'), unit('test-product')]);
+    expect(res.status).toBe(400);
+    expect(wroteOrder()).toBe(false);
+  });
 
   it('charges exactly ₪1 with no shipping, even during the sale', async () => {
     const res = await checkout([unit('test-product')], { expectedTotal: 1 });
@@ -312,9 +335,9 @@ describe('POST /api/checkout with the ₪1 test product', () => {
     expect(icountSum()).toBe(1);
   });
 
-  it('charges shipping when a real book is in the order too', async () => {
-    await checkout([unit('ai-book'), unit('test-product')]);
-    expect(orderTotal()).toBe(63 + 1 + 20);
-    expect(shippingCost()).toBe(20);
+  it('never asks a regular order for an admin', async () => {
+    admin.signedIn = false;
+    const res = await checkout([unit('ai-book')]);
+    expect(res.status).toBe(200);
   });
 });

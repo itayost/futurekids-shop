@@ -250,9 +250,13 @@ export function getProductById(id: string): Product | undefined {
 export type TestOnlyLookup = (id: string) => Pick<Product, 'testOnly'> | undefined;
 
 // An order made up only of test products: nothing to ship, so no shipping cost
-// and no Chita label. A test product next to a real one ships like any order.
+// and no Chita label. Checkout refuses a test product next to a real one.
 export function isTestOnlyOrder(productIds: string[], getProduct: TestOnlyLookup = getProductById): boolean {
   return productIds.length > 0 && productIds.every((id) => Boolean(getProduct(id)?.testOnly));
+}
+
+export function hasTestProduct(productIds: string[], getProduct: TestOnlyLookup = getProductById): boolean {
+  return productIds.some((id) => Boolean(getProduct(id)?.testOnly));
 }
 
 export function getAllProducts(): Product[] {

@@ -3,7 +3,8 @@ import { sql } from '@/lib/db';
 import { createPaymentUrl } from '@/lib/icount';
 import { orderShippingCost, priceCart } from '@/lib/cart-pricing';
 import { normalizeCode, parseCouponRow, validateCouponForCart } from '@/lib/coupons';
-import { getProductById } from '@/lib/products';
+import { getProductById, hasTestProduct, isTestOnlyOrder } from '@/lib/products';
+import { isAdmin } from '@/lib/admin-auth';
 import { isCouponExcluded } from '@/lib/promo';
 import { isShippingMethod } from '@/lib/shipping';
 import type { Product } from '@/types';
@@ -114,9 +115,21 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // The ₪1 test product is for a signed-in admin only, or it is an open door
+    // for testing stolen cards. It is bought alone, so it can never lift a real
+    // order over a free shipping threshold.
+    const productIds = orderLines.map((line) => line.productId);
+    if (hasTestProduct(productIds)) {
+      if (!isTestOnlyOrder(productIds)) {
+        return NextResponse.json({ error: 'מוצר הבדיקה נרכש לבד, בלי מוצרים נוספים בסל.' }, { status: 400 });
+      }
+      if (!(await isAdmin())) {
+        return NextResponse.json({ error: 'רכישת בדיקה זמינה רק למנהל מחובר.' }, { status: 403 });
+      }
+    }
+
     // Server-authoritative amounts — never trust client-sent totals.
     const { lines: lineItems, bundleDiscount, bundleName, total: productsTotal } = priceCart(orderLines, now);
-    const productIds = orderLines.map((line) => line.productId);
 
 
     let couponCode: string | null = null;
