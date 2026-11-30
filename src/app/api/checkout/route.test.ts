@@ -290,32 +290,3 @@ describe('POST /api/checkout free shipping', () => {
     expect(wroteOrder()).toBe(false);
   });
 });
-
-describe('POST /api/checkout with the ₪10 test product', () => {
-  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: HANUKKAH }));
-
-  const shippingCost = () => db.statements.find((s) => s.text.includes('INSERT INTO orders'))?.values[11];
-  const icountSum = () => icount.items.reduce((total, line) => total + line.price * line.quantity, 0);
-
-  it('refuses the test product next to a real one, before writing an order', async () => {
-    const res = await checkout([unit('ai-book'), unit('test-product')]);
-    expect(res.status).toBe(400);
-    expect(wroteOrder()).toBe(false);
-    expect(icount.items).toEqual([]);
-  });
-
-  it('charges exactly ₪10 with no shipping, even during the sale', async () => {
-    const res = await checkout([unit('test-product')], { expectedTotal: 10 });
-    expect(res.status).toBe(200);
-    expect(orderTotal()).toBe(10);
-    expect(shippingCost()).toBe(0);
-    expect(itemPrices()).toEqual([10]);
-    expect(icount.items).toEqual([{ name: 'מוצר בדיקה (לא נשלח)', price: 10, quantity: 1 }]);
-  });
-
-  it('ships nothing for home delivery either', async () => {
-    await checkout([unit('test-product')], { shippingMethod: 'delivery', address: undefined, street: 'Herzl', houseNumber: '1' });
-    expect(orderTotal()).toBe(10);
-    expect(icountSum()).toBe(10);
-  });
-});

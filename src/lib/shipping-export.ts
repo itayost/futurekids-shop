@@ -1,6 +1,6 @@
 import type { PickupPoint } from '@/types';
 import { classifyOrderShipping, type PreorderLookup } from './preorder';
-import { getProductById, isTestOnlyOrder } from './products';
+import { getProductById } from './products';
 
 export interface ExportOrderItem {
   productId: string;
@@ -137,10 +137,7 @@ export function buildChitaCsv(
     // An order holding a pre-order book ships whole, as one parcel, once the
     // book is released and its catalog entry drops `preorder`, or when the
     // admin asks for pre-orders explicitly.
-    const productIds = (order.items || []).map((item) => item.productId);
-    // A payment test has nothing to send.
-    if (isTestOnlyOrder(productIds, getProduct)) continue;
-    const shipping = classifyOrderShipping(productIds, getProduct);
+    const shipping = classifyOrderShipping((order.items || []).map((item) => item.productId), getProduct);
     if (shipping !== 'regular' && !includePreorders) continue;
 
     const name = `${order.first_name} ${order.last_name}`.trim();
