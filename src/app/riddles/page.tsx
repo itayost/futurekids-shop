@@ -3,7 +3,7 @@ import { Karantina } from 'next/font/google';
 import { RiddlesHero } from '@/components/riddles/RiddlesHero';
 import { RiddlesGallery } from '@/components/riddles/RiddlesGallery';
 import { PreorderTerms, RiddleCategories, RiddlesAbout, RiddlesClose } from '@/components/riddles/RiddlesDetails';
-import { book, promo, promoPrice, shipsBy } from '@/components/riddles/content';
+import { book, promo, promoPrice, promoPriceEndsAt, shipsBy } from '@/components/riddles/content';
 import styles from '@/components/riddles/riddles.module.css';
 
 // Hand-lettered display face echoing the book's cover titles.
@@ -60,10 +60,11 @@ function productJsonLd() {
       '@type': 'Offer',
       url: `${BASE_URL}/riddles`,
       priceCurrency: 'ILS',
-      // The launch price, valid through its last day (Israel time). Rich
-      // results drop it once that day has passed.
+      // The launch price, valid through the last day it holds (Israel time),
+      // the sale's last day where the sale carries it on. Rich results drop it
+      // once that day has passed.
       price: promo ? promoPrice : book.price,
-      ...(promo && { priceValidUntil: lastDayOf(promo.endsAt) }),
+      ...(promoPriceEndsAt && { priceValidUntil: lastDayOf(promoPriceEndsAt) }),
       availability: shipsBy ? 'https://schema.org/PreOrder' : 'https://schema.org/InStock',
     },
   };

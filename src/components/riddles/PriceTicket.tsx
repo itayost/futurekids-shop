@@ -1,4 +1,5 @@
-import { NO_COUPONS_NOTE, book, offPromo, onPromo, promo, promoPrice, shipMonth, shipYear } from './content';
+import { Fragment } from 'react';
+import { NO_COUPONS_NOTE, prices, shipMonth, shipYear } from './content';
 import styles from './riddles.module.css';
 
 interface PriceTicketProps {
@@ -8,9 +9,10 @@ interface PriceTicketProps {
 }
 
 // The price as a ticket: price on the main part, the month the book arrives on
-// the perforated stub while it is on pre-order. A promo (the launch price)
-// shows its own label, the list price struck through and the coupon terms;
-// all of it disappears when the promo ends, with no deploy.
+// the perforated stub while it is on pre-order. A reduced price (the launch
+// price, then the sitewide sale) shows its own label, the list price struck
+// through and the coupon terms; the head clock swaps them as each window opens
+// and closes, with no deploy.
 export function PriceTicket({ label, meta, className = '' }: PriceTicketProps) {
   return (
     <div
@@ -20,34 +22,48 @@ export function PriceTicket({ label, meta, className = '' }: PriceTicketProps) {
         {label ? (
           <p className="text-sm font-bold text-(--r-navy)">{label}</p>
         ) : (
-          promo && <p className={`${onPromo} text-sm font-black text-(--r-red-deep)`}>{promo.label}</p>
+          prices.map(
+            (v) =>
+              v.label && (
+                <p key={v.key} className={`${v.className} text-sm font-black text-(--r-red-deep)`}>
+                  {v.label}
+                </p>
+              )
+          )
         )}
         <p className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-2">
           <span className="text-[44px] font-black leading-none tracking-[-0.02em] tabular-nums md:text-[56px]">
             <span className="text-[0.5em]">₪</span>
-            {promo ? (
-              <>
-                <span className={onPromo}>{promoPrice}</span>
-                <span className={offPromo}>{book.price}</span>
-              </>
-            ) : (
-              book.price
-            )}
-          </span>
-          {promo && (
-            <>
-              <span className={`${onPromo} sr-only`}>במקום</span>
-              <s className={`${onPromo} text-[22px] font-bold text-[#767676] tabular-nums decoration-(--r-red) decoration-[3px]`}>
-                ₪{book.price}
-              </s>
-              <span className={`${onPromo} rounded-md border-2 border-(--r-ink) bg-(--r-red) px-2 py-1 text-sm font-black text-white`}>
-                חוסכים {promo.percent}%
+            {prices.map((v) => (
+              <span key={v.key} className={v.className}>
+                {v.price}
               </span>
-            </>
+            ))}
+          </span>
+          {prices.map(
+            (v) =>
+              v.was && (
+                <Fragment key={v.key}>
+                  <span className={`${v.className} sr-only`}>במקום</span>
+                  <s className={`${v.className} text-[22px] font-bold text-[#767676] tabular-nums decoration-(--r-red) decoration-[3px]`}>
+                    ₪{v.was}
+                  </s>
+                  {v.percent && (
+                    <span className={`${v.className} rounded-md border-2 border-(--r-ink) bg-(--r-red) px-2 py-1 text-sm font-black text-white`}>
+                      חוסכים {v.percent}%
+                    </span>
+                  )}
+                </Fragment>
+              )
           )}
         </p>
-        {promo?.excludeFromCoupons && (
-          <p className={`${onPromo} mt-2 text-sm font-bold text-(--r-ink-strong)`}>{NO_COUPONS_NOTE}</p>
+        {prices.map(
+          (v) =>
+            v.noCoupons && (
+              <p key={v.key} className={`${v.className} mt-2 text-sm font-bold text-(--r-ink-strong)`}>
+                {NO_COUPONS_NOTE}
+              </p>
+            )
         )}
         {meta && <p className="mt-2 text-sm font-medium max-md:hidden">{meta}</p>}
       </div>
