@@ -4,6 +4,7 @@ import {
   getAllProducts,
   getProductById,
   getProductBySlug,
+  hasTestProduct,
   isTestOnlyOrder,
   products,
   testProduct,
@@ -43,5 +44,17 @@ describe('isTestOnlyOrder', () => {
   it('is false for an empty order and for unknown ids', () => {
     expect(isTestOnlyOrder([])).toBe(false);
     expect(isTestOnlyOrder(['no-such-product'])).toBe(false);
+  });
+});
+
+describe('hasTestProduct', () => {
+  it('spots a test product alone or next to a real one', () => {
+    expect(hasTestProduct(['test-product'])).toBe(true);
+    expect(hasTestProduct(['ai-book', 'test-product'])).toBe(true);
+  });
+
+  it('is false for a regular or empty order', () => {
+    expect(hasTestProduct(['ai-book', 'riddles-book-1'])).toBe(false);
+    expect(hasTestProduct([])).toBe(false);
   });
 });

@@ -297,6 +297,13 @@ describe('POST /api/checkout with the ₪1 test product', () => {
   const shippingCost = () => db.statements.find((s) => s.text.includes('INSERT INTO orders'))?.values[11];
   const icountSum = () => icount.items.reduce((total, line) => total + line.price * line.quantity, 0);
 
+  it('refuses the test product next to a real one, before writing an order', async () => {
+    const res = await checkout([unit('ai-book'), unit('test-product')]);
+    expect(res.status).toBe(400);
+    expect(wroteOrder()).toBe(false);
+    expect(icount.items).toEqual([]);
+  });
+
   it('charges exactly ₪1 with no shipping, even during the sale', async () => {
     const res = await checkout([unit('test-product')], { expectedTotal: 1 });
     expect(res.status).toBe(200);
@@ -310,11 +317,5 @@ describe('POST /api/checkout with the ₪1 test product', () => {
     await checkout([unit('test-product')], { shippingMethod: 'delivery', address: undefined, street: 'Herzl', houseNumber: '1' });
     expect(orderTotal()).toBe(1);
     expect(icountSum()).toBe(1);
-  });
-
-  it('charges shipping when a real book is in the order too', async () => {
-    await checkout([unit('ai-book'), unit('test-product')]);
-    expect(orderTotal()).toBe(63 + 1 + 20);
-    expect(shippingCost()).toBe(20);
   });
 });
