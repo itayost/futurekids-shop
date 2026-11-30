@@ -126,6 +126,16 @@
             ]
           },
           {
+            category: "מוזיקה",
+            icon: "🎼",
+            color: "bg-teal-100 text-teal-700",
+            hover: "hover:bg-teal-200",
+            theme: "teal",
+            items: [
+              { id: "music-scale", title: "סולם הצלילים", icon: "🎹", content: "נכיר וננגן את סולם הצלילים!" }
+            ]
+          },
+          {
             category: "משחקים",
             icon: "🎲",
             color: "bg-orange-100 text-orange-700",
@@ -133,6 +143,7 @@
             theme: "orange",
             items: [
               { id: "game-memory", title: "משחק זיכרון", icon: "🃏", content: "הפכו את הקלפים ומצאו את כל הזוגות!" },
+              { id: "game-simon", title: "סיימון", icon: "🟢", content: "עקבו אחרי רצף האורות והצלילים וחזרו עליו לפי הסדר!" },
               { id: "game-clack", title: "קלאק קלאק", icon: "🧲", content: "הטילו את קוביות הצבע והצורה ואספו את כל הדיסקיות המתאימות!" },
               { id: "game-dobble", title: "דאבל", icon: "🎯", content: "מצאו את הצורה היחידה שמשותפת לשני הכרטיסים!" },
               { id: "game-set-junior", title: "סט ג'וניור", icon: "💠", content: "מצאו שלישיות קלפים שבהן כל מאפיין זהה בכולם או שונה בכולם!" },
@@ -666,6 +677,7 @@
             case 'emerald': return { border: 'border-emerald-100', badgeBg: 'bg-emerald-100', textMain: 'text-emerald-600', textSub: 'text-emerald-800', button: 'bg-emerald-500', buttonHover: 'hover:bg-emerald-600', text: 'text-emerald-600' };
             case 'purple': return { border: 'border-purple-100', badgeBg: 'bg-purple-100', textMain: 'text-purple-600', textSub: 'text-purple-800', button: 'bg-purple-500', buttonHover: 'hover:bg-purple-600', text: 'text-purple-600' };
             case 'amber': return { border: 'border-amber-200', badgeBg: 'bg-amber-100', textMain: 'text-amber-600', textSub: 'text-amber-800', button: 'bg-amber-500', buttonHover: 'hover:bg-amber-600', text: 'text-amber-700' };
+            case 'teal': return { border: 'border-teal-200', badgeBg: 'bg-teal-100', textMain: 'text-teal-600', textSub: 'text-teal-800', button: 'bg-teal-500', buttonHover: 'hover:bg-teal-600', text: 'text-teal-700' };
             case 'orange': return { border: 'border-orange-200', badgeBg: 'bg-orange-100', textMain: 'text-orange-600', textSub: 'text-orange-800', button: 'bg-orange-500', buttonHover: 'hover:bg-orange-600', text: 'text-orange-700' };
             default: return { border: 'border-gray-100', badgeBg: 'bg-gray-100', textMain: 'text-gray-600', textSub: 'text-gray-800', button: 'bg-gray-500', buttonHover: 'hover:bg-gray-600', text: 'text-gray-600' };
           }
@@ -1151,123 +1163,67 @@
           );
         };
 
-        // --- Opposites Module (הפכים - ללא תמונות) ---
+        // --- Opposites Module (הפכים) ---
         const OppositesModule = () => {
-          const [shuffledData] = useState(() =>
-            [...OPPOSITES_DATA]
-              .map(pair => Math.random() > 0.5
-                ? pair
-                : { id: pair.id, w1: pair.w2, w1Speak: pair.w2Speak, w2: pair.w1, w2Speak: pair.w1Speak }
-              )
-              .sort(() => 0.5 - Math.random())
-          );
+          const [shuffledData] = useState(() => [...OPPOSITES_DATA].sort(() => 0.5 - Math.random()));
           const [currentIndex, setCurrentIndex] = useState(0);
-          const [isRevealed, setIsRevealed] = useState(false);
+          const [isAnswerRevealed, setIsAnswerRevealed] = useState(false);
           const speak = useSpeech('he-IL');
-          const autoTimerRef = React.useRef(null);
-          const spokenIdxRef = React.useRef(-1);
 
-          const current = shuffledData[currentIndex];
-
-          const clearTimer = () => {
-            if (autoTimerRef.current) {
-              clearTimeout(autoTimerRef.current);
-              autoTimerRef.current = null;
-            }
-          };
+          const pair = shuffledData[currentIndex];
 
           useEffect(() => {
-            return () => clearTimer();
-          }, []);
+            setIsAnswerRevealed(false);
+            const t = setTimeout(() => {
+              speak(`מָה הַהֵפֶךְ מִ... ${pair.w1Speak || pair.w1}?`);
+            }, 450);
+            return () => clearTimeout(t);
+          }, [currentIndex, pair, speak]);
 
-          useEffect(() => {
-            if (spokenIdxRef.current !== currentIndex) {
-              spokenIdxRef.current = currentIndex;
-              const t = setTimeout(() => {
-                speak(`מָה הַהֵפֶךְ שֶׁל ${current.w1Speak || current.w1}?`);
-              }, 450);
-              return () => clearTimeout(t);
-            }
-          }, [currentIndex, current, speak]);
-
-          const handleNext = () => {
-            clearTimer();
-            setIsRevealed(false);
-            setCurrentIndex(prev => (prev + 1) % shuffledData.length);
-          };
-
-          const handlePrev = () => {
-            clearTimer();
-            setIsRevealed(false);
-            setCurrentIndex(prev => (prev - 1 + shuffledData.length) % shuffledData.length);
-          };
+          const handleNext = () => setCurrentIndex(prev => (prev + 1) % shuffledData.length);
+          const handlePrev = () => setCurrentIndex(prev => (prev - 1 + shuffledData.length) % shuffledData.length);
 
           const handleReveal = () => {
-            clearTimer();
-            setIsRevealed(true);
-            speak(current.w2Speak || current.w2);
-            autoTimerRef.current = setTimeout(() => {
-              setIsRevealed(false);
-              setCurrentIndex(prev => (prev + 1) % shuffledData.length);
-            }, 2000);
+            setIsAnswerRevealed(true);
+            speak(pair.w2Speak || pair.w2);
           };
 
           return (
-            <div className="flex flex-col items-center w-full max-w-2xl mx-auto">
-              <button
-                type="button"
-                onClick={() => speak(`מָה הַהֵפֶךְ שֶׁל ${current.w1Speak || current.w1}?`)}
-                className="mb-8 bg-pink-100 hover:bg-pink-200 text-pink-700 px-6 py-3 rounded-full font-bold text-lg md:text-xl flex items-center gap-2 shadow-sm transition-all"
-              >
-                <Volume2Icon /> מה ההפך של "{current.w1}"?
-              </button>
-
-              <div className="flex items-center justify-center gap-4 md:gap-8 mb-12 w-full">
+            <div className="flex flex-col items-center w-full max-w-3xl mx-auto">
+              <div className="flex flex-wrap items-center justify-center gap-4 md:gap-8 mb-10">
                 <button
                   type="button"
-                  onClick={() => speak(current.w1Speak || current.w1)}
-                  className="bg-pink-50 border-4 border-pink-200 rounded-3xl p-6 md:p-10 flex items-center justify-center shadow-lg w-36 h-36 md:w-52 md:h-52 hover:scale-105 transition-transform cursor-pointer"
+                  onClick={() => speak(pair.w1Speak || pair.w1)}
+                  className="bg-pink-50 border-4 border-pink-200 rounded-3xl p-6 md:p-8 flex flex-col items-center justify-center shadow-lg w-36 h-36 md:w-48 md:h-48 hover:scale-105 transition-transform cursor-pointer"
                 >
-                  <span className="text-3xl md:text-5xl font-black text-pink-600 text-center">{current.w1}</span>
+                  <span className="text-3xl md:text-5xl font-black text-pink-600 text-center">{pair.w1}</span>
                 </button>
 
-                <span className="text-3xl md:text-5xl font-black text-pink-400">↔️</span>
+                <span className="text-4xl md:text-5xl font-black text-pink-400 select-none">↔️</span>
 
                 <button
                   type="button"
-                  onClick={!isRevealed ? handleReveal : () => speak(current.w2Speak || current.w2)}
-                  className={`border-4 rounded-3xl p-6 md:p-10 flex flex-col items-center justify-center w-36 h-36 md:w-52 md:h-52 hover:scale-105 transition-all cursor-pointer ${
-                    isRevealed
-                      ? 'bg-pink-100 border-pink-300 shadow-lg'
-                      : 'bg-gray-100 border-dashed border-gray-300 shadow-inner'
+                  onClick={!isAnswerRevealed ? handleReveal : () => speak(pair.w2Speak || pair.w2)}
+                  className={`border-4 rounded-3xl p-6 md:p-8 flex flex-col items-center justify-center w-36 h-36 md:w-48 md:h-48 transition-all hover:scale-105 cursor-pointer ${
+                    isAnswerRevealed ? 'bg-pink-100 border-pink-300 shadow-lg' : 'bg-gray-100 border-dashed border-gray-300 shadow-inner'
                   }`}
                 >
-                  {!isRevealed ? (
+                  {!isAnswerRevealed ? (
                     <>
-                      <span className="text-5xl md:text-6xl font-black text-gray-300">❓</span>
-                      <span className="mt-2 text-xs md:text-base font-bold text-gray-400 text-center">לחצו לתשובה</span>
+                      <span className="text-4xl md:text-6xl font-black text-gray-300">❓</span>
+                      <span className="mt-2 text-xs md:text-base font-bold text-gray-400 text-center">לחצו לתשובה!</span>
                     </>
                   ) : (
-                    <span className="text-3xl md:text-5xl font-black text-pink-600 text-center animate-fade-in-up">
-                      {current.w2}
-                    </span>
+                    <span className="text-3xl md:text-5xl font-black text-pink-700 text-center animate-fade-in-up">{pair.w2}</span>
                   )}
                 </button>
               </div>
 
               <div className="flex gap-4 md:gap-8 w-full justify-center">
-                <button
-                  type="button"
-                  onClick={handlePrev}
-                  className="px-6 py-3 md:px-10 md:py-4 rounded-full font-bold text-lg md:text-xl transition-all shadow-md bg-pink-100 text-pink-700 hover:bg-pink-200"
-                >
+                <button type="button" onClick={handlePrev} className="px-6 py-3 md:px-10 md:py-4 rounded-full font-bold text-lg md:text-xl transition-all shadow-md bg-pink-100 text-pink-700 hover:bg-pink-200">
                   הקודם
                 </button>
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  className="px-6 py-3 md:px-10 md:py-4 rounded-full font-bold text-lg md:text-xl transition-all shadow-md bg-pink-500 text-white hover:bg-pink-600"
-                >
+                <button type="button" onClick={handleNext} className="px-6 py-3 md:px-10 md:py-4 rounded-full font-bold text-lg md:text-xl transition-all shadow-md bg-pink-500 text-white hover:bg-pink-600">
                   הבא
                 </button>
               </div>
@@ -1279,7 +1235,7 @@
           );
         };
 
-        // --- Rhymes Game ---
+        // --- Rhymes Game (חרוזים) ---
         const RhymesGame = () => {
           const [shuffledData] = useState(() => [...RHYMES_DATA].sort(() => 0.5 - Math.random()));
           const [currentIndex, setCurrentIndex] = useState(0);
@@ -1312,6 +1268,7 @@
           const handleGuess = (item, e) => {
             if (e && e.currentTarget) e.currentTarget.blur();
             if (feedback === 'correct') return;
+
             speak(item.speak || item.w);
 
             if (item.w === current.match.w) {
@@ -1333,6 +1290,103 @@
                 <span className="text-xl md:text-2xl font-bold text-pink-500 mb-2 text-center">מה מתחרז עם...</span>
                 <span className="text-7xl md:text-8xl mb-4">{current.target.e}</span>
                 <span className="text-3xl md:text-4xl font-black text-pink-700">{current.target.w}</span>
+              </button>
+
+              <div className="grid grid-cols-2 gap-4 md:gap-8 w-full max-w-lg mb-10">
+                {options.map((opt, i) => {
+                  const isCorrect = feedback === 'correct' && opt.w === current.match.w;
+                  const isWrong = feedback === 'wrong' && opt.w !== current.match.w;
+                  return (
+                    <button
+                      key={`${currentIndex}-${opt.w}-${i}`}
+                      type="button"
+                      onClick={(e) => handleGuess(opt, e)}
+                      className={`
+                        bg-white border-4 rounded-3xl p-4 flex flex-col items-center justify-center h-36 md:h-48 shadow-md hover:shadow-xl hover:scale-105 transition-all focus:outline-none
+                        ${isCorrect ? 'border-green-400 bg-green-50 shadow-green-200' : 'border-gray-200'}
+                        ${isWrong ? 'opacity-50 scale-95 border-red-200' : ''}
+                      `}
+                    >
+                      <span className={`text-6xl md:text-7xl mb-3 ${isCorrect ? 'animate-bounce' : ''}`}>{opt.e}</span>
+                      <span className={`text-xl md:text-2xl font-bold ${isCorrect ? 'text-green-600' : 'text-gray-700'}`}>{opt.w}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex gap-4 md:gap-8 w-full justify-center">
+                <button type="button" onClick={handlePrev} className="px-6 py-3 md:px-10 md:py-4 rounded-full font-bold text-lg md:text-xl transition-all shadow-md bg-pink-100 text-pink-700 hover:bg-pink-200">
+                  הקודם
+                </button>
+                <button type="button" onClick={handleNext} className="px-6 py-3 md:px-10 md:py-4 rounded-full font-bold text-lg md:text-xl transition-all shadow-md bg-pink-500 text-white hover:bg-pink-600">
+                  הבא
+                </button>
+              </div>
+
+              <div className="mt-8 text-pink-400 font-bold text-lg">
+                {currentIndex + 1} מתוך {shuffledData.length}
+              </div>
+            </div>
+          );
+        };
+
+        // --- Starting Sounds Game (צליל פותח) ---
+        const StartingSoundsGame = () => {
+          const [shuffledData] = useState(() => [...STARTING_SOUNDS_DATA].sort(() => 0.5 - Math.random()));
+          const [currentIndex, setCurrentIndex] = useState(0);
+          const [options, setOptions] = useState([]);
+          const [feedback, setFeedback] = useState(null);
+          const speak = useSpeech('he-IL');
+          const spokenIndexRef = React.useRef(-1);
+
+          const current = shuffledData[currentIndex];
+
+          const handleNext = () => setCurrentIndex(prev => (prev + 1) % shuffledData.length);
+          const handlePrev = () => setCurrentIndex(prev => (prev - 1 + shuffledData.length) % shuffledData.length);
+
+          useEffect(() => {
+            const choices = [current.match, ...current.distractors].sort(() => Math.random() - 0.5);
+            setOptions(choices);
+            setFeedback(null);
+          }, [currentIndex, current]);
+
+          useEffect(() => {
+            if (spokenIndexRef.current !== currentIndex) {
+              spokenIndexRef.current = currentIndex;
+              const t = setTimeout(() => {
+                speak(`מה מתחיל בְּ... ${current.soundSpeak}?`);
+              }, 500);
+              return () => clearTimeout(t);
+            }
+          }, [currentIndex, current, speak]);
+
+          const handleGuess = (item, e) => {
+            if (e && e.currentTarget) e.currentTarget.blur();
+            if (feedback === 'correct') return;
+
+            speak(item.w);
+
+            if (item.w === current.match.w) {
+              setFeedback('correct');
+              setTimeout(() => handleNext(), 1400);
+            } else {
+              setFeedback('wrong');
+              setTimeout(() => speak('נַסּוּ שׁוּב'), 850);
+            }
+          };
+
+          return (
+            <div className="flex flex-col items-center w-full max-w-3xl mx-auto">
+              <button
+                type="button"
+                onClick={() => speak(`מה מתחיל בְּ... ${current.soundSpeak}?`)}
+                className="bg-pink-100 border-4 border-pink-300 rounded-3xl p-6 flex flex-col items-center shadow-lg w-56 h-64 md:w-64 justify-center mb-10 cursor-pointer transform hover:scale-105 transition-transform"
+              >
+                <span className="text-xl md:text-2xl font-bold text-pink-500 mb-2 text-center">מה מתחיל ב-</span>
+                <span className="text-7xl md:text-8xl mb-4 font-black text-pink-700 leading-none">{current.soundDisplay}</span>
+                <div className="bg-pink-200 text-pink-600 px-4 py-2 rounded-full font-bold flex items-center gap-2 mt-2">
+                  <Volume2Icon /> שמע שוב
+                </div>
               </button>
 
               <div className="grid grid-cols-2 gap-4 md:gap-8 w-full max-w-lg mb-10">
@@ -3496,933 +3550,1494 @@
         };
 
         // ============================================================================
-        // 1. CLACK! GAME (קלאק קלאק - דיסקיות מגנטיות + קוביית צבע וקוביית צורה עם ג'וקר לבן)
+        // SIMON GAME (סיימון - משחק זיכרון אורות וצלילים קלאסי)
+        // ============================================================================
+        const SIMON_PADS = [
+          {
+            id: 0,
+            name: 'ירוק',
+            freq: 329.63, // E4
+            cornerClass: 'rounded-tl-full rounded-tr-2xl rounded-bl-2xl rounded-br-xl',
+            baseBg: 'bg-emerald-500 border-emerald-700',
+            litBg: 'bg-emerald-300 border-white ring-8 ring-emerald-200 brightness-125 scale-[1.04] z-10'
+          },
+          {
+            id: 1,
+            name: 'אדום',
+            freq: 440.00, // A4
+            cornerClass: 'rounded-tr-full rounded-tl-2xl rounded-br-2xl rounded-bl-xl',
+            baseBg: 'bg-rose-500 border-rose-700',
+            litBg: 'bg-rose-300 border-white ring-8 ring-rose-200 brightness-125 scale-[1.04] z-10'
+          },
+          {
+            id: 2,
+            name: 'צהוב',
+            freq: 261.63, // C4
+            cornerClass: 'rounded-bl-full rounded-tl-2xl rounded-br-2xl rounded-tr-xl',
+            baseBg: 'bg-amber-400 border-amber-600',
+            litBg: 'bg-yellow-200 border-white ring-8 ring-yellow-200 brightness-125 scale-[1.04] z-10'
+          },
+          {
+            id: 3,
+            name: 'כחול',
+            freq: 523.25, // C5
+            cornerClass: 'rounded-br-full rounded-tr-2xl rounded-bl-2xl rounded-tl-xl',
+            baseBg: 'bg-blue-500 border-blue-700',
+            litBg: 'bg-sky-300 border-white ring-8 ring-sky-200 brightness-125 scale-[1.04] z-10'
+          }
+        ];
+
+        const SimonGame = () => {
+          const [sequence, setSequence] = useState([]);
+          const [userStep, setUserStep] = useState(0);
+          const [phase, setPhase] = useState('idle'); // 'idle' | 'showing' | 'input' | 'gameover'
+          const [litPad, setLitPad] = useState(null);
+          const [bestScore, setBestScore] = useState(0);
+          const [statusText, setStatusText] = useState('לחצו על "התחל" במרכז הלוח כדי לשחק!');
+
+          const audioCtxRef = React.useRef(null);
+          const timersRef = React.useRef([]);
+
+          const clearSimonTimers = () => {
+            timersRef.current.forEach(t => clearTimeout(t));
+            timersRef.current = [];
+          };
+
+          useEffect(() => {
+            return () => {
+              clearSimonTimers();
+              if (audioCtxRef.current && audioCtxRef.current.close) {
+                audioCtxRef.current.close().catch(() => {});
+              }
+            };
+          }, []);
+
+          const getAudioCtx = () => {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return null;
+            if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+              audioCtxRef.current = new AudioCtx();
+            }
+            if (audioCtxRef.current.state === 'suspended') {
+              audioCtxRef.current.resume();
+            }
+            return audioCtxRef.current;
+          };
+
+          const playSimonPadTone = (padId, durationSec = 0.36) => {
+            const ctx = getAudioCtx();
+            const pad = SIMON_PADS[padId];
+            if (!ctx || !pad) return;
+
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(pad.freq, now);
+
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.4, now + 0.015);
+            gain.gain.setValueAtTime(0.35, now + durationSec * 0.7);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + durationSec + 0.02);
+          };
+
+          const playErrorSound = () => {
+            const ctx = getAudioCtx();
+            if (!ctx) return;
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(165, now);
+            osc.frequency.linearRampToValueAtTime(115, now + 0.45);
+
+            gain.gain.setValueAtTime(0.25, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.5);
+          };
+
+          const playSequenceDemo = (seqToPlay) => {
+            clearSimonTimers();
+            setPhase('showing');
+            setUserStep(0);
+            setLitPad(null);
+            setStatusText('הסתכלו והקשיבו לסדר של סיימון...');
+
+            const stepInterval = Math.max(460, 740 - seqToPlay.length * 22);
+            const litDuration = Math.round(stepInterval * 0.62);
+
+            seqToPlay.forEach((padId, idx) => {
+              const startT = setTimeout(() => {
+                setLitPad(padId);
+                playSimonPadTone(padId, litDuration / 1000);
+
+                const offT = setTimeout(() => {
+                  setLitPad(null);
+                }, litDuration);
+                timersRef.current.push(offT);
+
+                if (idx === seqToPlay.length - 1) {
+                  const readyT = setTimeout(() => {
+                    setPhase('input');
+                    setStatusText('עכשיו תורכם! לחצו על הצבעים באותו סדר');
+                  }, stepInterval);
+                  timersRef.current.push(readyT);
+                }
+              }, 450 + idx * stepInterval);
+
+              timersRef.current.push(startT);
+            });
+          };
+
+          const startNewGame = (e) => {
+            if (e && e.currentTarget) e.currentTarget.blur();
+            clearSimonTimers();
+            const firstPad = Math.floor(Math.random() * 4);
+            const initialSeq = [firstPad];
+            setSequence(initialSeq);
+            setUserStep(0);
+            playSequenceDemo(initialSeq);
+          };
+
+          const handlePadClick = (padId, e) => {
+            if (e && e.currentTarget) e.currentTarget.blur();
+            if (phase !== 'input') return;
+
+            setLitPad(padId);
+            const offT = setTimeout(() => {
+              setLitPad(prev => (prev === padId ? null : prev));
+            }, 260);
+            timersRef.current.push(offT);
+
+            if (padId === sequence[userStep]) {
+              playSimonPadTone(padId, 0.3);
+              const nextUserStep = userStep + 1;
+
+              if (nextUserStep === sequence.length) {
+                const completedLen = sequence.length;
+                setBestScore(prev => Math.max(prev, completedLen));
+                setPhase('showing');
+                setStatusText(`כל הכבוד! עברתם לשלב ${completedLen + 1}! 🎉`);
+
+                const nextPad = Math.floor(Math.random() * 4);
+                const nextSeq = [...sequence, nextPad];
+                setSequence(nextSeq);
+
+                const nextRoundT = setTimeout(() => {
+                  playSequenceDemo(nextSeq);
+                }, 850);
+                timersRef.current.push(nextRoundT);
+              } else {
+                setUserStep(nextUserStep);
+              }
+            } else {
+              playErrorSound();
+              const achieved = Math.max(0, sequence.length - 1);
+              setBestScore(prev => Math.max(prev, achieved));
+              setPhase('gameover');
+              setStatusText(
+                achieved > 0
+                  ? `אופס, התבלבלנו! הצלחתם לזכור רצף של ${achieved} צבעים! לחצו להתחלה מחדש.`
+                  : 'אופס, לא הצבע הזה! לחצו על "שחק שוב" כדי לנסות שוב.'
+              );
+            }
+          };
+
+          return (
+            <div className="flex flex-col items-center w-full max-w-2xl mx-auto select-none">
+              {/* סרגל ניקוד ושיא */}
+              <div className="flex flex-wrap items-center justify-center gap-3 mb-4">
+                <div className="bg-amber-50 border-2 border-amber-200 px-4 py-2 rounded-2xl font-black text-amber-900 text-sm sm:text-base flex items-center gap-2 shadow-sm">
+                  <span>🔢 אורך הרצף:</span>
+                  <span className="text-orange-600 text-lg">{sequence.length || 0}</span>
+                </div>
+
+                <div className="bg-orange-50 border-2 border-orange-200 px-4 py-2 rounded-2xl font-black text-orange-900 text-sm sm:text-base flex items-center gap-2 shadow-sm">
+                  <span>🏆 שיא:</span>
+                  <span className="text-orange-600 text-lg">{bestScore}</span>
+                </div>
+
+                {phase === 'input' && sequence.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => playSequenceDemo(sequence)}
+                    className="px-4 py-2 rounded-2xl bg-sky-100 hover:bg-sky-200 text-sky-800 font-bold text-sm transition-all shadow-sm"
+                  >
+                    👀 הראה שוב את הרצף
+                  </button>
+                )}
+              </div>
+
+              {/* הודעת מצב */}
+              <div
+                className={`w-full max-w-lg mb-5 px-4 py-2.5 rounded-2xl border-2 text-center font-bold text-sm sm:text-base transition-all ${
+                  phase === 'gameover'
+                    ? 'bg-red-50 border-red-300 text-red-700'
+                    : phase === 'input'
+                      ? 'bg-green-50 border-green-300 text-green-800'
+                      : 'bg-indigo-50 border-indigo-200 text-indigo-900'
+                }`}
+              >
+                {statusText}
+              </div>
+
+              {/* גלגל סיימון העגול הקלאסי */}
+              <div
+                dir="ltr"
+                className="relative w-72 h-72 sm:w-88 sm:h-88 md:w-96 md:h-96 rounded-full bg-slate-800 p-4 sm:p-5 shadow-2xl border-8 border-slate-900 grid grid-cols-2 grid-rows-2 gap-3.5 sm:gap-4"
+              >
+                {SIMON_PADS.map((pad) => {
+                  const isLit = litPad === pad.id;
+                  return (
+                    <button
+                      key={pad.id}
+                      type="button"
+                      disabled={phase !== 'input'}
+                      onClick={(e) => handlePadClick(pad.id, e)}
+                      aria-label={pad.name}
+                      className={`
+                        w-full h-full border-4 shadow-inner transition-all duration-150 focus:outline-none
+                        ${pad.cornerClass}
+                        ${isLit ? pad.litBg : pad.baseBg}
+                        ${phase === 'input' ? 'cursor-pointer hover:brightness-110 active:scale-95' : 'cursor-default'}
+                      `}
+                    />
+                  );
+                })}
+
+                {/* עיגול שליטה מרכזי */}
+                <div
+                  dir="rtl"
+                  className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-slate-900 border-8 border-slate-700 shadow-xl flex flex-col items-center justify-center p-2 z-20"
+                >
+                  {phase === 'idle' || phase === 'gameover' ? (
+                    <button
+                      type="button"
+                      onClick={startNewGame}
+                      className="w-full h-full rounded-full bg-gradient-to-b from-orange-400 to-orange-600 hover:from-orange-500 hover:to-orange-700 text-white font-black text-base sm:text-lg shadow-md flex flex-col items-center justify-center transition-transform hover:scale-105 active:scale-95 cursor-pointer"
+                    >
+                      <span className="text-xl sm:text-2xl leading-none mb-0.5">▶</span>
+                      <span>{phase === 'gameover' ? 'שחק שוב' : 'התחל'}</span>
+                    </button>
+                  ) : (
+                    <div className="flex flex-col items-center justify-center text-white">
+                      <span className="text-[11px] sm:text-xs font-bold text-slate-300">שלב</span>
+                      <span className="text-3xl sm:text-4xl font-black text-amber-400 leading-none my-0.5">
+                        {sequence.length}
+                      </span>
+                      <span className="text-[10px] sm:text-xs font-bold text-emerald-300">
+                        {phase === 'showing' ? 'הקשיבו...' : `${userStep}/${sequence.length}`}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* נקודות התקדמות ברצף הנוכחי */}
+              {sequence.length > 0 && phase !== 'idle' && (
+                <div dir="ltr" className="flex flex-wrap justify-center gap-2 mt-5 max-w-md">
+                  {sequence.map((_, idx) => {
+                    const done = phase === 'input' && idx < userStep;
+                    return (
+                      <span
+                        key={idx}
+                        className={`w-3.5 h-3.5 rounded-full transition-all ${
+                          done
+                            ? 'bg-green-500 scale-110'
+                            : 'bg-gray-300'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        };
+
+        // ============================================================================
+        // MUSIC MODULE – סולם הצלילים
+        // ============================================================================
+        const MUSIC_SCALE_NOTES = [
+          { idx: 0, id: 'C4', name: 'דו', speak: 'דּוֹ', solfegeEn: 'Do', freq: 261.63, stepNum: 1, bg: '#EF4444', border: '#B91C1C', heightPct: 100 },
+          { idx: 1, id: 'D4', name: 'רה', speak: 'רֶה', solfegeEn: 'Re', freq: 293.66, stepNum: 2, bg: '#F97316', border: '#C2410C', heightPct: 93 },
+          { idx: 2, id: 'E4', name: 'מי', speak: 'מִי', solfegeEn: 'Mi', freq: 329.63, stepNum: 3, bg: '#EAB308', border: '#A16207', heightPct: 86 },
+          { idx: 3, id: 'F4', name: 'פה', speak: 'פָה', solfegeEn: 'Fa', freq: 349.23, stepNum: 4, bg: '#22C55E', border: '#15803D', heightPct: 79 },
+          { idx: 4, id: 'G4', name: 'סול', speak: 'סוֹל', solfegeEn: 'Sol', freq: 392.00, stepNum: 5, bg: '#06B6D4', border: '#0E7490', heightPct: 72 },
+          { idx: 5, id: 'A4', name: 'לה', speak: 'לָה', solfegeEn: 'La', freq: 440.00, stepNum: 6, bg: '#3B82F6', border: '#1D4ED8', heightPct: 65 },
+          { idx: 6, id: 'B4', name: 'סי', speak: 'סִי', solfegeEn: 'Si', freq: 493.88, stepNum: 7, bg: '#8B5CF6', border: '#6D28D9', heightPct: 58 },
+          { idx: 7, id: 'C5', name: 'דו', speak: 'דּוֹ', solfegeEn: 'Do', freq: 523.25, stepNum: 8, bg: '#EC4899', border: '#BE185D', heightPct: 51 }
+        ];
+
+        const KIDS_MELODIES = [
+          {
+            id: 'scale-song',
+            title: 'סולם עולה ויורד',
+            icon: '🪜',
+            notes: [0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 1, 0]
+          },
+          {
+            id: 'yonatan',
+            title: 'יונתן הקטן',
+            icon: '👦',
+            notes: [4, 2, 2, 3, 1, 1, 0, 1, 2, 3, 4, 4, 4]
+          },
+          {
+            id: 'twinkle',
+            title: 'נצנץ כוכב קטן',
+            icon: '⭐',
+            notes: [0, 0, 4, 4, 5, 5, 4, 3, 3, 2, 2, 1, 1, 0]
+          },
+          {
+            id: 'happy-birthday',
+            title: 'יום הולדת שמח',
+            icon: '🎂',
+            notes: [0, 0, 1, 0, 3, 2, 0, 0, 1, 0, 4, 3, 0, 0, 7, 5, 3, 2, 1, 6, 6, 5, 3, 4, 3]
+          }
+        ];
+
+        const MusicScaleModule = () => {
+          const [tab, setTab] = useState('play'); // 'play' | 'songs'
+          const [instrument, setInstrument] = useState('xylophone'); // 'xylophone' | 'piano' | 'bells'
+          const [speakNoteName, setSpeakNoteName] = useState(false);
+          const [activeNoteIdx, setActiveNoteIdx] = useState(null);
+          const [isAutoPlaying, setIsAutoPlaying] = useState(false);
+
+          // מצב נגינת שיר מודרכת
+          const [selectedSongIdx, setSelectedSongIdx] = useState(0);
+          const [songStep, setSongStep] = useState(0);
+          const [songFinished, setSongFinished] = useState(false);
+
+          const speak = useSpeech('he-IL');
+          const audioCtxRef = React.useRef(null);
+          const sequenceTimersRef = React.useRef([]);
+
+          const clearSequenceTimers = () => {
+            sequenceTimersRef.current.forEach(t => clearTimeout(t));
+            sequenceTimersRef.current = [];
+            setIsAutoPlaying(false);
+          };
+
+          useEffect(() => {
+            return () => {
+              clearSequenceTimers();
+              if (audioCtxRef.current && audioCtxRef.current.close) {
+                audioCtxRef.current.close().catch(() => {});
+              }
+            };
+          }, []);
+
+          const getAudioContext = () => {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return null;
+            if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+              audioCtxRef.current = new AudioCtx();
+            }
+            if (audioCtxRef.current.state === 'suspended') {
+              audioCtxRef.current.resume();
+            }
+            return audioCtxRef.current;
+          };
+
+          const playTone = (noteObj, customInstrument = instrument, shouldSpeak = speakNoteName) => {
+            const ctx = getAudioContext();
+            if (ctx) {
+              const now = ctx.currentTime;
+              const masterGain = ctx.createGain();
+              masterGain.connect(ctx.destination);
+
+              if (customInstrument === 'xylophone') {
+                const osc = ctx.createOscillator();
+                const overtone = ctx.createOscillator();
+                const overtoneGain = ctx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(noteObj.freq, now);
+
+                overtone.type = 'triangle';
+                overtone.frequency.setValueAtTime(noteObj.freq * 3, now);
+                overtoneGain.gain.setValueAtTime(0.14, now);
+                overtoneGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+                masterGain.gain.setValueAtTime(0.001, now);
+                masterGain.gain.linearRampToValueAtTime(0.45, now + 0.012);
+                masterGain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+
+                osc.connect(masterGain);
+                overtone.connect(overtoneGain);
+                overtoneGain.connect(masterGain);
+
+                osc.start(now);
+                overtone.start(now);
+                osc.stop(now + 0.9);
+                overtone.stop(now + 0.2);
+              } else if (customInstrument === 'piano') {
+                const osc1 = ctx.createOscillator();
+                const osc2 = ctx.createOscillator();
+                const subGain = ctx.createGain();
+
+                osc1.type = 'triangle';
+                osc1.frequency.setValueAtTime(noteObj.freq, now);
+
+                osc2.type = 'sine';
+                osc2.frequency.setValueAtTime(noteObj.freq * 2, now);
+                subGain.gain.setValueAtTime(0.22, now);
+
+                masterGain.gain.setValueAtTime(0.001, now);
+                masterGain.gain.linearRampToValueAtTime(0.42, now + 0.018);
+                masterGain.gain.exponentialRampToValueAtTime(0.001, now + 1.25);
+
+                osc1.connect(masterGain);
+                osc2.connect(subGain);
+                subGain.connect(masterGain);
+
+                osc1.start(now);
+                osc2.start(now);
+                osc1.stop(now + 1.3);
+                osc2.stop(now + 1.3);
+              } else {
+                // פעמונים
+                const osc1 = ctx.createOscillator();
+                const osc2 = ctx.createOscillator();
+                const bellGain = ctx.createGain();
+
+                osc1.type = 'sine';
+                osc1.frequency.setValueAtTime(noteObj.freq, now);
+                osc2.type = 'sine';
+                osc2.frequency.setValueAtTime(noteObj.freq * 2.0, now);
+                bellGain.gain.setValueAtTime(0.25, now);
+
+                masterGain.gain.setValueAtTime(0.001, now);
+                masterGain.gain.linearRampToValueAtTime(0.38, now + 0.01);
+                masterGain.gain.exponentialRampToValueAtTime(0.001, now + 1.45);
+
+                osc1.connect(masterGain);
+                osc2.connect(bellGain);
+                bellGain.connect(masterGain);
+
+                osc1.start(now);
+                osc2.start(now);
+                osc1.stop(now + 1.5);
+                osc2.stop(now + 1.5);
+              }
+            }
+
+            setActiveNoteIdx(noteObj.idx);
+            const hlTimer = setTimeout(() => {
+              setActiveNoteIdx(prev => (prev === noteObj.idx ? null : prev));
+            }, 420);
+            sequenceTimersRef.current.push(hlTimer);
+
+            if (shouldSpeak) {
+              speak(noteObj.speak);
+            }
+          };
+
+          const playNoteSequence = (indices, stepMs = 520, speakEach = false) => {
+            clearSequenceTimers();
+            setIsAutoPlaying(true);
+
+            indices.forEach((nIdx, i) => {
+              const t = setTimeout(() => {
+                playTone(MUSIC_SCALE_NOTES[nIdx], instrument, speakEach);
+                if (i === indices.length - 1) {
+                  const endT = setTimeout(() => setIsAutoPlaying(false), stepMs);
+                  sequenceTimersRef.current.push(endT);
+                }
+              }, i * stepMs);
+              sequenceTimersRef.current.push(t);
+            });
+          };
+
+          useEffect(() => {
+            clearSequenceTimers();
+            if (tab === 'songs') {
+              setSongStep(0);
+              setSongFinished(false);
+            }
+          }, [tab]);
+
+          const currentSong = KIDS_MELODIES[selectedSongIdx] || KIDS_MELODIES[0];
+          const expectedSongNoteIdx = currentSong && !songFinished ? currentSong.notes[songStep] : null;
+
+          const handleBarPress = (noteObj, e) => {
+            if (e && e.currentTarget) e.currentTarget.blur();
+            if (isAutoPlaying) return;
+
+            playTone(noteObj);
+
+            if (tab === 'songs' && !songFinished) {
+              if (noteObj.idx === expectedSongNoteIdx) {
+                if (songStep + 1 >= currentSong.notes.length) {
+                  setSongFinished(true);
+                  setTimeout(() => speak('כּוֹל הַכָּבוֹד! נִיגַּנְתֶּם אֶת כּוֹל הַמַּנְגִּינָה!'), 450);
+                } else {
+                  setSongStep(s => s + 1);
+                }
+              }
+            }
+          };
+
+          return (
+            <div className="flex flex-col items-center w-full max-w-4xl mx-auto select-none">
+              {/* לשוניות פעילות */}
+              <div className="flex flex-wrap justify-center gap-2 bg-gray-100 p-1.5 rounded-2xl mb-4">
+                {[
+                  { id: 'play', label: '🎹 סולם הצלילים' },
+                  { id: 'songs', label: '🎵 נגנו מנגינה' }
+                ].map(t => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setTab(t.id)}
+                    className={`px-4 py-2 rounded-xl font-bold text-sm sm:text-base transition-all ${
+                      tab === t.id ? 'bg-white text-teal-700 shadow-md' : 'text-gray-500 hover:text-gray-700'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* בחירת כלי נגינה + הקראת שם התו */}
+              <div className="flex flex-wrap items-center justify-center gap-2 mb-5">
+                {[
+                  { id: 'xylophone', label: '🌈 קסילופון' },
+                  { id: 'piano', label: '🎹 פסנתר' },
+                  { id: 'bells', label: '🔔 פעמונים' }
+                ].map(inst => (
+                  <button
+                    key={inst.id}
+                    type="button"
+                    onClick={() => setInstrument(inst.id)}
+                    className={`px-3.5 py-1.5 rounded-xl font-bold text-xs sm:text-sm border-2 transition-all ${
+                      instrument === inst.id
+                        ? 'bg-teal-500 text-white border-teal-600 shadow-sm'
+                        : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+                    }`}
+                  >
+                    {inst.label}
+                  </button>
+                ))}
+
+                <button
+                  type="button"
+                  onClick={() => setSpeakNoteName(v => !v)}
+                  className={`px-3.5 py-1.5 rounded-xl font-bold text-xs sm:text-sm border-2 transition-all ${
+                    speakNoteName
+                      ? 'bg-amber-100 border-amber-300 text-amber-900'
+                      : 'bg-white border-gray-200 text-gray-500 hover:bg-gray-50'
+                  }`}
+                >
+                  {speakNoteName ? '🗣️ אומר שם תו: פעיל' : '🗣️ אמור גם שם תו'}
+                </button>
+              </div>
+
+              {/* כלי עזר לפי מצב */}
+              {tab === 'play' && (
+                <div className="flex flex-wrap items-center justify-center gap-3 mb-5">
+                  <button
+                    type="button"
+                    disabled={isAutoPlaying}
+                    onClick={() => playNoteSequence([0, 1, 2, 3, 4, 5, 6, 7], 520, speakNoteName)}
+                    className="px-5 py-2.5 rounded-full bg-teal-500 hover:bg-teal-600 disabled:opacity-50 text-white font-black text-sm sm:text-base shadow-md transition-all flex items-center gap-2"
+                  >
+                    <span>⬆️</span>
+                    <span>נגן סולם עולה</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isAutoPlaying}
+                    onClick={() => playNoteSequence([7, 6, 5, 4, 3, 2, 1, 0], 520, speakNoteName)}
+                    className="px-5 py-2.5 rounded-full bg-teal-100 hover:bg-teal-200 disabled:opacity-50 text-teal-800 font-black text-sm sm:text-base shadow-sm transition-all flex items-center gap-2"
+                  >
+                    <span>⬇️</span>
+                    <span>נגן סולם יורד</span>
+                  </button>
+                </div>
+              )}
+
+              {tab === 'songs' && (
+                <div className="w-full max-w-2xl mb-5 flex flex-col items-center gap-3">
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {KIDS_MELODIES.map((song, idx) => (
+                      <button
+                        key={song.id}
+                        type="button"
+                        onClick={() => {
+                          clearSequenceTimers();
+                          setSelectedSongIdx(idx);
+                          setSongStep(0);
+                          setSongFinished(false);
+                        }}
+                        className={`px-4 py-2 rounded-2xl font-bold text-xs sm:text-sm border-2 transition-all ${
+                          selectedSongIdx === idx
+                            ? 'bg-teal-500 text-white border-teal-600 shadow-md'
+                            : 'bg-white text-gray-700 border-gray-200 hover:bg-teal-50'
+                        }`}
+                      >
+                        {song.icon} {song.title}
+                      </button>
+                    ))}
+
+                    <button
+                      type="button"
+                      disabled={isAutoPlaying}
+                      onClick={() => playNoteSequence(currentSong.notes, 450, false)}
+                      className="px-4 py-2 rounded-2xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs sm:text-sm transition-all"
+                    >
+                      👂 הדגם מנגינה
+                    </button>
+                  </div>
+
+                  {/* שורת התווים של השיר למעקב ויזואלי */}
+                  <div className="w-full bg-teal-50/70 border-2 border-teal-200 rounded-2xl p-3 flex flex-col items-center gap-2">
+                    {songFinished ? (
+                      <div className="flex items-center gap-3">
+                        <span className="text-lg sm:text-xl font-black text-green-600 animate-bounce">
+                          כל הכבוד! ניגנתם את כל "{currentSong.title}"! 🎉
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => { setSongStep(0); setSongFinished(false); }}
+                          className="px-4 py-1.5 rounded-full bg-teal-500 text-white font-bold text-sm hover:bg-teal-600"
+                        >
+                          נגנו שוב 🔄
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="text-sm sm:text-base font-bold text-teal-900">
+                        לחצו על הקליד המהבהב: <span className="font-black text-lg mx-1">{MUSIC_SCALE_NOTES[expectedSongNoteIdx]?.name}</span>
+                      </div>
+                    )}
+
+                    <div dir="ltr" className="flex flex-wrap justify-center gap-1.5">
+                      {currentSong.notes.map((nIdx, i) => {
+                        const n = MUSIC_SCALE_NOTES[nIdx];
+                        const isDone = songFinished || i < songStep;
+                        const isCurrent = !songFinished && i === songStep;
+                        return (
+                          <span
+                            key={i}
+                            style={{ backgroundColor: isDone || isCurrent ? n.bg : '#E2E8F0' }}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-black transition-all ${
+                              isCurrent
+                                ? 'text-white scale-115 ring-2 ring-amber-400 shadow-md'
+                                : isDone
+                                  ? 'text-white opacity-70'
+                                  : 'text-gray-500'
+                            }`}
+                          >
+                            {n.name}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* קסילופון / קלידי הסולם הצבעוניים מ-דו בשמאל ועד דו בימין */}
+              <div
+                dir="ltr"
+                className="w-full max-w-3xl bg-gradient-to-b from-amber-100/80 to-amber-200/60 border-4 border-amber-300 rounded-3xl p-3 sm:p-6 shadow-inner"
+              >
+                <div className="grid grid-cols-8 gap-1.5 sm:gap-3 items-end h-52 sm:h-64">
+                  {MUSIC_SCALE_NOTES.map((note) => {
+                    const isActive = activeNoteIdx === note.idx;
+                    const isSongTarget = tab === 'songs' && !songFinished && expectedSongNoteIdx === note.idx;
+
+                    return (
+                      <button
+                        key={note.id}
+                        type="button"
+                        onClick={(e) => handleBarPress(note, e)}
+                        style={{
+                          height: `${note.heightPct}%`,
+                          backgroundColor: note.bg,
+                          borderBottomColor: note.border
+                        }}
+                        className={`
+                          relative w-full rounded-2xl border-b-8 text-white flex flex-col items-center justify-between py-2.5 sm:py-3.5 px-1
+                          shadow-lg transition-all duration-150 focus:outline-none cursor-pointer
+                          ${isActive ? 'scale-95 brightness-115 ring-4 ring-white shadow-2xl -translate-y-1' : 'hover:brightness-105 hover:-translate-y-1'}
+                          ${isSongTarget ? 'ring-4 ring-yellow-300 animate-bounce' : ''}
+                        `}
+                      >
+                        {/* בורג קסילופון עליון */}
+                        <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-white/75 shadow-inner shrink-0" />
+
+                        <div dir="rtl" className="flex flex-col items-center justify-center my-auto">
+                          <span className="text-base sm:text-2xl md:text-3xl font-black drop-shadow-sm leading-tight">
+                            {note.name}
+                          </span>
+                        </div>
+
+                        {/* מספר המדרגה בסולם */}
+                        <span className="text-[10px] sm:text-xs font-black bg-black/20 rounded-full w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center shrink-0">
+                          {note.stepNum}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          );
+        };
+
+        // ============================================================================
+        // CLACK! GAME (קלאק קלאק - קוביות צבע וצורה ואיסוף דיסקיות ללא גלילה)
         // ============================================================================
         const CLACK_COLORS = [
-          { id: 'red', label: 'אדום', speak: 'אָדוֹם', hex: '#EF4444', stroke: '#B91C1C' },
-          { id: 'blue', label: 'כחול', speak: 'כָּחוֹל', hex: '#2563EB', stroke: '#1D4ED8' },
-          { id: 'green', label: 'ירוק', speak: 'יָרוֹק', hex: '#16A34A', stroke: '#15803D' },
-          { id: 'yellow', label: 'צהוב', speak: 'צָהֹב', hex: '#FACC15', stroke: '#CA8A04' },
-          { id: 'purple', label: 'סגול', speak: 'סָגֹל', hex: '#9333EA', stroke: '#6B21A8' }
+          { id: 'red', hex: '#EF4444', name: 'אדום', speak: 'אָדוֹם' },
+          { id: 'blue', hex: '#2563EB', name: 'כחול', speak: 'כָּחוֹל' },
+          { id: 'green', hex: '#16A34A', name: 'ירוק', speak: 'יָרוֹק' },
+          { id: 'yellow', hex: '#EAB308', name: 'צהוב', speak: 'צָהוֹב' },
+          { id: 'purple', hex: '#9333EA', name: 'סגול', speak: 'סָגוֹל' }
         ];
 
         const CLACK_SHAPES = [
-          { id: 'star', label: 'כוכב', speak: 'כּוֹכָב' },
-          { id: 'flower', label: 'פרח', speak: 'פֶּרַח' },
-          { id: 'arrow', label: 'חץ', speak: 'חֵץ' },
-          { id: 'heart', label: 'לב', speak: 'לֵב' },
-          { id: 'bolt', label: 'ברק', speak: 'בָּרָק' }
+          { id: 'star', name: 'כוכב', speak: 'כּוֹכָב' },
+          { id: 'heart', name: 'לב', speak: 'לֵב' },
+          { id: 'flower', name: 'פרח', speak: 'פֶּרַח' },
+          { id: 'crown', name: 'כתר', speak: 'כֶּתֶר' },
+          { id: 'butterfly', name: 'פרפר', speak: 'פַּרְפַּר' }
         ];
 
-        const ClackShapeSVG = ({ shapeId, fillHex = '#334155', strokeHex = '#1E293B', className = 'w-6 h-6' }) => {
+        const ClackShapeSVG = ({ shapeId, fill = '#1E293B', className = 'w-7 h-7' }) => {
           switch (shapeId) {
             case 'star':
               return (
-                <svg viewBox="0 0 48 48" className={className}>
+                <svg viewBox="0 0 32 32" className={className}>
                   <polygon
-                    points="24,3 30.5,16.5 45,18.5 34.5,29 37,43.5 24,36.5 11,43.5 13.5,29 3,18.5 17.5,16.5"
-                    fill={fillHex}
-                    stroke={strokeHex}
-                    strokeWidth="2.5"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              );
-            case 'flower':
-              return (
-                <svg viewBox="0 0 48 48" className={className}>
-                  <g fill={fillHex} stroke={strokeHex} strokeWidth="2.2">
-                    <circle cx="24" cy="11" r="8" />
-                    <circle cx="36" cy="20" r="8" />
-                    <circle cx="32" cy="34" r="8" />
-                    <circle cx="16" cy="34" r="8" />
-                    <circle cx="12" cy="20" r="8" />
-                  </g>
-                  <circle cx="24" cy="24" r="6.5" fill="#FEF9C3" stroke={strokeHex} strokeWidth="2" />
-                </svg>
-              );
-            case 'arrow':
-              return (
-                <svg viewBox="0 0 48 48" className={className}>
-                  <polygon
-                    points="6,18 26,18 26,8 44,24 26,40 26,30 6,30"
-                    fill={fillHex}
-                    stroke={strokeHex}
-                    strokeWidth="2.5"
-                    strokeLinejoin="round"
+                    points="16,2 20.2,10.8 30,12.2 22.8,19 24.6,28.8 16,24.2 7.4,28.8 9.2,19 2,12.2 11.8,10.8"
+                    fill={fill}
                   />
                 </svg>
               );
             case 'heart':
               return (
-                <svg viewBox="0 0 48 48" className={className}>
+                <svg viewBox="0 0 32 32" className={className}>
                   <path
-                    d="M24,42 C24,42 5,29 5,16 C5,9.5 10,5 16,5 C19.8,5 22.8,7 24,9.8 C25.2,7 28.2,5 32,5 C38,5 43,9.5 43,16 C43,29 24,42 24,42 Z"
-                    fill={fillHex}
-                    stroke={strokeHex}
-                    strokeWidth="2.5"
-                    strokeLinejoin="round"
+                    d="M16 28 C16 28 3 19.5 3 10.5 C3 6.2 6.4 3 10.5 3 C13.1 3 15.1 4.4 16 6.4 C16.9 4.4 18.9 3 21.5 3 C25.6 3 29 6.2 29 10.5 C29 19.5 16 28 16 28 Z"
+                    fill={fill}
                   />
                 </svg>
               );
-            case 'bolt':
+            case 'flower':
+              return (
+                <svg viewBox="0 0 32 32" className={className}>
+                  <circle cx="16" cy="7" r="5" fill={fill} />
+                  <circle cx="24.5" cy="13" r="5" fill={fill} />
+                  <circle cx="21.5" cy="23.5" r="5" fill={fill} />
+                  <circle cx="10.5" cy="23.5" r="5" fill={fill} />
+                  <circle cx="7.5" cy="13" r="5" fill={fill} />
+                  <circle cx="16" cy="16" r="4.2" fill="#FFFBEB" />
+                </svg>
+              );
+            case 'crown':
+              return (
+                <svg viewBox="0 0 32 32" className={className}>
+                  <path
+                    d="M3 25 L5 9 L11.5 16 L16 6 L20.5 16 L27 9 L29 25 Z"
+                    fill={fill}
+                    strokeLinejoin="round"
+                  />
+                  <rect x="3" y="25" width="26" height="3.5" rx="1.5" fill={fill} />
+                </svg>
+              );
+            case 'butterfly':
             default:
               return (
-                <svg viewBox="0 0 48 48" className={className}>
-                  <polygon
-                    points="27,3 10,26 22,26 18,45 38,20 25,20"
-                    fill={fillHex}
-                    stroke={strokeHex}
-                    strokeWidth="2.5"
-                    strokeLinejoin="round"
-                  />
+                <svg viewBox="0 0 32 32" className={className}>
+                  <ellipse cx="9.5" cy="11" rx="6.5" ry="5.5" transform="rotate(-20 9.5 11)" fill={fill} />
+                  <ellipse cx="22.5" cy="11" rx="6.5" ry="5.5" transform="rotate(20 22.5 11)" fill={fill} />
+                  <ellipse cx="10.5" cy="21" rx="5.2" ry="4.5" transform="rotate(20 10.5 21)" fill={fill} />
+                  <ellipse cx="21.5" cy="21" rx="5.2" ry="4.5" transform="rotate(-20 21.5 21)" fill={fill} />
+                  <rect x="14.6" y="7" width="2.8" height="18" rx="1.4" fill="#334155" />
                 </svg>
               );
           }
         };
 
-        // צליל מגנטי קצר ונעים ("קלאק!") באמצעות Web Audio API ללא קבצים חיצוניים
-        const playMagneticClackSound = () => {
-          try {
-            const AudioCtx = window.AudioContext || window.webkitAudioContext;
-            if (!AudioCtx) return;
-            const ctx = new AudioCtx();
-            const now = ctx.currentTime;
-
-            const makeClick = (offset, freqStart, freqEnd) => {
-              const osc = ctx.createOscillator();
-              const gain = ctx.createGain();
-              osc.type = 'triangle';
-              osc.frequency.setValueAtTime(freqStart, now + offset);
-              osc.frequency.exponentialRampToValueAtTime(freqEnd, now + offset + 0.055);
-              gain.gain.setValueAtTime(0.28, now + offset);
-              gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.06);
-              osc.connect(gain);
-              gain.connect(ctx.destination);
-              osc.start(now + offset);
-              osc.stop(now + offset + 0.065);
-            };
-
-            makeClick(0, 720, 190);
-            makeClick(0.05, 920, 260);
-            setTimeout(() => ctx.close && ctx.close(), 250);
-          } catch (err) {
-            // Ignore audio errors on restricted devices
+        const createRandomClackDisc = () => {
+          const combos = [];
+          const usedKeys = new Set();
+          while (combos.length < 3) {
+            const color = CLACK_COLORS[Math.floor(Math.random() * CLACK_COLORS.length)];
+            const shape = CLACK_SHAPES[Math.floor(Math.random() * CLACK_SHAPES.length)];
+            const key = `${color.id}-${shape.id}`;
+            if (usedKeys.has(key)) continue;
+            usedKeys.add(key);
+            combos.push({ color, shape });
           }
-        };
-
-        const TOTAL_CLACK_DISCS = 18;
-
-        const createSingleClackDisc = () => {
-          const allCombos = [];
-          CLACK_COLORS.forEach(c => {
-            CLACK_SHAPES.forEach(s => {
-              allCombos.push({ colorId: c.id, shapeId: s.id });
-            });
-          });
-
-          const shuffled = [...allCombos].sort(() => Math.random() - 0.5);
-          const chosen = shuffled.slice(0, 3);
-
           return {
-            id: `clack-disc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            figures: chosen.map(fig => ({
-              ...fig,
-              rot: Math.round((Math.random() - 0.5) * 30)
-            })),
-            discRot: Math.round((Math.random() - 0.5) * 24),
+            uid: `disc-${Math.random().toString(36).slice(2, 9)}`,
+            symbols: combos,
             collected: false
           };
         };
 
-        const generateClackDiscs = () =>
-          Array.from({ length: TOTAL_CLACK_DISCS }, () => createSingleClackDisc());
-
-        const doesDiscMatchDice = (disc, colorDie, shapeDie) => {
-          if (!disc || disc.collected || !colorDie || !shapeDie) return false;
-          return disc.figures.some(fig => {
-            const colorMatch = colorDie === 'joker' || fig.colorId === colorDie;
-            const shapeMatch = shapeDie === 'joker' || fig.shapeId === shapeDie;
-            return colorMatch && shapeMatch;
+        const discMatchesRoll = (disc, colorRoll, shapeRoll) => {
+          if (!disc || disc.collected) return false;
+          return disc.symbols.some((sym) => {
+            const cOk = colorRoll.isJoker || sym.color.id === colorRoll.id;
+            const sOk = shapeRoll.isJoker || sym.shape.id === shapeRoll.id;
+            return cOk && sOk;
           });
         };
 
         const ClackGame = () => {
-          const [discs, setDiscs] = useState(() => generateClackDiscs());
-          const [colorDie, setColorDie] = useState(null); // null | 'red' | ... | 'joker'
-          const [shapeDie, setShapeDie] = useState(null); // null | 'star' | ... | 'joker'
+          const DISC_COUNT = 12;
+          const [discs, setDiscs] = useState(() => Array.from({ length: DISC_COUNT }, createRandomClackDisc));
+          const [screen, setScreen] = useState('roll'); // 'roll' | 'board'
           const [isRolling, setIsRolling] = useState(false);
-          const [collectedStack, setCollectedStack] = useState([]);
-          const [wrongDiscId, setWrongDiscId] = useState(null);
-          const [statusMsg, setStatusMsg] = useState('לחצו על "הטל קוביות" כדי להתחיל!');
-          const [showRules, setShowRules] = useState(false);
+          const [colorDie, setColorDie] = useState(null);
+          const [shapeDie, setShapeDie] = useState(null);
+          const [towerCount, setTowerCount] = useState(0);
+          const [wrongDiscUid, setWrongDiscUid] = useState(null);
+          const [roundBanner, setRoundBanner] = useState('');
 
           const speak = useSpeech('he-IL');
-          const rollTimerRef = React.useRef(null);
-          const refillTimerRef = React.useRef(null);
+          const audioCtxRef = React.useRef(null);
+          const timersRef = React.useRef([]);
+
+          const clearTimers = () => {
+            timersRef.current.forEach((t) => clearTimeout(t));
+            timersRef.current = [];
+          };
 
           useEffect(() => {
             return () => {
-              if (rollTimerRef.current) clearTimeout(rollTimerRef.current);
-              if (refillTimerRef.current) clearTimeout(refillTimerRef.current);
+              clearTimers();
+              if (audioCtxRef.current && audioCtxRef.current.close) {
+                audioCtxRef.current.close().catch(() => {});
+              }
             };
           }, []);
 
-          const colorFaces = [...CLACK_COLORS.map(c => c.id), 'joker'];
-          const shapeFaces = [...CLACK_SHAPES.map(s => s.id), 'joker'];
+          const playClackSound = () => {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+              audioCtxRef.current = new AudioCtx();
+            }
+            const ctx = audioCtxRef.current;
+            if (ctx.state === 'suspended') ctx.resume();
 
-          const remainingMatchingDiscs = discs.filter(d => !d.collected && doesDiscMatchDice(d, colorDie, shapeDie));
-
-          const startNewGame = () => {
-            if (rollTimerRef.current) clearTimeout(rollTimerRef.current);
-            if (refillTimerRef.current) clearTimeout(refillTimerRef.current);
-            setDiscs(generateClackDiscs());
-            setColorDie(null);
-            setShapeDie(null);
-            setIsRolling(false);
-            setCollectedStack([]);
-            setWrongDiscId(null);
-            setStatusMsg('לחצו על "הטל קוביות" כדי להתחיל!');
+            const now = ctx.currentTime;
+            // נקישת מגנט כפולה ("קלאק!")
+            [0, 0.055].forEach((offset, idx) => {
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = 'triangle';
+              osc.frequency.setValueAtTime(idx === 0 ? 520 : 780, now + offset);
+              osc.frequency.exponentialRampToValueAtTime(180, now + offset + 0.05);
+              gain.gain.setValueAtTime(0.45, now + offset);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.055);
+              osc.connect(gain);
+              gain.connect(ctx.destination);
+              osc.start(now + offset);
+              osc.stop(now + offset + 0.06);
+            });
           };
 
-          const describeDiceSpeak = (cDie, sDie) => {
-            if (cDie === 'joker' && sDie === 'joker') return 'פַּעֲמַיִם לָבָן! כּוֹל הַדִּיסְקִיּוֹת מַתְאִימוֹת!';
-            const colorObj = CLACK_COLORS.find(c => c.id === cDie);
-            const shapeObj = CLACK_SHAPES.find(s => s.id === sDie);
-            if (cDie === 'joker' && shapeObj) return `${shapeObj.speak} בְּכָל צֶבַע`;
-            if (sDie === 'joker' && colorObj) return `כּוֹל צוּרָה בְּצֶבַע ${colorObj.speak}`;
-            if (colorObj && shapeObj) return `${shapeObj.speak} ${colorObj.speak}`;
-            return '';
+          const colorFaces = [...CLACK_COLORS, { id: 'joker', isJoker: true }];
+          const shapeFaces = [...CLACK_SHAPES, { id: 'joker', isJoker: true }];
+
+          const speakRollInstruction = (cFace, sFace) => {
+            if (cFace.isJoker && sFace.isJoker) {
+              speak('אִסְפוּ אֶת כּוֹל הַדִּיסְקִיּוֹת!');
+            } else if (cFace.isJoker) {
+              speak(`אִסְפוּ ${sFace.speak} בְּכוֹל צֶבַע`);
+            } else if (sFace.isJoker) {
+              speak(`אִסְפוּ ${cFace.speak} בְּכוֹל צוּרָה`);
+            } else {
+              speak(`אִסְפוּ ${sFace.speak} ${cFace.speak}`);
+            }
           };
 
-          const describeDiceLabel = (cDie, sDie) => {
-            if (!cDie || !sDie) return '';
-            if (cDie === 'joker' && sDie === 'joker') return 'פעמיים לבן! אספו את כל הדיסקיות!';
-            const colorObj = CLACK_COLORS.find(c => c.id === cDie);
-            const shapeObj = CLACK_SHAPES.find(s => s.id === sDie);
-            if (cDie === 'joker' && shapeObj) return `אספו את כל הדיסקיות שיש עליהן ${shapeObj.label} (בכל צבע)!`;
-            if (sDie === 'joker' && colorObj) return `אספו את כל הדיסקיות שיש עליהן צורה בצבע ${colorObj.label}!`;
-            return `אספו את כל הדיסקיות שיש עליהן ${shapeObj.label} בצבע ${colorObj.label}!`;
-          };
-
-          const handleRollDice = (e) => {
-            if (e && e.currentTarget) e.currentTarget.blur();
+          const handleRollDice = () => {
             if (isRolling) return;
-
-            // אם עדיין נותרו דיסקיות מתאימות להטלה הנוכחית – מזכירים לילד לאסוף את כולן
-            if (colorDie && shapeDie && remainingMatchingDiscs.length > 0) {
-              setStatusMsg('רגע! עדיין מסתתרות על הלוח דיסקיות שמתאימות לקוביות האלו – מצאו את כולן!');
-              speak('יֵשׁ עוֹד דִּיסְקִיּוֹת מַתְאִימוֹת עַל הַלּוּחַ, חַפְּשׂוּ אוֹתָן!');
-              return;
-            }
-
-            if (refillTimerRef.current) {
-              clearTimeout(refillTimerRef.current);
-              refillTimerRef.current = null;
-            }
-
-            // השלמת דיסקיות חדשות בכל המקומות שנאספו לפני ההטלה החדשה
-            const replenishedDiscs = discs.map(d => (d.collected ? createSingleClackDisc() : d));
-            setDiscs(replenishedDiscs);
-
+            clearTimers();
             setIsRolling(true);
-            setWrongDiscId(null);
-            setStatusMsg('הקוביות מתגלגלות...');
+            setRoundBanner('');
 
+            // וידוא שכל 12 המקומות מלאים בדיסקיות פעילות לפני ההטלה
+            const activeBoard = discs.map((d) => (d.collected ? createRandomClackDisc() : d));
+            setDiscs(activeBoard);
+
+            // בחירת פאות קובייה שיש להן לפחות דיסקית תואמת אחת על הלוח כדי שכל תור יהיה פעיל ומהנה
+            let chosenColor = colorFaces[0];
+            let chosenShape = shapeFaces[0];
+            for (let attempt = 0; attempt < 30; attempt++) {
+              const cCand = colorFaces[Math.floor(Math.random() * colorFaces.length)];
+              const sCand = shapeFaces[Math.floor(Math.random() * shapeFaces.length)];
+              if (activeBoard.some((d) => discMatchesRoll(d, cCand, sCand))) {
+                chosenColor = cCand;
+                chosenShape = sCand;
+                break;
+              }
+            }
+
+            // אנימציית גלגול קצרה ואז מעבר אוטומטי למסך הדיסקיות ללא גלילה
             let ticks = 0;
-            const animateRoll = () => {
+            const rollStep = () => {
               ticks += 1;
-              const randC = colorFaces[Math.floor(Math.random() * colorFaces.length)];
-              const randS = shapeFaces[Math.floor(Math.random() * shapeFaces.length)];
-              setColorDie(randC);
-              setShapeDie(randS);
-
-              if (ticks < 7) {
-                rollTimerRef.current = setTimeout(animateRoll, 75);
+              if (ticks < 6) {
+                setColorDie(colorFaces[Math.floor(Math.random() * colorFaces.length)]);
+                setShapeDie(shapeFaces[Math.floor(Math.random() * shapeFaces.length)]);
+                timersRef.current.push(setTimeout(rollStep, 90));
               } else {
-                // בחירה הוגנת של קוביות שמוודאת שיש לפחות דיסקית מתאימה אחת על הלוח
-                let finalC = colorFaces[Math.floor(Math.random() * colorFaces.length)];
-                let finalS = shapeFaces[Math.floor(Math.random() * shapeFaces.length)];
-
-                if (!replenishedDiscs.some(d => doesDiscMatchDice(d, finalC, finalS))) {
-                  const validPairs = [];
-                  colorFaces.forEach(cf => {
-                    shapeFaces.forEach(sf => {
-                      if (replenishedDiscs.some(d => doesDiscMatchDice(d, cf, sf))) {
-                        validPairs.push([cf, sf]);
-                      }
-                    });
-                  });
-                  if (validPairs.length > 0) {
-                    const picked = validPairs[Math.floor(Math.random() * validPairs.length)];
-                    finalC = picked[0];
-                    finalS = picked[1];
-                  }
-                }
-
-                setColorDie(finalC);
-                setShapeDie(finalS);
+                setColorDie(chosenColor);
+                setShapeDie(chosenShape);
                 setIsRolling(false);
-                setStatusMsg(describeDiceLabel(finalC, finalS));
-                speak(describeDiceSpeak(finalC, finalS));
+                setScreen('board');
+                speakRollInstruction(chosenColor, chosenShape);
               }
             };
-
-            animateRoll();
+            rollStep();
           };
 
-          const handleDiscClick = (disc, e) => {
-            if (e && e.currentTarget) e.currentTarget.blur();
-            if (isRolling || disc.collected) return;
+          const handleDiscClick = (disc) => {
+            if (!colorDie || !shapeDie || disc.collected || roundBanner) return;
 
-            if (!colorDie || !shapeDie) {
-              setStatusMsg('הטילו קודם את שתי הקוביות!');
-              speak('הָטִילוּ קוֹדֶם אֶת הַקּוּבִּיּוֹת');
-              return;
-            }
+            if (discMatchesRoll(disc, colorDie, shapeDie)) {
+              playClackSound();
+              const updated = discs.map((d) => (d.uid === disc.uid ? { ...d, collected: true } : d));
+              setDiscs(updated);
+              setTowerCount((c) => c + 1);
 
-            if (doesDiscMatchDice(disc, colorDie, shapeDie)) {
-              playMagneticClackSound();
-              setWrongDiscId(null);
-
-              const updatedDiscs = discs.map(d => (d.id === disc.id ? { ...d, collected: true } : d));
-              const nextStack = [...collectedStack, disc.id];
-              setDiscs(updatedDiscs);
-              setCollectedStack(nextStack);
-
-              const stillRemainingForRoll = updatedDiscs.filter(
-                d => !d.collected && doesDiscMatchDice(d, colorDie, shapeDie)
-              );
-
-              if (stillRemainingForRoll.length === 0) {
-                setStatusMsg('קלאק! אספתם את כל הדיסקיות המתאימות – מיד מצטרפות דיסקיות חדשות!');
-                speak('מְעוּלֶּה! הָטִילוּ שׁוּב קוּבִּיּוֹת');
-
-                if (refillTimerRef.current) clearTimeout(refillTimerRef.current);
-                refillTimerRef.current = setTimeout(() => {
-                  refillTimerRef.current = null;
-                  setDiscs(prev => prev.map(d => (d.collected ? createSingleClackDisc() : d)));
-                  setColorDie(null);
-                  setShapeDie(null);
-                  setStatusMsg('דיסקיות חדשות הצטרפו ללוח! הטילו שוב את הקוביות 🎲');
-                }, 650);
-              } else {
-                setStatusMsg('קלאק! יש עוד דיסקיות מתאימות על הלוח – המשיכו לאסוף!');
+              const anyLeft = updated.some((d) => discMatchesRoll(d, colorDie, shapeDie));
+              if (!anyLeft) {
+                setRoundBanner('כל הכבוד! אספתם את כולן – דיסקיות חדשות נוספו! 🎉');
+                speak('כּוֹל הַכָּבוֹד!');
+                const t = setTimeout(() => {
+                  setDiscs((prev) => prev.map((d) => (d.collected ? createRandomClackDisc() : d)));
+                  setRoundBanner('');
+                  setScreen('roll');
+                }, 1250);
+                timersRef.current.push(t);
               }
             } else {
-              setWrongDiscId(disc.id);
-              setStatusMsg('בדיסקית הזו אין את הצירוף של שתי הקוביות יחד – בדקו שוב!');
-              speak('בִּדְקוּ שׁוּב אֶת הַקּוּבִּיּוֹת');
-              setTimeout(() => {
-                setWrongDiscId(prev => (prev === disc.id ? null : prev));
-              }, 700);
+              setWrongDiscUid(disc.uid);
+              const t = setTimeout(() => setWrongDiscUid(null), 500);
+              timersRef.current.push(t);
             }
           };
 
-          // מיקומי 3 התמונות במשולש סביב מרכז הדיסקית
-          const TRIANGLE_SLOTS = [
-            { left: '50%', top: '24%' },
-            { left: '26%', top: '68%' },
-            { left: '74%', top: '68%' }
-          ];
+          const resetGame = () => {
+            clearTimers();
+            setDiscs(Array.from({ length: DISC_COUNT }, createRandomClackDisc));
+            setColorDie(null);
+            setShapeDie(null);
+            setTowerCount(0);
+            setRoundBanner('');
+            setIsRolling(false);
+            setScreen('roll');
+          };
 
-          const activeColorObj = CLACK_COLORS.find(c => c.id === colorDie);
+          const renderDieFace = (face, kind, size = 'lg') => {
+            const boxSize = size === 'sm' ? 'w-12 h-12 sm:w-14 sm:h-14 rounded-xl' : 'w-24 h-24 sm:w-28 sm:h-28 rounded-3xl';
+            if (!face) {
+              return (
+                <div className={`${boxSize} bg-white border-4 border-orange-200 shadow-md flex items-center justify-center text-3xl`}>
+                  🎲
+                </div>
+              );
+            }
+            if (face.isJoker) {
+              // פאה לבנה נקייה ללא כיתוב "לבן (ג'וקר)"
+              return (
+                <div className={`${boxSize} bg-white border-4 border-slate-300 shadow-md flex items-center justify-center`} />
+              );
+            }
+            if (kind === 'color') {
+              return (
+                <div className={`${boxSize} bg-white border-4 border-orange-200 shadow-md flex items-center justify-center p-2`}>
+                  <div
+                    style={{ backgroundColor: face.hex }}
+                    className="w-full h-full rounded-xl shadow-inner"
+                  />
+                </div>
+              );
+            }
+            return (
+              <div className={`${boxSize} bg-white border-4 border-orange-200 shadow-md flex items-center justify-center p-2`}>
+                <ClackShapeSVG shapeId={face.id} fill="#1E293B" className={size === 'sm' ? 'w-8 h-8' : 'w-14 h-14 sm:w-16 sm:h-16'} />
+              </div>
+            );
+          };
 
           return (
-            <div className="flex flex-col items-center w-full max-w-4xl mx-auto select-none">
-              {/* סרגל עליון */}
+            <div className="flex flex-col items-center w-full max-w-3xl mx-auto select-none">
+              {/* סרגל עליון קומפקטי */}
               <div className="flex flex-wrap items-center justify-center gap-3 mb-4 w-full">
+                <div className="bg-amber-50 border-2 border-amber-200 px-4 py-1.5 rounded-full font-black text-amber-900 text-sm sm:text-base flex items-center gap-2 shadow-sm">
+                  <span>🧲 מגדל דיסקיות:</span>
+                  <span className="text-orange-600 text-lg">{towerCount}</span>
+                </div>
+
                 <button
                   type="button"
-                  onClick={() => setShowRules(r => !r)}
-                  className="px-4 py-2 rounded-2xl bg-sky-50 border-2 border-sky-200 text-sky-700 font-bold text-sm hover:bg-sky-100 transition-all"
+                  onClick={resetGame}
+                  className="px-4 py-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs sm:text-sm transition-all"
                 >
-                  ❓ הוראות
-                </button>
-                <button
-                  type="button"
-                  onClick={startNewGame}
-                  className="px-4 py-2 rounded-2xl bg-orange-100 text-orange-700 font-bold text-sm hover:bg-orange-200 transition-all"
-                >
-                  🔄 איפוס משחק
+                  🔄 משחק חדש
                 </button>
               </div>
 
-              {showRules && (
-                <div className="w-full max-w-2xl mb-4 bg-sky-50 border-2 border-sky-200 rounded-3xl p-4 text-sm md:text-base text-gray-700 leading-relaxed shadow-sm">
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="font-black text-sky-800 text-lg">🧲 איך משחקים בקלאק קלאק?</span>
-                    <button type="button" onClick={() => setShowRules(false)} className="text-sky-600 font-bold px-2 py-0.5 rounded-lg hover:bg-sky-100">סגור ✕</button>
-                  </div>
-                  <ul className="list-disc pr-5 space-y-1">
-                    <li>על כל דיסקית מופיעות <strong>3 תמונות</strong> בעלות צבע וצורה.</li>
-                    <li>מטילים 2 קוביות: <strong>קוביית צבע</strong> ו-<strong>קוביית צורה</strong>.</li>
-                    <li>אוספים את כל הדיסקיות שיש עליהן תמונה שמתאימה <strong>גם לצבע וגם לצורה</strong> שיצאו בקוביות יחד!</li>
-                    <li><strong>פאה לבנה בקובייה:</strong> לבן בקוביית הצבע אומר שכל צבע מתאים, ולבן בקוביית הצורה אומר שכל צורה מתאימה!</li>
-                  </ul>
-                </div>
-              )}
-
-              {/* אזור הקוביות + כפתור ההטלה + מגדל הדיסקיות שנאספו */}
-              <div className="w-full bg-amber-50/80 border-4 border-amber-200 rounded-3xl p-4 md:p-5 mb-5 flex flex-wrap items-center justify-around gap-4 shadow-sm">
-                {/* שתי הקוביות */}
-                <div className="flex items-center gap-4">
-                  {/* קוביית צבע */}
-                  <div className="flex flex-col items-center gap-1">
-                    <span className="text-xs font-black text-gray-500">קוביית צבע</span>
-                    <div
-                      className={`w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white border-4 border-slate-300 shadow-md flex items-center justify-center transition-transform ${
-                        isRolling ? 'animate-spin' : ''
-                      }`}
-                    >
-                      {!colorDie ? (
-                        <span className="text-2xl text-gray-300">🎲</span>
-                      ) : colorDie === 'joker' ? (
-                        <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white border-2 border-slate-300 shadow-inner" />
-                      ) : (
-                        <div
-                          style={{ backgroundColor: activeColorObj?.hex }}
-                          className="w-10 h-10 sm:w-12 sm:h-12 rounded-full border-2 border-black/15 shadow-sm"
-                        />
-                      )}
+              {screen === 'roll' ? (
+                /* מסך 1: הטלת הקוביות */
+                <div className="w-full bg-orange-50/60 border-4 border-orange-200 rounded-3xl p-6 sm:p-10 flex flex-col items-center justify-center gap-6 min-h-[300px] shadow-inner">
+                  <div className="flex items-center justify-center gap-6 sm:gap-10">
+                    <div className={`flex flex-col items-center gap-2 ${isRolling ? 'animate-bounce' : ''}`}>
+                      {renderDieFace(colorDie, 'color', 'lg')}
+                      <span className="text-xs sm:text-sm font-bold text-gray-500">קוביית צבע</span>
+                    </div>
+                    <div className={`flex flex-col items-center gap-2 ${isRolling ? 'animate-bounce' : ''}`}>
+                      {renderDieFace(shapeDie, 'shape', 'lg')}
+                      <span className="text-xs sm:text-sm font-bold text-gray-500">קוביית צורה</span>
                     </div>
                   </div>
 
-                  <span className="text-2xl font-black text-amber-500 mt-4">+</span>
-
-                  {/* קוביית צורה */}
-                  <div className="flex flex-col items-center gap-1">
-                    <span className="text-xs font-black text-gray-500">קוביית צורה</span>
-                    <div
-                      className={`w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white border-4 border-slate-300 shadow-md flex items-center justify-center transition-transform ${
-                        isRolling ? 'animate-spin' : ''
-                      }`}
-                    >
-                      {!shapeDie ? (
-                        <span className="text-2xl text-gray-300">🎲</span>
-                      ) : shapeDie === 'joker' ? (
-                        <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-white border-2 border-slate-300 shadow-inner" />
-                      ) : (
-                        <ClackShapeSVG shapeId={shapeDie} fillHex="#334155" strokeHex="#0F172A" className="w-10 h-10 sm:w-12 sm:h-12" />
-                      )}
-                    </div>
-                  </div>
+                  <button
+                    type="button"
+                    disabled={isRolling}
+                    onClick={handleRollDice}
+                    className="bg-orange-500 hover:bg-orange-600 disabled:opacity-60 text-white font-black text-xl sm:text-2xl px-10 py-4 rounded-full shadow-lg hover:shadow-xl hover:scale-105 active:scale-95 transition-all flex items-center gap-3 cursor-pointer"
+                  >
+                    <span>🎲</span>
+                    <span>{isRolling ? 'מטילים קוביות...' : 'הטילו קוביות!'}</span>
+                  </button>
                 </div>
-
-                {/* כפתור הטלת קוביות */}
-                <button
-                  type="button"
-                  disabled={isRolling}
-                  onClick={handleRollDice}
-                  className={`px-6 py-3.5 sm:px-8 sm:py-4 rounded-full font-black text-lg sm:text-xl shadow-lg transition-all flex items-center gap-2 focus:outline-none ${
-                    !colorDie || remainingMatchingDiscs.length === 0
-                      ? 'bg-orange-500 hover:bg-orange-600 text-white hover:scale-105 ring-4 ring-orange-200 animate-pulse cursor-pointer'
-                      : 'bg-white border-2 border-orange-300 text-orange-700 hover:bg-orange-50 cursor-pointer'
-                  } ${isRolling ? 'opacity-50 cursor-not-allowed' : ''}`}
-                >
-                  <span>🎲</span>
-                  <span>הטל קוביות!</span>
-                </button>
-
-                {/* מגדל הדיסקיות המגנטי */}
-                <div className="flex items-center gap-3 bg-white px-4 py-2.5 rounded-2xl border-2 border-amber-200 shadow-sm">
-                  <div className="flex flex-col-reverse items-center justify-start h-14 w-9 bg-amber-50 rounded-lg p-1 overflow-hidden border border-amber-100">
-                    {collectedStack.slice(-10).map((id) => (
-                      <div
-                        key={id}
-                        className="w-7 h-1.5 rounded-full bg-gradient-to-r from-slate-500 via-orange-400 to-slate-500 mb-[1px] shrink-0"
-                      />
-                    ))}
-                  </div>
-                  <div className="text-right">
-                    <div className="text-2xl font-black text-orange-600 leading-none">
-                      {collectedStack.length}
-                    </div>
-                    <div className="text-xs font-bold text-gray-500 mt-0.5">מגדל דיסקיות 🧲</div>
-                  </div>
-                </div>
-              </div>
-
-              {/* הודעת הנחיה */}
-              <div className="w-full max-w-2xl mb-5 px-5 py-2.5 rounded-2xl bg-indigo-50 border-2 border-indigo-200 text-indigo-900 font-bold text-center text-sm sm:text-base shadow-sm">
-                {statusMsg}
-              </div>
-
-              {/* לוח הדיסקיות המפוזרות – מתמלא בדיסקיות חדשות אחרי כל סבב */}
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3 sm:gap-4 md:gap-5 w-full place-items-center p-3 sm:p-5 bg-amber-50/40 rounded-3xl border-2 border-dashed border-amber-200">
-                {discs.map((disc) => {
-                  if (disc.collected) {
-                    return (
-                      <div
-                        key={disc.id}
-                        className="w-24 h-24 sm:w-28 sm:h-28 rounded-full border-2 border-dashed border-amber-200/70 bg-amber-50/30 flex items-center justify-center"
+              ) : (
+                /* מסך 2: תוצאת הקוביות בראש + לוח הדיסקיות במסך אחד ללא צורך בגלילה */
+                <div className="w-full flex flex-col items-center">
+                  <div className="w-full bg-orange-50 border-2 border-orange-200 rounded-2xl px-4 py-2.5 mb-3 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+                    <div className="flex items-center gap-2.5">
+                      {renderDieFace(colorDie, 'color', 'sm')}
+                      <span className="text-xl font-black text-orange-400">+</span>
+                      {renderDieFace(shapeDie, 'shape', 'sm')}
+                      <button
+                        type="button"
+                        onClick={() => speakRollInstruction(colorDie, shapeDie)}
+                        className="bg-white hover:bg-orange-100 text-orange-700 border border-orange-200 px-3 py-1.5 rounded-full font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm"
                       >
-                        <span className="text-xs font-bold text-amber-300">קלאק!</span>
-                      </div>
-                    );
-                  }
+                        <Volume2Icon /> שמעו שוב
+                      </button>
+                    </div>
 
-                  const isWrong = wrongDiscId === disc.id;
-
-                  return (
                     <button
-                      key={disc.id}
                       type="button"
-                      onClick={(e) => handleDiscClick(disc, e)}
-                      style={{ transform: `rotate(${disc.discRot}deg)` }}
-                      className={`
-                        relative w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-white border-4
-                        shadow-md transition-all duration-200 focus:outline-none cursor-pointer
-                        active:scale-90 [@media(hover:hover)]:hover:scale-105 [@media(hover:hover)]:hover:shadow-xl
-                        ${isWrong
-                          ? 'border-red-400 bg-red-50 ring-4 ring-red-200 scale-95'
-                          : 'border-slate-300 [@media(hover:hover)]:hover:border-orange-400'
-                        }
-                      `}
+                      onClick={() => setScreen('roll')}
+                      className="px-3.5 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs sm:text-sm shadow-sm transition-all"
                     >
-                      {/* נקודת המגנט במרכז הדיסקית */}
-                      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-gradient-to-br from-slate-300 to-slate-500 border border-slate-400 shadow-inner" />
+                      🎲 הטלה חדשה
+                    </button>
+                  </div>
 
-                      {/* 3 התמונות על הדיסקית */}
-                      {disc.figures.map((fig, fIdx) => {
-                        const cObj = CLACK_COLORS.find(c => c.id === fig.colorId) || CLACK_COLORS[0];
-                        const slot = TRIANGLE_SLOTS[fIdx];
+                  {roundBanner && (
+                    <div className="mb-3 px-5 py-2 rounded-2xl bg-green-100 border-2 border-green-400 text-green-800 font-black text-base sm:text-lg animate-bounce text-center">
+                      {roundBanner}
+                    </div>
+                  )}
+
+                  {/* רשת 12 הדיסקיות – נכנסת כולה למסך אחד */}
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 sm:gap-4 w-full max-w-2xl place-items-center">
+                    {discs.map((disc) => {
+                      const isWrong = wrongDiscUid === disc.uid;
+                      if (disc.collected) {
                         return (
                           <div
-                            key={fIdx}
-                            style={{
-                              left: slot.left,
-                              top: slot.top,
-                              transform: `translate(-50%, -50%) rotate(${fig.rot}deg)`
-                            }}
-                            className="absolute pointer-events-none"
+                            key={disc.uid}
+                            className="w-24 h-24 sm:w-28 sm:h-28 rounded-full border-2 border-dashed border-orange-200/70 bg-orange-50/30 flex items-center justify-center text-orange-300 font-bold text-xs"
                           >
-                            <ClackShapeSVG
-                              shapeId={fig.shapeId}
-                              fillHex={cObj.hex}
-                              strokeHex={cObj.stroke}
-                              className="w-7 h-7 sm:w-8 sm:h-8"
-                            />
+                            קלאק! 🧲
                           </div>
                         );
-                      })}
-                    </button>
-                  );
-                })}
-              </div>
+                      }
+
+                      // 3 מיקומים במשולש בתוך הדיסקית העגולה
+                      const triPositions = [
+                        { left: '50%', top: '26%' },
+                        { left: '29%', top: '67%' },
+                        { left: '71%', top: '67%' }
+                      ];
+
+                      return (
+                        <button
+                          key={disc.uid}
+                          type="button"
+                          onClick={() => handleDiscClick(disc)}
+                          className={`
+                            relative w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-white border-4 shadow-md transition-all focus:outline-none cursor-pointer
+                            ${isWrong
+                              ? 'border-red-400 bg-red-50 scale-90'
+                              : 'border-slate-300 hover:border-orange-400 hover:shadow-xl hover:scale-105 active:scale-95'
+                            }
+                          `}
+                        >
+                          {/* טבעת מגנט מרכזית עדינה */}
+                          <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-slate-200 border border-slate-300" />
+                          {disc.symbols.map((sym, sIdx) => (
+                            <span
+                              key={sIdx}
+                              style={{
+                                left: triPositions[sIdx].left,
+                                top: triPositions[sIdx].top,
+                                transform: 'translate(-50%, -50%)'
+                              }}
+                              className="absolute"
+                            >
+                              <ClackShapeSVG
+                                shapeId={sym.shape.id}
+                                fill={sym.color.hex}
+                                className="w-6 h-6 sm:w-7 sm:h-7 drop-shadow-sm"
+                              />
+                            </span>
+                          ))}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           );
         };
 
         // ============================================================================
-        // 2. DOBBLE GAME (דאבל - מישור פרויקטיבי מסדר 7: 57 כרטיסים, 8 צורות בכרטיס, צורה משותפת אחת בדיוק!)
+        // DOBBLE GAME (דאבל - חפיסת 57 קלפים מתמטית עם גדלים משתנים של סמלים)
         // ============================================================================
         const DOBBLE_SYMBOLS = [
-          { id: 0, emoji: '🍎', name: 'תפוח', speak: 'תַּפּוּחַ' },
-          { id: 1, emoji: '🍌', name: 'בננה', speak: 'בָּנָנָה' },
-          { id: 2, emoji: '🍓', name: 'תות', speak: 'תּוּת' },
-          { id: 3, emoji: '🍇', name: 'ענבים', speak: 'עֲנָבִים' },
-          { id: 4, emoji: '🍉', name: 'אבטיח', speak: 'אֲבַטִּיחַ' },
-          { id: 5, emoji: '🥕', name: 'גזר', speak: 'גֶּזֶר' },
-          { id: 6, emoji: '🌽', name: 'תירס', speak: 'תִּירָס' },
-          { id: 7, emoji: '🍕', name: 'פיצה', speak: 'פִּיצָה' },
-          { id: 8, emoji: '🍦', name: 'גלידה', speak: 'גְּלִידָה' },
-          { id: 9, emoji: '🎂', name: 'עוגה', speak: 'עוּגָה' },
-          { id: 10, emoji: '🧀', name: 'גבינה', speak: 'גְּבִינָה' },
-          { id: 11, emoji: '🍭', name: 'סוכרייה', speak: 'סֻכָּרִיָּה' },
-          { id: 12, emoji: '🐶', name: 'כלב', speak: 'כֶּלֶב' },
-          { id: 13, emoji: '🐱', name: 'חתול', speak: 'חָתוּל' },
-          { id: 14, emoji: '🦁', name: 'אריה', speak: 'אַרְיֵה' },
-          { id: 15, emoji: '🐘', name: 'פיל', speak: 'פִּיל' },
-          { id: 16, emoji: '🐸', name: 'צפרדע', speak: 'צְפַרְדֵּעַ' },
-          { id: 17, emoji: '🐢', name: 'צב', speak: 'צָב' },
-          { id: 18, emoji: '🦋', name: 'פרפר', speak: 'פַּרְפַּר' },
-          { id: 19, emoji: '🐟', name: 'דג', speak: 'דָּג' },
-          { id: 20, emoji: '🐧', name: 'פינגווין', speak: 'פִּינְגְוִין' },
-          { id: 21, emoji: '🐞', name: 'חיפושית', speak: 'חִפּוּשִׁית' },
-          { id: 22, emoji: '🐙', name: 'תמנון', speak: 'תְּמָנוּן' },
-          { id: 23, emoji: '🦄', name: 'חד קרן', speak: 'חַד קֶרֶן' },
-          { id: 24, emoji: '🚗', name: 'מכונית', speak: 'מְכוֹנִית' },
-          { id: 25, emoji: '✈️', name: 'מטוס', speak: 'מָטוֹס' },
-          { id: 26, emoji: '🚂', name: 'רכבת', speak: 'רַכֶּבֶת' },
-          { id: 27, emoji: '⛵', name: 'סירה', speak: 'סִירָה' },
-          { id: 28, emoji: '🚀', name: 'טיל', speak: 'טִיל' },
-          { id: 29, emoji: '🚲', name: 'אופניים', speak: 'אוֹפַנַּיִם' },
-          { id: 30, emoji: '☀️', name: 'שמש', speak: 'שֶׁמֶשׁ' },
-          { id: 31, emoji: '🌙', name: 'ירח', speak: 'יָרֵחַ' },
-          { id: 32, emoji: '⭐', name: 'כוכב', speak: 'כּוֹכָב' },
-          { id: 33, emoji: '🌈', name: 'קשת', speak: 'קֶשֶׁת' },
-          { id: 34, emoji: '⛄', name: 'איש שלג', speak: 'אִישׁ שֶׁלֶג' },
-          { id: 35, emoji: '🔥', name: 'אש', speak: 'אֵשׁ' },
-          { id: 36, emoji: '🌻', name: 'פרח', speak: 'פֶּרַח' },
-          { id: 37, emoji: '🌳', name: 'עץ', speak: 'עֵץ' },
-          { id: 38, emoji: '🌵', name: 'קקטוס', speak: 'קַקְטוֹס' },
-          { id: 39, emoji: '🍄', name: 'פטריה', speak: 'פִּטְרִיָּה' },
-          { id: 40, emoji: '⚽', name: 'כדור', speak: 'כַּדּוּר' },
-          { id: 41, emoji: '🎈', name: 'בלון', speak: 'בָּלוֹן' },
-          { id: 42, emoji: '🎁', name: 'מתנה', speak: 'מַתָּנָה' },
-          { id: 43, emoji: '👑', name: 'כתר', speak: 'כֶּתֶר' },
-          { id: 44, emoji: '🎩', name: 'כובע', speak: 'כּוֹבַע' },
-          { id: 45, emoji: '👓', name: 'משקפיים', speak: 'מִשְׁקָפַיִם' },
-          { id: 46, emoji: '🔑', name: 'מפתח', speak: 'מַפְתֵּחַ' },
-          { id: 47, emoji: '🔒', name: 'מנעול', speak: 'מַנְעוּל' },
-          { id: 48, emoji: '🔔', name: 'פעמון', speak: 'פַּעֲמוֹן' },
-          { id: 49, emoji: '🎸', name: 'גיטרה', speak: 'גִּיטָרָה' },
-          { id: 50, emoji: '🥁', name: 'תוף', speak: 'תֹּף' },
-          { id: 51, emoji: '✂️', name: 'מספריים', speak: 'מִסְפָּרַיִם' },
-          { id: 52, emoji: '✏️', name: 'עיפרון', speak: 'עִפָּרוֹן' },
-          { id: 53, emoji: '☂️', name: 'מטריה', speak: 'מִטְרִיָּה' },
-          { id: 54, emoji: '⌚', name: 'שעון', speak: 'שָׁעוֹן' },
-          { id: 55, emoji: '💎', name: 'יהלום', speak: 'יַהֲלוֹם' },
-          { id: 56, emoji: '🏠', name: 'בית', speak: 'בַּיִת' }
+          { id: 0, e: '🐶', speak: 'כֶּלֶב' },
+          { id: 1, e: '🐱', speak: 'חָתוּל' },
+          { id: 2, e: '🦁', speak: 'אַרְיֵה' },
+          { id: 3, e: '🐘', speak: 'פִּיל' },
+          { id: 4, e: '🐸', speak: 'צְפַרְדֵּעַ' },
+          { id: 5, e: '🐢', speak: 'צָב' },
+          { id: 6, e: '🦋', speak: 'פַּרְפַּר' },
+          { id: 7, e: '🐞', speak: 'חִיפּוּשִׁית' },
+          { id: 8, e: '🐝', speak: 'דְּבוֹרָה' },
+          { id: 9, e: '🐟', speak: 'דָּג' },
+          { id: 10, e: '🐬', speak: 'דּוֹלְפִין' },
+          { id: 11, e: '🐙', speak: 'תְּמָנוּן' },
+          { id: 12, e: '🦖', speak: 'דִּינוֹזָאוּר' },
+          { id: 13, e: '🦄', speak: 'חַד קֶרֶן' },
+          { id: 14, e: '🍎', speak: 'תַּפּוּחַ' },
+          { id: 15, e: '🍌', speak: 'בָּנָנָה' },
+          { id: 16, e: '🍓', speak: 'תּוּת' },
+          { id: 17, e: '🍉', speak: 'אֲבַטִּיחַ' },
+          { id: 18, e: '🍒', speak: 'דּוּבְדְּבָן' },
+          { id: 19, e: '🥕', speak: 'גֶּזֶר' },
+          { id: 20, e: '🍕', speak: 'פִּיצָה' },
+          { id: 21, e: '🍦', speak: 'גְּלִידָה' },
+          { id: 22, e: '🎂', speak: 'עוּגָה' },
+          { id: 23, e: '🍩', speak: 'סוּפְגָּנִיָּה' },
+          { id: 24, e: '🧀', speak: 'גְּבִינָה' },
+          { id: 25, e: '⚽', speak: 'כַּדּוּר' },
+          { id: 26, e: '🎈', speak: 'בָּלוֹן' },
+          { id: 27, e: '🎁', speak: 'מַתָּנָה' },
+          { id: 28, e: '👑', speak: 'כֶּתֶר' },
+          { id: 29, e: '🎩', speak: 'כּוֹבַע' },
+          { id: 30, e: '👓', speak: 'מִשְׁקָפַיִם' },
+          { id: 31, e: '🔑', speak: 'מַפְתֵּחַ' },
+          { id: 32, e: '🔒', speak: 'מַנְעוּל' },
+          { id: 33, e: '🔔', speak: 'פַּעֲמוֹן' },
+          { id: 34, e: '🕯️', speak: 'נֵר' },
+          { id: 35, e: '💡', speak: 'מְנוֹרָה' },
+          { id: 36, e: '⏰', speak: 'שָׁעוֹן' },
+          { id: 37, e: '✂️', speak: 'מִסְפָּרַיִם' },
+          { id: 38, e: '✏️', speak: 'עִפָּרוֹן' },
+          { id: 39, e: '📖', speak: 'סֵפֶר' },
+          { id: 40, e: '🎸', speak: 'גִּיטָרָה' },
+          { id: 41, e: '🥁', speak: 'תּוֹף' },
+          { id: 42, e: '🚗', speak: 'מְכוֹנִית' },
+          { id: 43, e: '🚂', speak: 'רַכֶּבֶת' },
+          { id: 44, e: '✈️', speak: 'מָטוֹס' },
+          { id: 45, e: '🚀', speak: 'טִיל' },
+          { id: 46, e: '⛵', speak: 'סִירָה' },
+          { id: 47, e: '🚲', speak: 'אוֹפַנַּיִם' },
+          { id: 48, e: '☀️', speak: 'שֶׁמֶשׁ' },
+          { id: 49, e: '🌙', speak: 'יָרֵחַ' },
+          { id: 50, e: '⭐', speak: 'כּוֹכָב' },
+          { id: 51, e: '🌈', speak: 'קֶשֶׁת' },
+          { id: 52, e: '❄️', speak: 'שֶׁלֶג' },
+          { id: 53, e: '🔥', speak: 'אֵשׁ' },
+          { id: 54, e: '🌳', speak: 'עֵץ' },
+          { id: 55, e: '🌻', speak: 'פֶּרַח' },
+          { id: 56, e: '🍄', speak: 'פִּטְרִיָּה' }
         ];
 
-        // בנייה מתמטית של חפיסת דאבל אמיתית (57 כרטיסים – לכל זוג כרטיסים יש בדיוק סמל משותף אחד!)
-        const generateDobbleDeck = () => {
-          const p = 7;
+        // בניית מישור פרויקטיבי מסדר 7: 57 כרטיסים, 8 סמלים בכרטיס, סמל משותף יחיד בין כל זוג כרטיסים
+        const buildDobbleDeck = () => {
+          const n = 7;
           const rawCards = [];
 
-          // קלף ראשון
-          rawCards.push(Array.from({ length: p + 1 }, (_, i) => i));
+          // כרטיס ראשון
+          const first = [];
+          for (let i = 0; i <= n; i++) first.push(i);
+          rawCards.push(first);
 
-          // p קלפים החולקים את סמל 0
-          for (let j = 0; j < p; j++) {
+          // n כרטיסים הבאים
+          for (let j = 0; j < n; j++) {
             const card = [0];
-            for (let k = 0; k < p; k++) {
-              card.push(p + 1 + p * j + k);
+            for (let k = 0; k < n; k++) {
+              card.push(n + 1 + j * n + k);
             }
             rawCards.push(card);
           }
 
-          // p*p קלפים נוספים במישור הפרויקטיבי
-          for (let i = 0; i < p; i++) {
-            for (let j = 0; j < p; j++) {
+          // n*n כרטיסים נוספים
+          for (let i = 0; i < n; i++) {
+            for (let j = 0; j < n; j++) {
               const card = [i + 1];
-              for (let k = 0; k < p; k++) {
-                card.push(p + 1 + p * k + ((i * k + j) % p));
+              for (let k = 0; k < n; k++) {
+                const symIdx = n + 1 + k * n + ((i * k + j) % n);
+                card.push(symIdx);
               }
               rawCards.push(card);
             }
           }
 
-          const scales = [0.52, 1.56, 0.64, 1.36, 0.76, 1.2, 0.92, 1.46];
+          return rawCards.sort(() => Math.random() - 0.5);
+        };
 
-          const deckCards = rawCards
-            .sort(() => Math.random() - 0.5)
-            .map((symIds, cIdx) => {
-              const shuffledSyms = [...symIds].sort(() => Math.random() - 0.5);
-              const shuffledScales = [...scales].sort(() => Math.random() - 0.5);
-              const ringOffsetDeg = Math.floor(Math.random() * 360);
+        // 8 נקודות מפוזרות היטב בתוך עיגול (ללא חפיפה גם כשחלק מהסמלים גדולים)
+        const DOBBLE_SLOTS = [
+          { x: 50, y: 48 },
+          { x: 50, y: 18 },
+          { x: 77, y: 29 },
+          { x: 81, y: 58 },
+          { x: 64, y: 81 },
+          { x: 35, y: 81 },
+          { x: 19, y: 58 },
+          { x: 23, y: 29 }
+        ];
+
+        const decorateDobblePair = (cardAIds, cardBIds) => {
+          const sharedId = cardAIds.find((id) => cardBIds.includes(id));
+          const flipContrast = Math.random() < 0.5;
+          const nonSharedScalesA = [0.68, 0.8, 0.96, 1.15, 1.32, 1.44, 0.74].sort(() => Math.random() - 0.5);
+          const nonSharedScalesB = [1.42, 0.72, 1.18, 0.84, 1.3, 0.68, 1.02].sort(() => Math.random() - 0.5);
+
+          const buildLayout = (ids, otherScales, sharedScale) => {
+            const shuffledIds = [...ids].sort(() => Math.random() - 0.5);
+            let scaleCursor = 0;
+            return shuffledIds.map((symId, slotIdx) => {
+              const scale = symId === sharedId ? sharedScale : otherScales[scaleCursor++];
+              const rot = Math.round((Math.random() - 0.5) * 50);
               return {
-                uid: `dobble-card-${cIdx}-${Math.random().toString(36).slice(2, 6)}`,
-                ringOffsetDeg,
-                entries: shuffledSyms.map((sid, sIdx) => ({
-                  symbol: DOBBLE_SYMBOLS[sid],
-                  rot: Math.round((Math.random() - 0.5) * 90),
-                  scale: shuffledScales[sIdx]
-                }))
+                sym: DOBBLE_SYMBOLS[symId],
+                x: DOBBLE_SLOTS[slotIdx].x,
+                y: DOBBLE_SLOTS[slotIdx].y,
+                scale,
+                rot
               };
             });
+          };
 
-          // מוודא שבכל זוג כרטיסים שנפתח יחד, הצורה המשותפת תופיע בגדלים שונים (למשל גדולה בכרטיס אחד וקטנה בשני)
-          for (let i = 0; i + 1 < deckCards.length; i += 2) {
-            const cardA = deckCards[i];
-            const cardB = deckCards[i + 1];
-            const idsA = new Set(cardA.entries.map(e => e.symbol.id));
-            const matchBIdx = cardB.entries.findIndex(e => idsA.has(e.symbol.id));
-            if (matchBIdx !== -1) {
-              const sharedId = cardB.entries[matchBIdx].symbol.id;
-              const entryA = cardA.entries.find(e => e.symbol.id === sharedId);
-              const entryB = cardB.entries[matchBIdx];
-              if (entryA && Math.abs(entryA.scale - entryB.scale) < 0.45) {
-                const targetContrastIdx = cardB.entries.findIndex((e, idx) =>
-                  idx !== matchBIdx && (entryA.scale >= 1.0 ? e.scale <= 0.78 : e.scale >= 1.3)
-                );
-                if (targetContrastIdx !== -1) {
-                  const tempScale = entryB.scale;
-                  entryB.scale = cardB.entries[targetContrastIdx].scale;
-                  cardB.entries[targetContrastIdx].scale = tempScale;
-                }
-              }
-            }
-          }
-
-          return deckCards;
+          return {
+            sharedId,
+            leftLayout: buildLayout(cardAIds, nonSharedScalesA, flipContrast ? 1.45 : 0.68),
+            rightLayout: buildLayout(cardBIds, nonSharedScalesB, flipContrast ? 0.68 : 1.45)
+          };
         };
 
         const DobbleGame = () => {
-          const [deck, setDeck] = useState(() => generateDobbleDeck());
+          const [deck, setDeck] = useState([]);
           const [pairIndex, setPairIndex] = useState(0);
+          const [pairData, setPairData] = useState(null);
           const [score, setScore] = useState(0);
-          const [matchedSymbolId, setMatchedSymbolId] = useState(null);
+          const [foundId, setFoundId] = useState(null);
           const [wrongPickKey, setWrongPickKey] = useState(null);
-          const [isFinished, setIsFinished] = useState(false);
 
           const speak = useSpeech('he-IL');
-          const nextTimerRef = React.useRef(null);
-          const hasSpokenIntroRef = React.useRef(false);
+          const timerRef = React.useRef(null);
 
-          const totalPairs = Math.floor(deck.length / 2); // 28 זוגות בחפיסה
+          const startNewDeck = () => {
+            if (timerRef.current) clearTimeout(timerRef.current);
+            const freshDeck = buildDobbleDeck();
+            setDeck(freshDeck);
+            setPairIndex(0);
+            setScore(0);
+            setFoundId(null);
+            setWrongPickKey(null);
+            setPairData(decorateDobblePair(freshDeck[0], freshDeck[1]));
+          };
 
           useEffect(() => {
-            if (!hasSpokenIntroRef.current) {
-              hasSpokenIntroRef.current = true;
-              const t = setTimeout(() => speak('מִצְאוּ אֶת הַצּוּרָה הַמְּשׁוּתֶּפֶת לִשְׁנֵי הַכַּרְטִיסִים!'), 450);
-              return () => clearTimeout(t);
-            }
-          }, [speak]);
-
-          useEffect(() => {
+            startNewDeck();
             return () => {
-              if (nextTimerRef.current) clearTimeout(nextTimerRef.current);
+              if (timerRef.current) clearTimeout(timerRef.current);
             };
           }, []);
 
-          const restartDobble = () => {
-            if (nextTimerRef.current) clearTimeout(nextTimerRef.current);
-            setDeck(generateDobbleDeck());
-            setPairIndex(0);
-            setScore(0);
-            setMatchedSymbolId(null);
-            setWrongPickKey(null);
-            setIsFinished(false);
-          };
+          const handleSymbolClick = (sym, cardSide) => {
+            if (!pairData || foundId !== null) return;
 
-          const cardRight = deck[pairIndex * 2];
-          const cardLeft = deck[pairIndex * 2 + 1];
+            if (sym.id === pairData.sharedId) {
+              setFoundId(sym.id);
+              setScore((s) => s + 1);
+              speak(sym.speak);
 
-          const sharedSymbol = React.useMemo(() => {
-            if (!cardRight || !cardLeft) return null;
-            const rightIds = new Set(cardRight.entries.map(e => e.symbol.id));
-            const found = cardLeft.entries.find(e => rightIds.has(e.symbol.id));
-            return found ? found.symbol : null;
-          }, [cardRight, cardLeft]);
-
-          const handleSymbolTap = (symbol, cardSide, e) => {
-            if (e && e.currentTarget) e.currentTarget.blur();
-            if (matchedSymbolId !== null || isFinished || !sharedSymbol) return;
-
-            if (symbol.id === sharedSymbol.id) {
-              setWrongPickKey(null);
-              setMatchedSymbolId(symbol.id);
-              setScore(s => s + 1);
-              speak(symbol.speak);
-
-              nextTimerRef.current = setTimeout(() => {
-                if (pairIndex + 1 >= totalPairs) {
-                  setIsFinished(true);
-                  speak('כּוֹל הַכָּבוֹד! מְצָאתֶם אֶת כּוֹל הַזּוּגוֹת בְּדָאבֶּל!');
+              timerRef.current = setTimeout(() => {
+                const nextIdx = pairIndex + 1;
+                if (nextIdx + 1 >= deck.length) {
+                  const reshuffled = buildDobbleDeck();
+                  setDeck(reshuffled);
+                  setPairIndex(0);
+                  setPairData(decorateDobblePair(reshuffled[0], reshuffled[1]));
                 } else {
-                  setPairIndex(p => p + 1);
-                  setMatchedSymbolId(null);
+                  setPairIndex(nextIdx);
+                  setPairData(decorateDobblePair(deck[nextIdx], deck[nextIdx + 1]));
                 }
-              }, 1050);
+                setFoundId(null);
+                setWrongPickKey(null);
+              }, 950);
             } else {
-              const key = `${cardSide}-${symbol.id}`;
+              const key = `${cardSide}-${sym.id}`;
               setWrongPickKey(key);
-              speak('נַסּוּ שׁוּב');
-              setTimeout(() => {
-                setWrongPickKey(prev => (prev === key ? null : prev));
-              }, 650);
+              timerRef.current = setTimeout(() => setWrongPickKey(null), 450);
             }
           };
 
-          const renderDobbleCircleCard = (card, side, borderClass) => {
-            if (!card) return null;
-            return (
-              <div
-                className={`relative w-64 h-64 sm:w-72 sm:h-72 md:w-80 md:h-80 rounded-full bg-white border-8 ${borderClass} shadow-xl shrink-0 transition-all`}
-              >
-                {card.entries.map((entry, idx) => {
-                  // idx 0 במרכז, idx 1..7 במעגל מסביב כדי למנוע חפיפה לחלוטין
-                  let leftPct = 50;
-                  let topPct = 50;
-                  if (idx > 0) {
-                    const angleRad = ((card.ringOffsetDeg + ((idx - 1) * 360) / 7) * Math.PI) / 180;
-                    const radius = 33.5;
-                    leftPct = 50 + radius * Math.cos(angleRad);
-                    topPct = 50 + radius * Math.sin(angleRad);
-                  }
+          if (!pairData) return null;
 
-                  const isMatched = matchedSymbolId === entry.symbol.id;
-                  const isWrong = wrongPickKey === `${side}-${entry.symbol.id}`;
+          const renderDobbleCard = (layout, side) => (
+            <div className="relative w-64 h-64 sm:w-76 sm:h-76 md:w-80 md:h-80 rounded-full bg-white border-8 border-amber-300 shadow-xl shrink-0">
+              {layout.map((entry) => {
+                const isFound = foundId === entry.sym.id;
+                const isWrong = wrongPickKey === `${side}-${entry.sym.id}`;
+                const fontPx = Math.round(34 * entry.scale);
 
-                  return (
-                    <button
-                      key={entry.symbol.id}
-                      type="button"
-                      onClick={(e) => handleSymbolTap(entry.symbol, side, e)}
-                      style={{
-                        left: `${leftPct}%`,
-                        top: `${topPct}%`,
-                        transform: 'translate(-50%, -50%)'
-                      }}
-                      className={`
-                        absolute w-12 h-12 sm:w-14 sm:h-14 md:w-16 md:h-16 rounded-full flex items-center justify-center
-                        transition-all duration-200 focus:outline-none cursor-pointer
-                        ${isMatched
-                          ? 'bg-green-100 ring-4 ring-green-400 shadow-lg z-20 scale-125'
-                          : isWrong
-                            ? 'bg-red-100 ring-4 ring-red-300 opacity-70'
-                            : 'hover:bg-amber-50/80 active:scale-90'
-                        }
-                      `}
-                    >
-                      <span
-                        style={{
-                          transform: `rotate(${entry.rot}deg) scale(${isMatched ? 1.25 : entry.scale})`
-                        }}
-                        className="text-3xl sm:text-4xl md:text-[40px] leading-none select-none inline-block transition-transform duration-200"
-                      >
-                        {entry.symbol.emoji}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          };
+                return (
+                  <button
+                    key={`${side}-${entry.sym.id}`}
+                    type="button"
+                    onClick={() => handleSymbolClick(entry.sym, side)}
+                    style={{
+                      left: `${entry.x}%`,
+                      top: `${entry.y}%`,
+                      transform: `translate(-50%, -50%) rotate(${isFound ? 0 : entry.rot}deg)`,
+                      fontSize: `${fontPx}px`
+                    }}
+                    className={`
+                      absolute w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center leading-none transition-all focus:outline-none cursor-pointer
+                      ${isFound
+                        ? 'bg-green-100 ring-4 ring-green-400 scale-125 z-20'
+                        : isWrong
+                          ? 'bg-red-100 ring-2 ring-red-400 scale-90'
+                          : 'hover:bg-amber-50/80 active:scale-90'
+                      }
+                    `}
+                  >
+                    <span className="select-none">{entry.sym.e}</span>
+                  </button>
+                );
+              })}
+            </div>
+          );
 
           return (
             <div className="flex flex-col items-center w-full max-w-4xl mx-auto select-none">
-              <div className="flex flex-wrap items-center justify-center gap-3 mb-5">
+              <div className="flex flex-wrap items-center justify-center gap-3 mb-4">
                 <button
                   type="button"
-                  onClick={() => speak('מִצְאוּ אֶת הַצּוּרָה הַמְּשׁוּתֶּפֶת לִשְׁנֵי הַכַּרְטִיסִים!')}
-                  className="bg-orange-100 hover:bg-orange-200 text-orange-800 px-5 py-2.5 rounded-full font-bold text-base md:text-lg flex items-center gap-2 shadow-sm transition-all"
+                  onClick={() => speak('לִחְצוּ עַל הַצּוּרָה שֶׁמוֹפִיעָה בִּשְׁנֵי הַכַּרְטִיסִים!')}
+                  className="bg-orange-100 hover:bg-orange-200 text-orange-800 px-5 py-2 rounded-full font-bold text-base sm:text-lg flex items-center gap-2 shadow-sm transition-all"
                 >
                   <Volume2Icon /> מצאו את הצורה המשותפת!
                 </button>
 
-                <div className="bg-amber-50 border-2 border-amber-200 px-4 py-2 rounded-full font-black text-amber-800 text-sm md:text-base flex items-center gap-2">
-                  <span>🎯 זוגות שמצאתם:</span>
+                <div className="bg-amber-50 border-2 border-amber-200 px-4 py-2 rounded-full font-black text-amber-900 text-sm sm:text-base flex items-center gap-2">
+                  <span>🎯 זוגות שנמצאו:</span>
                   <span className="text-orange-600 text-lg">{score}</span>
                 </div>
 
                 <button
                   type="button"
-                  onClick={restartDobble}
-                  className="px-4 py-2.5 rounded-full bg-gray-100 text-gray-700 font-bold text-sm hover:bg-gray-200 transition-all"
+                  onClick={startNewDeck}
+                  className="px-4 py-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-sm transition-all"
                 >
-                  🔄 חפיסה חדשה
+                  🔄 ערבב חפיסה
                 </button>
               </div>
 
-              <div className="h-8 mb-3 flex items-center justify-center">
-                {matchedSymbolId !== null && sharedSymbol && (
+              <div className="h-8 mb-2 flex items-center justify-center">
+                {foundId !== null && (
                   <div className="text-xl sm:text-2xl font-black text-green-600 animate-bounce">
-                    מצוין! {sharedSymbol.emoji} {sharedSymbol.name}! 🎉
+                    מצאתם! {DOBBLE_SYMBOLS[foundId]?.e} 🎉
                   </div>
                 )}
               </div>
 
-              {isFinished ? (
-                <div className="flex flex-col items-center gap-4 bg-amber-50 border-4 border-amber-300 rounded-3xl px-8 py-8 shadow-md animate-fade-in-up">
-                  <div className="text-5xl">🎯🏆🎉</div>
-                  <div className="text-2xl md:text-3xl font-black text-amber-800 text-center">
-                    כל הכבוד! מצאתם את כל {score} הזוגות בחפיסה!
-                  </div>
-                  <button
-                    type="button"
-                    onClick={restartDobble}
-                    className="bg-orange-500 hover:bg-orange-600 text-white font-black text-xl px-8 py-3.5 rounded-full shadow-lg transition-all"
-                  >
-                    שחקו שוב 🔄
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <div
-                    key={cardRight?.uid}
-                    className="flex flex-col sm:flex-row items-center justify-center gap-6 md:gap-10 my-2 animate-fade-in-up"
-                  >
-                    {renderDobbleCircleCard(cardRight, 'right', 'border-purple-300')}
-                    {renderDobbleCircleCard(cardLeft, 'left', 'border-amber-300')}
-                  </div>
-
-                  <div className="mt-6 text-orange-400 font-bold text-base">
-                    זוג {pairIndex + 1} מתוך {totalPairs}
-                  </div>
-                </>
-              )}
+              <div className="flex flex-col md:flex-row items-center justify-center gap-5 md:gap-8">
+                {renderDobbleCard(pairData.leftLayout, 'left')}
+                {renderDobbleCard(pairData.rightLayout, 'right')}
+              </div>
             </div>
           );
         };
 
         // ============================================================================
-        // 3. SET JUNIOR GAME (סט ג'וניור - 27 קלפים, מיחזור סטים לקופה ופתיחת קלפים חדשים תמיד)
+        // SET JUNIOR GAME (סט ג'וניור - 27 קלפים, החזרת סטים לקופה ופתיחת חדשים תמיד)
         // ============================================================================
-        const SET_JR_COLORS = [
-          { id: 'red', label: 'אדום', hex: '#EF4444' },
-          { id: 'green', label: 'ירוק', hex: '#16A34A' },
-          { id: 'purple', label: 'סגול', hex: '#9333EA' }
+        const SET_COLORS = [
+          { idx: 0, id: 'red', hex: '#EF4444', name: 'אדום' },
+          { idx: 1, id: 'green', hex: '#16A34A', name: 'ירוק' },
+          { idx: 2, id: 'purple', hex: '#9333EA', name: 'סגול' }
         ];
-        const SET_JR_SHAPES = ['diamond', 'oval', 'squiggle'];
-        const SET_JR_COUNTS = [1, 2, 3];
 
-        const SetJuniorShapeSVG = ({ shape, hex, className = 'w-12 h-7 sm:w-14 sm:h-8' }) => {
-          if (shape === 'diamond') {
-            return (
-              <svg viewBox="0 0 60 36" className={className}>
-                <polygon points="30,3 57,18 30,33 3,18" fill={hex} />
-              </svg>
-            );
-          }
-          if (shape === 'oval') {
-            return (
-              <svg viewBox="0 0 60 36" className={className}>
-                <rect x="4" y="4" width="52" height="28" rx="14" fill={hex} />
-              </svg>
-            );
-          }
-          return (
-            <svg viewBox="0 0 60 36" className={className}>
-              <path
-                d="M7,24 C4,12 16,4 27,10 C35,14 43,12 48,6 C54,2 58,10 55,20 C52,30 41,34 31,28 C23,24 15,26 11,31 C6,34 3,29 7,24 Z"
-                fill={hex}
-              />
-            </svg>
-          );
-        };
+        const SET_SHAPES = [
+          { idx: 0, id: 'oval', name: 'אליפסה' },
+          { idx: 1, id: 'diamond', name: 'מעוין' },
+          { idx: 2, id: 'squiggle', name: 'גל' }
+        ];
 
         const buildFullSetJuniorDeck = () => {
           const cards = [];
-          SET_JR_COLORS.forEach(c => {
-            SET_JR_SHAPES.forEach(s => {
-              SET_JR_COUNTS.forEach(n => {
+          for (let c = 0; c < 3; c++) {
+            for (let s = 0; s < 3; s++) {
+              for (let n = 0; n < 3; n++) {
                 cards.push({
-                  id: `setjr-${c.id}-${s}-${n}`,
-                  color: c.id,
-                  colorHex: c.hex,
+                  id: `set-${c}-${s}-${n}`,
+                  color: c,
                   shape: s,
-                  count: n
+                  count: n + 1
                 });
-              });
-            });
-          });
+              }
+            }
+          }
           return cards;
         };
 
-        const isAttributeValid = (v1, v2, v3) =>
-          (v1 === v2 && v2 === v3) || (v1 !== v2 && v2 !== v3 && v1 !== v3);
+        const isValidSetTriple = (a, b, c) => {
+          const colorOk = (a.color + b.color + c.color) % 3 === 0;
+          const shapeOk = (a.shape + b.shape + c.shape) % 3 === 0;
+          const countOk = (a.count + b.count + c.count) % 3 === 0;
+          return colorOk && shapeOk && countOk;
+        };
 
-        const isSetJuniorValid = (c1, c2, c3) =>
-          isAttributeValid(c1.color, c2.color, c3.color) &&
-          isAttributeValid(c1.shape, c2.shape, c3.shape) &&
-          isAttributeValid(c1.count, c2.count, c3.count);
-
-        const findFirstValidSetIndices = (boardCards) => {
-          const len = boardCards.length;
-          for (let i = 0; i < len - 2; i++) {
-            for (let j = i + 1; j < len - 1; j++) {
-              for (let k = j + 1; k < len; k++) {
-                if (
-                  boardCards[i] &&
-                  boardCards[j] &&
-                  boardCards[k] &&
-                  isSetJuniorValid(boardCards[i], boardCards[j], boardCards[k])
-                ) {
-                  return [i, j, k];
+        const findFirstValidSetOnBoard = (board) => {
+          for (let i = 0; i < board.length; i++) {
+            for (let j = i + 1; j < board.length; j++) {
+              for (let k = j + 1; k < board.length; k++) {
+                if (isValidSetTriple(board[i], board[j], board[k])) {
+                  return [board[i].id, board[j].id, board[k].id];
                 }
               }
             }
@@ -4430,263 +5045,227 @@
           return null;
         };
 
-        const createInitialSetJuniorState = () => {
-          const all27 = buildFullSetJuniorDeck();
-          for (let attempt = 0; attempt < 60; attempt++) {
-            const shuffled = [...all27].sort(() => Math.random() - 0.5);
-            const board = shuffled.slice(0, 9);
-            const deck = shuffled.slice(9);
-            if (findFirstValidSetIndices(board)) {
-              return { board, deck };
-            }
+        const SetSymbolSVG = ({ shapeIdx, colorHex }) => {
+          if (shapeIdx === 0) {
+            // אליפסה (קפסולה) מקורית של קלפי סט
+            return (
+              <svg viewBox="0 0 100 200" className="w-6 h-12 sm:w-8 sm:h-16 md:w-10 md:h-20 shrink-0">
+                <rect x="14" y="10" width="72" height="180" rx="36" ry="36" fill={colorHex} />
+              </svg>
+            );
           }
-          const shuffled = [...all27].sort(() => Math.random() - 0.5);
-          return { board: shuffled.slice(0, 9), deck: shuffled.slice(9) };
+          if (shapeIdx === 1) {
+            // מעוין מקורי של קלפי סט
+            return (
+              <svg viewBox="0 0 100 200" className="w-6 h-12 sm:w-8 sm:h-16 md:w-10 md:h-20 shrink-0">
+                <polygon points="50,8 90,100 50,192 10,100" fill={colorHex} />
+              </svg>
+            );
+          }
+          // גל (Squiggle) מקורי של קלפי סט
+          return (
+            <svg viewBox="0 0 100 200" className="w-6 h-12 sm:w-8 sm:h-16 md:w-10 md:h-20 shrink-0">
+              <path
+                d="M 16 62 C 16 14, 66 4, 82 30 C 90 43, 62 50, 60 72 C 58 96, 84 104, 84 138 C 84 186, 34 196, 18 170 C 10 157, 38 150, 40 128 C 42 104, 16 96, 16 62 Z"
+                fill={colorHex}
+              />
+            </svg>
+          );
         };
 
         const SetJuniorGame = () => {
-          const [gameState, setGameState] = useState(() => createInitialSetJuniorState());
+          const BOARD_SIZE = 9;
+          const [board, setBoard] = useState([]);
+          const [drawPile, setDrawPile] = useState([]);
           const [selectedIds, setSelectedIds] = useState([]);
-          const [evalStatus, setEvalStatus] = useState(null); // null | 'valid' | 'invalid'
-          const [statusText, setStatusText] = useState('בחרו 3 קלפים שיוצרים סט!');
-          const [setsFound, setSetsFound] = useState(0);
           const [hintIds, setHintIds] = useState([]);
-          const [showRules, setShowRules] = useState(false);
+          const [setsFound, setSetsFound] = useState(0);
+          const [feedbackMsg, setFeedbackMsg] = useState('');
+          const [feedbackType, setFeedbackType] = useState(''); // 'ok' | 'err' | ''
 
           const speak = useSpeech('he-IL');
-          const actionTimerRef = React.useRef(null);
+          const timerRef = React.useRef(null);
+
+          const dealGuaranteedBoard = () => {
+            const full = buildFullSetJuniorDeck();
+            for (let attempt = 0; attempt < 60; attempt++) {
+              const shuffled = [...full].sort(() => Math.random() - 0.5);
+              const candidateBoard = shuffled.slice(0, BOARD_SIZE);
+              if (findFirstValidSetOnBoard(candidateBoard)) {
+                setBoard(candidateBoard);
+                setDrawPile(shuffled.slice(BOARD_SIZE));
+                setSelectedIds([]);
+                setHintIds([]);
+                setFeedbackMsg('');
+                setFeedbackType('');
+                return;
+              }
+            }
+          };
 
           useEffect(() => {
+            dealGuaranteedBoard();
             return () => {
-              if (actionTimerRef.current) clearTimeout(actionTimerRef.current);
+              if (timerRef.current) clearTimeout(timerRef.current);
             };
           }, []);
 
-          const resetSetGame = () => {
-            if (actionTimerRef.current) clearTimeout(actionTimerRef.current);
-            setGameState(createInitialSetJuniorState());
-            setSelectedIds([]);
-            setEvalStatus(null);
-            setSetsFound(0);
-            setHintIds([]);
-            setStatusText('בחרו 3 קלפים שיוצרים סט!');
+          const explainSetError = (a, b, c) => {
+            if ((a.color + b.color + c.color) % 3 !== 0) {
+              return 'כמעט! בצבעים צריך שכולם יהיו באותו צבע או שכולם בצבעים שונים.';
+            }
+            if ((a.shape + b.shape + c.shape) % 3 !== 0) {
+              return 'כמעט! בצורות צריך שכולן יהיו אותה צורה או שכולן צורות שונות.';
+            }
+            return 'כמעט! בכמות הפריטים צריך אותה כמות בכולם או כמות שונה בכולם.';
           };
 
-          const explainInvalidSet = (c1, c2, c3) => {
-            if (!isAttributeValid(c1.color, c2.color, c3.color)) {
-              return 'לא סט – בצבע יש 2 זהים ו-1 שונה (צריך או כולם באותו צבע או כולם בצבעים שונים).';
-            }
-            if (!isAttributeValid(c1.shape, c2.shape, c3.shape)) {
-              return 'לא סט – בצורה יש 2 זהות ו-1 שונה (צריך או כולן אותה צורה או כולן צורות שונות).';
-            }
-            return 'לא סט – בכמות יש 2 קלפים עם אותו מספר צורות ו-1 שונה.';
-          };
-
-          const handleCardSelect = (card, e) => {
-            if (e && e.currentTarget) e.currentTarget.blur();
-            if (evalStatus !== null) return;
-
-            setHintIds([]);
+          const handleCardToggle = (card) => {
+            if (feedbackType === 'ok') return;
 
             if (selectedIds.includes(card.id)) {
-              setSelectedIds(prev => prev.filter(id => id !== card.id));
+              setSelectedIds((prev) => prev.filter((id) => id !== card.id));
               return;
             }
-
-            if (selectedIds.length >= 3) return;
 
             const nextSelected = [...selectedIds, card.id];
             setSelectedIds(nextSelected);
 
             if (nextSelected.length === 3) {
-              const pickedCards = nextSelected
-                .map(id => gameState.board.find(c => c.id === id))
-                .filter(Boolean);
+              const pickedCards = nextSelected.map((id) => board.find((c) => c.id === id)).filter(Boolean);
+              if (pickedCards.length === 3 && isValidSetTriple(pickedCards[0], pickedCards[1], pickedCards[2])) {
+                setFeedbackType('ok');
+                setFeedbackMsg('סט מעולה! כל הכבוד! 🎉');
+                setSetsFound((s) => s + 1);
+                setHintIds([]);
+                speak('סֵט מְעוּלֶּה! כּוֹל הַכָּבוֹד!');
 
-              if (pickedCards.length === 3 && isSetJuniorValid(pickedCards[0], pickedCards[1], pickedCards[2])) {
-                setEvalStatus('valid');
-                setSetsFound(s => s + 1);
-                setStatusText('סט! כל הכבוד! קלפים חדשים נפתחים מהקופה...');
-                speak('סֶט! כּוֹל הַכָּבוֹד!');
+                timerRef.current = setTimeout(() => {
+                  // מחזירים את 3 קלפי הסט שנמצאו חזרה לקופה ושולפים 3 קלפים חדשים תוך הבטחת סט תקין על הלוח
+                  const remainingOnBoard = board.filter((c) => !nextSelected.includes(c.id));
+                  const returnedPool = [...drawPile, ...pickedCards];
 
-                actionTimerRef.current = setTimeout(() => {
-                  setGameState(prev => {
-                    const replacedPositions = prev.board
-                      .map((c, idx) => (nextSelected.includes(c.id) ? idx : -1))
-                      .filter(idx => idx !== -1);
-                    const removedCards = prev.board.filter(c => nextSelected.includes(c.id));
-
-                    // שולפים 3 קלפים חדשים מהקופה (18 הקלפים שבחוץ) כך שתמיד יהיה סט על הלוח,
-                    // ואת 3 הקלפים של הסט שנמצא מחזירים חזרה ומערבבים לתוך הקופה!
-                    let chosenThree = null;
-                    let remainingInDeck = null;
-
-                    for (let attempt = 0; attempt < 60; attempt++) {
-                      const shuffledDeck = [...prev.deck].sort(() => Math.random() - 0.5);
-                      const candidateThree = shuffledDeck.slice(0, 3);
-                      const candidateBoard = prev.board.map(c =>
-                        nextSelected.includes(c.id) ? null : c
-                      );
-                      replacedPositions.forEach((pos, i) => {
-                        candidateBoard[pos] = candidateThree[i];
-                      });
-
-                      if (findFirstValidSetIndices(candidateBoard)) {
-                        chosenThree = candidateThree;
-                        remainingInDeck = shuffledDeck.slice(3);
-                        break;
-                      }
-                    }
-
-                    if (!chosenThree) {
-                      const shuffledDeck = [...prev.deck].sort(() => Math.random() - 0.5);
-                      chosenThree = shuffledDeck.slice(0, 3);
-                      remainingInDeck = shuffledDeck.slice(3);
-                    }
-
-                    const nextBoard = [...prev.board];
-                    replacedPositions.forEach((pos, i) => {
-                      nextBoard[pos] = chosenThree[i];
+                  let nextBoard = null;
+                  let nextPile = null;
+                  for (let attempt = 0; attempt < 60; attempt++) {
+                    const shuffledPool = [...returnedPool].sort(() => Math.random() - 0.5);
+                    const replacements = shuffledPool.slice(0, 3);
+                    const candidateBoard = board.map((c) => {
+                      const rIdx = nextSelected.indexOf(c.id);
+                      return rIdx !== -1 ? replacements[rIdx] : c;
                     });
+                    if (findFirstValidSetOnBoard(candidateBoard)) {
+                      nextBoard = candidateBoard;
+                      nextPile = shuffledPool.slice(3);
+                      break;
+                    }
+                  }
 
-                    // הקלפים של הסט שנמצא חוזרים חזרה לקופה ומעורבבים בה
-                    const recycledDeck = [...remainingInDeck, ...removedCards].sort(() => Math.random() - 0.5);
+                  if (!nextBoard) {
+                    const fullReshuffle = [...remainingOnBoard, ...returnedPool].sort(() => Math.random() - 0.5);
+                    nextBoard = fullReshuffle.slice(0, BOARD_SIZE);
+                    nextPile = fullReshuffle.slice(BOARD_SIZE);
+                  }
 
-                    return { board: nextBoard, deck: recycledDeck };
-                  });
-
+                  setBoard(nextBoard);
+                  setDrawPile(nextPile);
                   setSelectedIds([]);
-                  setEvalStatus(null);
-                  setStatusText('מעולה! מצאו עוד סט על הלוח!');
+                  setFeedbackMsg('');
+                  setFeedbackType('');
                 }, 1150);
-              } else if (pickedCards.length === 3) {
-                setEvalStatus('invalid');
-                setStatusText(explainInvalidSet(pickedCards[0], pickedCards[1], pickedCards[2]));
-                speak('לֹא סֶט, נַסּוּ שׁוּב');
-
-                actionTimerRef.current = setTimeout(() => {
+              } else {
+                setFeedbackType('err');
+                setFeedbackMsg(explainSetError(pickedCards[0], pickedCards[1], pickedCards[2]));
+                speak('נַסּוּ שׁוּב');
+                timerRef.current = setTimeout(() => {
                   setSelectedIds([]);
-                  setEvalStatus(null);
-                }, 1450);
+                  setFeedbackType('');
+                }, 1400);
               }
             }
           };
 
-          const handleHint = () => {
-            if (evalStatus !== null) return;
-            const setIndices = findFirstValidSetIndices(gameState.board);
-            if (setIndices) {
-              const twoCardIds = [
-                gameState.board[setIndices[0]].id,
-                gameState.board[setIndices[1]].id
-              ];
-              setHintIds(twoCardIds);
-              setSelectedIds(twoCardIds);
-              setStatusText('רמז: שני הקלפים המסומנים שייכים לסט – מצאו את הקלף השלישי שמשלים אותם!');
-              speak('הִנֵּה שְׁנֵי קְלָפִים מֵהַסֶּט, מִצְאוּ אֶת הַשְּׁלִישִׁי!');
-            }
+          const handleShowHint = () => {
+            const validSet = findFirstValidSetOnBoard(board);
+            if (!validSet) return;
+            setHintIds(validSet.slice(0, 2));
+            setFeedbackMsg('רמז: שני הקלפים המסומנים בצהוב שייכים לאותו סט – מצאו את השלישי!');
+            setFeedbackType('');
           };
 
           return (
             <div className="flex flex-col items-center w-full max-w-3xl mx-auto select-none">
-              {/* סרגל פעולות עליון */}
               <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 mb-4">
-                <div className="bg-amber-50 border-2 border-amber-200 px-4 py-2 rounded-full font-black text-amber-800 text-sm md:text-base flex items-center gap-2">
-                  <span>💠 סטים שמצאתם:</span>
+                <div className="bg-amber-50 border-2 border-amber-200 px-4 py-2 rounded-full font-black text-amber-900 text-sm sm:text-base flex items-center gap-2">
+                  <span>💠 סטים שנמצאו:</span>
                   <span className="text-orange-600 text-lg">{setsFound}</span>
                 </div>
 
                 <button
                   type="button"
-                  onClick={handleHint}
-                  className="px-4 py-2 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-sm transition-all shadow-sm"
+                  onClick={handleShowHint}
+                  className="px-4 py-2 rounded-full bg-yellow-100 hover:bg-yellow-200 text-yellow-900 font-bold text-sm transition-all shadow-sm"
                 >
                   💡 רמז
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => setShowRules(r => !r)}
-                  className="px-4 py-2 rounded-full bg-sky-50 border-2 border-sky-200 text-sky-700 font-bold text-sm hover:bg-sky-100 transition-all"
+                  onClick={() => { setSetsFound(0); dealGuaranteedBoard(); }}
+                  className="px-4 py-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-sm transition-all"
                 >
-                  ❓ מה זה סט?
-                </button>
-
-                <button
-                  type="button"
-                  onClick={resetSetGame}
-                  className="px-4 py-2 rounded-full bg-gray-100 text-gray-700 font-bold text-sm hover:bg-gray-200 transition-all"
-                >
-                  🔄 ערבב מחדש
+                  🔄 לוח חדש
                 </button>
               </div>
 
-              {showRules && (
-                <div className="w-full max-w-2xl mb-4 bg-sky-50 border-2 border-sky-200 rounded-3xl p-4 text-sm md:text-base text-gray-700 leading-relaxed shadow-sm">
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="font-black text-sky-800 text-lg">💠 איך מוצאים סט בסט ג'וניור?</span>
-                    <button type="button" onClick={() => setShowRules(false)} className="text-sky-600 font-bold px-2 py-0.5 rounded-lg hover:bg-sky-100">סגור ✕</button>
+              <div className="min-h-[36px] mb-3 flex items-center justify-center px-3 text-center">
+                {feedbackMsg ? (
+                  <div
+                    className={`font-bold text-sm sm:text-base px-4 py-1.5 rounded-2xl ${
+                      feedbackType === 'ok'
+                        ? 'bg-green-100 text-green-800 font-black text-lg animate-bounce'
+                        : feedbackType === 'err'
+                          ? 'bg-red-50 text-red-700 border border-red-200'
+                          : 'bg-yellow-50 text-yellow-900 border border-yellow-200'
+                    }`}
+                  >
+                    {feedbackMsg}
                   </div>
-                  <p className="mb-1">
-                    <strong>סט</strong> הוא שלישייה של 3 קלפים שבהם בכל אחד משלושת המאפיינים – <strong>צבע</strong>, <strong>צורה</strong> ו-<strong>כמות</strong> – מתקיים:
-                  </p>
-                  <ul className="list-disc pr-5 space-y-1">
-                    <li>או שכל 3 הקלפים <strong>זהים לגמרי</strong> באותו מאפיין,</li>
-                    <li>או שכל 3 הקלפים <strong>שונים לגמרי</strong> זה מזה באותו מאפיין!</li>
-                    <li>אם יש 2 זהים ו-1 יוצא דופן – זה לא סט. בכל פעם שמוצאים סט נפתחים 3 קלפים חדשים מהקופה!</li>
-                  </ul>
-                </div>
-              )}
-
-              {/* הודעת חיווי */}
-              <div
-                className={`w-full max-w-xl mb-5 px-4 py-2.5 rounded-2xl border-2 text-center font-bold text-sm sm:text-base transition-all ${
-                  evalStatus === 'valid'
-                    ? 'bg-green-50 border-green-300 text-green-800'
-                    : evalStatus === 'invalid'
-                      ? 'bg-red-50 border-red-300 text-red-700'
-                      : 'bg-indigo-50 border-indigo-200 text-indigo-900'
-                }`}
-              >
-                {statusText}
+                ) : (
+                  <div className="text-xs sm:text-sm font-bold text-gray-500">
+                    בחרו 3 קלפים שבהם הצבע, הצורה והכמות זהים בכולם או שונים בכולם
+                  </div>
+                )}
               </div>
 
-              {/* לוח 9 קלפים (3x3) */}
-              <div className="grid grid-cols-3 gap-3 sm:gap-4 md:gap-5 w-full max-w-xl">
-                {gameState.board.map((card) => {
+              {/* לוח 9 קלפים */}
+              <div className="grid grid-cols-3 gap-3 sm:gap-4 w-full max-w-xl">
+                {board.map((card) => {
                   const isSelected = selectedIds.includes(card.id);
                   const isHinted = hintIds.includes(card.id);
-
-                  let cardBorderClasses = 'bg-white border-slate-200 hover:border-orange-300 shadow-md hover:shadow-xl';
-                  if (isSelected && evalStatus === 'valid') {
-                    cardBorderClasses = 'bg-green-50 border-green-500 ring-4 ring-green-200 scale-105 shadow-xl';
-                  } else if (isSelected && evalStatus === 'invalid') {
-                    cardBorderClasses = 'bg-red-50 border-red-400 ring-4 ring-red-200 scale-95';
-                  } else if (isSelected) {
-                    cardBorderClasses = 'bg-orange-50/70 border-orange-500 ring-4 ring-orange-200 -translate-y-1 shadow-xl';
-                  } else if (isHinted) {
-                    cardBorderClasses = 'bg-amber-50 border-amber-400 ring-4 ring-amber-200';
-                  }
+                  const colorHex = SET_COLORS[card.color].hex;
 
                   return (
                     <button
                       key={card.id}
                       type="button"
-                      onClick={(e) => handleCardSelect(card, e)}
+                      onClick={() => handleCardToggle(card)}
                       className={`
-                        h-28 sm:h-36 md:h-40 rounded-2xl sm:rounded-3xl border-4 p-2 sm:p-3
-                        flex flex-col items-center justify-center gap-1.5 sm:gap-2
-                        transition-all duration-200 focus:outline-none cursor-pointer
-                        ${cardBorderClasses}
+                        h-24 sm:h-28 md:h-32 rounded-2xl bg-white border-4 flex items-center justify-center gap-1.5 sm:gap-2.5 p-2 transition-all focus:outline-none cursor-pointer
+                        ${isSelected
+                          ? feedbackType === 'ok'
+                            ? 'border-green-500 bg-green-50 ring-4 ring-green-200 scale-105 shadow-xl'
+                            : feedbackType === 'err'
+                              ? 'border-red-400 bg-red-50 scale-95'
+                              : 'border-orange-500 bg-orange-50/50 ring-4 ring-orange-200 -translate-y-1 shadow-xl'
+                          : isHinted
+                            ? 'border-yellow-400 ring-4 ring-yellow-200 shadow-md'
+                            : 'border-slate-200 hover:border-orange-300 shadow-md hover:shadow-lg hover:-translate-y-0.5'
+                        }
                       `}
                     >
-                      {Array.from({ length: card.count }).map((_, i) => (
-                        <SetJuniorShapeSVG
-                          key={i}
-                          shape={card.shape}
-                          hex={card.colorHex}
-                          className="w-12 h-6 sm:w-16 sm:h-8 md:w-20 md:h-9 shrink-0"
-                        />
+                      {Array.from({ length: card.count }).map((_, idx) => (
+                        <SetSymbolSVG key={idx} shapeIdx={card.shape} colorHex={colorHex} />
                       ))}
                     </button>
                   );
@@ -4756,8 +5335,12 @@
                 return <SongsModule key={activeItem.id} videos={HEBREW_LETTERS_SONGS} themeClass="amber" />;
               case 'songs-numbers':
                 return <SongsModule key={activeItem.id} videos={MATH_NUMBERS_SONGS} themeClass="amber" />;
+              case 'music-scale':
+                return <MusicScaleModule key={activeItem.id} />;
               case 'game-memory':
                 return <MemoryGame key={activeItem.id} />;
+              case 'game-simon':
+                return <SimonGame key={activeItem.id} />;
               case 'game-clack':
                 return <ClackGame key={activeItem.id} />;
               case 'game-dobble':
