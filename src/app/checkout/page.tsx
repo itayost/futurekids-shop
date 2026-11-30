@@ -12,6 +12,7 @@ import { PickupPoint } from '@/types';
 import { trackInitiateCheckout, getFbCookies } from '@/lib/pixel';
 import { FREE_SHIPPING_FROM, SHIPPING_COSTS, shippingCostFor, type ShippingMethod } from '@/lib/shipping';
 import { getProductById } from '@/lib/products';
+import { orderShippingCost } from '@/lib/cart-pricing';
 import { preorderShippingNote } from '@/lib/preorder';
 import { usePriceMoment } from '@/components/sale/usePriceMoment';
 import { SALE, isSaleActive } from '@/lib/sale';
@@ -65,7 +66,8 @@ export default function CheckoutPage() {
   // Free shipping is earned by the products after every discount, coupon
   // included, exactly as the checkout API measures it.
   const productsAfterCoupon = total - couponDiscount;
-  const shippingCost = shippingCostFor(shippingMethod, productsAfterCoupon);
+  const productIds = items.map((item) => item.productId);
+  const shippingCost = orderShippingCost(shippingMethod, productsAfterCoupon, productIds);
   // The coupon is what put the order under the threshold; say so, or the
   // total going up when a coupon is applied looks like a mistake.
   const couponCostFreeShipping =
@@ -74,7 +76,7 @@ export default function CheckoutPage() {
     const product = getProductById(item.productId);
     return product ? isCouponExcluded(product, moment) : false;
   });
-  const shippingNote = preorderShippingNote(items.map((item) => item.productId));
+  const shippingNote = preorderShippingNote(productIds);
   // A coupon applied before the sale started no longer counts once it is on.
   const activeCoupon = saleActive ? 0 : couponDiscount;
   const shownTotal = total + shippingCost - activeCoupon;
@@ -310,7 +312,7 @@ export default function CheckoutPage() {
                 {(Object.entries(SHIPPING_OPTIONS) as [ShippingOption, typeof SHIPPING_OPTIONS['pickup-point']][]).map(([key, option]) => {
                   const Icon = option.icon;
                   const isSelected = shippingMethod === key;
-                  const isFree = shippingCostFor(key, productsAfterCoupon) === 0;
+                  const isFree = orderShippingCost(key, productsAfterCoupon, productIds) === 0;
                   return (
                     <button
                       key={key}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { priceCart, repriceForReminder } from './cart-pricing';
+import { orderShippingCost, priceCart, repriceForReminder } from './cart-pricing';
 
 // The riddles book launch price runs 12.11 to the end of November 2026.
 const DURING = Date.parse('2026-11-20T12:00:00+02:00');
@@ -196,5 +196,30 @@ describe('repriceForReminder', () => {
   it('keeps the stored shipping cost for an order with no known method', () => {
     const result = repriceForReminder([item('ai-book', 63), item('ai-workbook', 25)], 108, { method: null, cost: 20 }, AFTER);
     expect(result.total).toBe(125);
+  });
+});
+
+describe('orderShippingCost', () => {
+  it('charges shipping by the free shipping thresholds', () => {
+    expect(orderShippingCost('pickup-point', 75, ['ai-book'])).toBe(20);
+    expect(orderShippingCost('pickup-point', 100, ['ai-book', 'ai-workbook'])).toBe(0);
+    expect(orderShippingCost('delivery', 105, ['ai-book', 'ai-workbook'])).toBe(40);
+  });
+
+  it('ships an order of only the test product free, by either method', () => {
+    expect(orderShippingCost('pickup-point', 1, ['test-product'])).toBe(0);
+    expect(orderShippingCost('delivery', 1, ['test-product'])).toBe(0);
+  });
+
+  it('charges shipping when the test product sits next to a real one', () => {
+    expect(orderShippingCost('pickup-point', 76, ['ai-book', 'test-product'])).toBe(20);
+  });
+});
+
+describe('priceCart with the test product', () => {
+  it('stays ₪1 during the Hanukkah sale', () => {
+    const { total, saleSavings } = priceCart([line('test-product')], HANUKKAH);
+    expect(total).toBe(1);
+    expect(saleSavings).toBe(0);
   });
 });

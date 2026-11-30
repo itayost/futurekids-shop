@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
 import { createPaymentUrl } from '@/lib/icount';
-import { priceCart } from '@/lib/cart-pricing';
+import { orderShippingCost, priceCart } from '@/lib/cart-pricing';
 import { normalizeCode, parseCouponRow, validateCouponForCart } from '@/lib/coupons';
 import { getProductById } from '@/lib/products';
 import { isCouponExcluded } from '@/lib/promo';
-import { isShippingMethod, shippingCostFor } from '@/lib/shipping';
+import { isShippingMethod } from '@/lib/shipping';
 import type { Product } from '@/types';
 
 interface OrderItem {
@@ -116,6 +116,7 @@ export async function POST(request: NextRequest) {
 
     // Server-authoritative amounts — never trust client-sent totals.
     const { lines: lineItems, bundleDiscount, bundleName, total: productsTotal } = priceCart(orderLines, now);
+    const productIds = orderLines.map((line) => line.productId);
 
 
     let couponCode: string | null = null;
@@ -135,7 +136,7 @@ export async function POST(request: NextRequest) {
           {
             couponRejected: true,
             message: check.message,
-            total: productsTotal + shippingCostFor(body.shippingMethod, productsTotal),
+            total: productsTotal + orderShippingCost(body.shippingMethod, productsTotal, productIds),
           },
           { status: 409 }
         );
@@ -144,7 +145,7 @@ export async function POST(request: NextRequest) {
 
     // Free shipping is earned by what the products cost after every discount,
     // the coupon included.
-    const shippingCost = shippingCostFor(body.shippingMethod, productsTotal - couponDiscount);
+    const shippingCost = orderShippingCost(body.shippingMethod, productsTotal - couponDiscount, productIds);
     const total = productsTotal - couponDiscount + shippingCost;
 
     // The browser's clock decides what the page shows, so a tab left open across

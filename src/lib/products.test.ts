@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import {
+  books,
+  getAllProducts,
+  getProductById,
+  getProductBySlug,
+  isTestOnlyOrder,
+  products,
+  testProduct,
+  workbooks,
+} from './products';
+
+describe('the ₪1 test product', () => {
+  it('is never listed: not in the catalog, the trilogy lists or by slug', () => {
+    expect(products).not.toContain(testProduct);
+    expect(getAllProducts()).not.toContain(testProduct);
+    expect([...books, ...workbooks]).not.toContain(testProduct);
+    expect(getProductBySlug(testProduct.slug)).toBeUndefined();
+  });
+
+  it('is found by id, so checkout can price and charge it', () => {
+    expect(getProductById('test-product')).toBe(testProduct);
+    expect(testProduct.price).toBe(1);
+  });
+
+  it('keeps out of the sale and coupons, which would take it to ₪0', () => {
+    expect(testProduct.excludeFromSale).toBe(true);
+    expect(testProduct.excludeFromCoupons).toBe(true);
+  });
+});
+
+describe('isTestOnlyOrder', () => {
+  it('is true when every line is a test product', () => {
+    expect(isTestOnlyOrder(['test-product'])).toBe(true);
+    expect(isTestOnlyOrder(['test-product', 'test-product'])).toBe(true);
+  });
+
+  it('is false once a real product is in the order', () => {
+    expect(isTestOnlyOrder(['test-product', 'ai-book'])).toBe(false);
+    expect(isTestOnlyOrder(['ai-book'])).toBe(false);
+  });
+
+  it('is false for an empty order and for unknown ids', () => {
+    expect(isTestOnlyOrder([])).toBe(false);
+    expect(isTestOnlyOrder(['no-such-product'])).toBe(false);
+  });
+});
