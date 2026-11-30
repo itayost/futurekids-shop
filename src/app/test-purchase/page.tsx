@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { TrackViewItem } from '@/components/tracking/TrackViewItem';
 import { testProduct } from '@/lib/products';
 import TestPurchaseButton from './TestPurchaseButton';
 
@@ -15,6 +16,8 @@ export const metadata: Metadata = {
 export default function TestPurchasePage() {
   return (
     <div className="bg-amber-50 min-h-screen">
+      {/* The same view_item a product page sends, so the test runs the full funnel. */}
+      <TrackViewItem productId={testProduct.id} />
       <div className="container mx-auto px-6 py-16">
         <div className="bg-white border-4 border-[#545454] rounded-3xl p-8 hard-shadow max-w-2xl mx-auto">
           <h1 className="text-3xl font-black mb-4">בדיקת תשלום</h1>
