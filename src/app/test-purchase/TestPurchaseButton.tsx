@@ -5,7 +5,7 @@ import { useCart } from '@/components/CartProvider';
 import { testProduct } from '@/lib/products';
 
 // Leaves the test product alone in the cart, so the order ships nothing and is
-// charged its ₪1 exactly, then goes to checkout.
+// charged its price exactly, then goes to checkout.
 export default function TestPurchaseButton() {
   const router = useRouter();
   const { clearCart, addItem } = useCart();

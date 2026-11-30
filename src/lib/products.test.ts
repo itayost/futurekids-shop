@@ -11,7 +11,7 @@ import {
   workbooks,
 } from './products';
 
-describe('the ₪1 test product', () => {
+describe('the ₪10 test product', () => {
   it('is never listed: not in the catalog, the trilogy lists or by slug', () => {
     expect(products).not.toContain(testProduct);
     expect(getAllProducts()).not.toContain(testProduct);
@@ -21,10 +21,10 @@ describe('the ₪1 test product', () => {
 
   it('is found by id, so checkout can price and charge it', () => {
     expect(getProductById('test-product')).toBe(testProduct);
-    expect(testProduct.price).toBe(1);
+    expect(testProduct.price).toBe(10);
   });
 
-  it('keeps out of the sale and coupons, which would take it to ₪0', () => {
+  it('keeps out of the sale and coupons, so it is charged exactly its price', () => {
     expect(testProduct.excludeFromSale).toBe(true);
     expect(testProduct.excludeFromCoupons).toBe(true);
   });

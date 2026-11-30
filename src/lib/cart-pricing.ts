@@ -51,7 +51,7 @@ export function priceCart<T extends CartLine>(items: T[], now: number): PricedCa
 
 // What shipping costs for an order: the free shipping thresholds, except that an
 // order of only test products has nothing to ship. The checkout page and API both
-// use it, so the ₪1 test is charged ₪1 and the two never disagree.
+// use it, so the test is charged its price and the two never disagree.
 export function orderShippingCost(method: ShippingMethod, productsTotal: number, productIds: string[]): number {
   return isTestOnlyOrder(productIds) ? 0 : shippingCostFor(method, productsTotal);
 }
