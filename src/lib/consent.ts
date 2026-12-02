@@ -17,3 +17,8 @@ export function setConsent(value: ConsentValue): void {
 export function trackingAllowed(): boolean {
   return getConsent() !== 'declined';
 }
+
+// The stricter rule for the buyer's own details: only after a clear yes.
+export function userDataAllowed(): boolean {
+  return getConsent() === 'accepted';
+}

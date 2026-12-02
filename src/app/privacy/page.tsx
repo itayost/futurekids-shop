@@ -10,7 +10,7 @@ export default function PrivacyPage() {
     <div className="bg-gradient-to-br from-amber-50 via-pink-50/50 to-sky-50/50 min-h-screen">
       <div className="container mx-auto px-6 py-16 max-w-3xl">
         <h1 className="text-4xl font-black text-[#545454] mb-8">מדיניות פרטיות</h1>
-        <p className="text-gray-500 text-sm mb-8">עודכן לאחרונה: פברואר 2026</p>
+        <p className="text-gray-500 text-sm mb-8">עודכן לאחרונה: דצמבר 2026</p>
 
         <div className="space-y-8 text-gray-700 leading-relaxed">
           <section>
@@ -41,8 +41,9 @@ export default function PrivacyPage() {
           <section>
             <h2 className="text-2xl font-bold text-[#545454] mb-3">שימוש בקוקיז ומעקב</h2>
             <p className="mb-3">
-              האתר משתמש בטכנולוגיית Meta Pixel (פייסבוק פיקסל) למטרות שיווק ואנליטיקה.
-              טכנולוגיה זו פועלת כברירת מחדל, וניתן לבטל אותה בכל עת באמצעות באנר הקוקיז
+              האתר משתמש ב-Meta Pixel (פייסבוק פיקסל) וב-Google Analytics, הנטען דרך
+              Google Tag Manager, למטרות שיווק ואנליטיקה.
+              כלים אלה פועלים כברירת מחדל, וניתן לבטל אותם בכל עת באמצעות באנר הקוקיז
               המופיע בכניסה לאתר. אם בחרת לסרב, המעקב יופסק.
             </p>
             <h3 className="text-lg font-bold text-[#545454] mb-2">מעקב בדפדפן (Browser Pixel)</h3>
@@ -55,11 +56,22 @@ export default function PrivacyPage() {
               <li>מתי מתחילים תהליך תשלום (InitiateCheckout)</li>
               <li>מתי הושלמה רכישה (Purchase)</li>
             </ul>
+            <h3 className="text-lg font-bold text-[#545454] mb-2">מדידה באמצעות Google</h3>
+            <p className="mb-3">
+              אלא אם סירבת לשימוש בקוקיז, אנו מודדים צפייה בעמודים ובמוצרים, הוספה לסל ושלבי רכישה
+              באמצעות Google Tag Manager ו-Google Analytics. הנתונים עוברים דרך שרת מדידה בכתובת
+              של האתר, המופעל על ידי ספק השירות Stape.
+            </p>
             <h3 className="text-lg font-bold text-[#545454] mb-2">מעקב בצד השרת (Conversions API)</h3>
-            <p>
+            <p className="mb-3">
               בעת השלמת רכישה, אנו שולחים פרטי ההזמנה לשרתי Meta באופן ישיר.
               המידע האישי (דוא&quot;ל, טלפון, שם ועיר) מוצפן באמצעות אלגוריתם SHA-256
               לפני שהוא נשלח, כך ש-Meta מקבלת רק גרסה מוצפנת של הנתונים.
+            </p>
+            <p>
+              אם אישרת את השימוש בקוקיז, כתובת הדוא&quot;ל ומספר הטלפון שמסר הרוכש בהזמנה מועברים
+              בגרסה מוצפנת (SHA-256) דרך שרת המדידה, בעת המעבר לתשלום ובהשלמת הרכישה, לצורך
+              התאמה ומדידה של מודעות ב-Meta.
             </p>
           </section>
 
@@ -87,6 +99,21 @@ export default function PrivacyPage() {
                     <td className="p-3">שיווקי</td>
                   </tr>
                   <tr className="border-t border-gray-200">
+                    <td className="p-3 font-mono text-xs">_ga</td>
+                    <td className="p-3">מדידת השימוש באתר (Google Analytics)</td>
+                    <td className="p-3">אנליטיקה</td>
+                  </tr>
+                  <tr className="border-t border-gray-200">
+                    <td className="p-3 font-mono text-xs">purchase_user_data</td>
+                    <td className="p-3">שמירה זמנית של פרטי הרוכש בגרסה מוצפנת עד לסיום התשלום, רק לאחר אישור קוקיז</td>
+                    <td className="p-3">שיווקי</td>
+                  </tr>
+                  <tr className="border-t border-gray-200">
+                    <td className="p-3 font-mono text-xs">payment_return</td>
+                    <td className="p-3">זיהוי ההזמנה בחזרה מדף התשלום</td>
+                    <td className="p-3">הכרחי</td>
+                  </tr>
+                  <tr className="border-t border-gray-200">
                     <td className="p-3 font-mono text-xs">cookie_consent</td>
                     <td className="p-3">שמירת העדפת הקוקיז שלך</td>
                     <td className="p-3">הכרחי</td>
@@ -108,6 +135,8 @@ export default function PrivacyPage() {
             </p>
             <ul className="list-disc list-inside space-y-1 me-4 mt-3">
               <li><strong>Meta (Facebook)</strong> — נתוני מעקב שיווקי מוצפנים, לצורך אופטימיזציה של קמפיינים פרסומיים</li>
+              <li><strong>Google</strong> — נתוני שימוש באתר ורכישות, לצורך מדידה ואנליטיקה</li>
+              <li><strong>Stape</strong> — הפעלת שרת המדידה, שדרכו עוברים נתוני המעקב</li>
               <li><strong>iCount</strong> — עיבוד תשלומים והפקת חשבוניות</li>
               <li><strong>Resend</strong> — שירות משלוח מיילים, עבור מיילי המועדון והתזכורות (ראו סעיף &quot;דיוור ומועדון לקוחות&quot;)</li>
               <li><strong>שירות משלוחים</strong> — שם וכתובת למשלוח בלבד</li>

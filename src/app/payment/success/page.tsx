@@ -10,6 +10,7 @@ import { CartItem } from '@/types';
 import { trackingAllowed } from '@/lib/consent';
 import { claimPurchase, parseOrderSummary, purchaseEcommerce } from '@/lib/tracking/purchase';
 import { pushEcommerce } from '@/lib/tracking/data-layer';
+import { takeUserData } from '@/lib/tracking/user-data';
 import { usePaymentReturn } from '@/components/payment/usePaymentReturn';
 
 function LoadingFallback() {
@@ -59,8 +60,9 @@ function PaymentSuccessContent() {
           // GA4 purchase from the server's record of the order, once per order
           // in this browser, so a refresh or a second visit doesn't repeat it.
           const order = parseOrderSummary(result.order);
+          const userData = takeUserData(orderId);
           if (order && trackingAllowed() && claimPurchase(order.id, localStorage)) {
-            pushEcommerce('purchase', purchaseEcommerce(order));
+            pushEcommerce('purchase', purchaseEcommerce(order), { userData });
           }
 
           // Fire Meta Pixel Purchase event (before clearing cart)

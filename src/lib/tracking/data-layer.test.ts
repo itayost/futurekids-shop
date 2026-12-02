@@ -93,7 +93,7 @@ describe('pushEcommerce', () => {
     storage.set('cookie_consent', 'declined');
     const { pushEcommerce, pushEvent } = await load();
     const done = vi.fn();
-    pushEcommerce('add_payment_info', { value: 1 }, done);
+    pushEcommerce('add_payment_info', { value: 1 }, { onDone: done });
     pushEvent('page_view', {});
     expect(layer()).toEqual([]);
     expect(done).toHaveBeenCalledOnce();
@@ -103,7 +103,7 @@ describe('pushEcommerce', () => {
     vi.useFakeTimers();
     const { pushEcommerce } = await load();
     const done = vi.fn();
-    pushEcommerce('add_payment_info', { value: 1 }, done);
+    pushEcommerce('add_payment_info', { value: 1 }, { onDone: done });
     const pushed = layer().at(-1) as { eventCallback: () => void; eventTimeout: number };
     pushed.eventCallback();
     pushed.eventCallback();
@@ -116,9 +116,60 @@ describe('pushEcommerce', () => {
     vi.useFakeTimers();
     const { pushEcommerce } = await load();
     const done = vi.fn();
-    pushEcommerce('add_payment_info', { value: 1 }, done);
+    pushEcommerce('add_payment_info', { value: 1 }, { onDone: done });
     expect(done).not.toHaveBeenCalled();
     vi.runAllTimers();
     expect(done).toHaveBeenCalledOnce();
+  });
+});
+
+describe('user data', () => {
+  const USER = { email_address: 'a'.repeat(64), phone_number: 'b'.repeat(64) };
+  const eventPushed = () => layer().find((entry) => (entry as { event?: string }).event === 'purchase');
+
+  it('goes beside ecommerce for a buyer who accepted', async () => {
+    vi.useFakeTimers();
+    storage.set('cookie_consent', 'accepted');
+    const { pushEcommerce } = await load();
+    pushEcommerce('purchase', { value: 75 }, { userData: USER });
+    expect(eventPushed()).toMatchObject({ event: 'purchase', ecommerce: { value: 75 }, user_data: USER });
+  });
+
+  it.each([
+    ['has not answered the banner', null],
+    ['declined', 'declined'],
+  ])('is never pushed for a buyer who %s', async (_label, answer) => {
+    if (answer) storage.set('cookie_consent', answer);
+    const { pushEcommerce } = await load();
+    pushEcommerce('purchase', { value: 75 }, { userData: USER });
+    expect(JSON.stringify(layer())).not.toContain(USER.email_address);
+    for (const entry of layer()) expect(entry).not.toHaveProperty('user_data');
+  });
+
+  it('leaves the event as it was when there is none', async () => {
+    storage.set('cookie_consent', 'accepted');
+    const { pushEcommerce } = await load();
+    pushEcommerce('purchase', { value: 75 }, { userData: null });
+    expect(eventPushed()).toEqual({ event: 'purchase', ecommerce: { value: 75 } });
+  });
+
+  it('is cleared once GTM has fired the tags, before moving on', async () => {
+    vi.useFakeTimers();
+    storage.set('cookie_consent', 'accepted');
+    const { pushEcommerce } = await load();
+    const lastWhenDone: unknown[] = [];
+    pushEcommerce('purchase', { value: 75 }, { userData: USER, onDone: () => lastWhenDone.push(layer().at(-1)) });
+    expect(layer()).not.toContainEqual({ user_data: null });
+    (eventPushed() as { eventCallback: () => void }).eventCallback();
+    expect(lastWhenDone).toEqual([{ user_data: null }]);
+  });
+
+  it('is cleared after the timeout when GTM never calls back', async () => {
+    vi.useFakeTimers();
+    storage.set('cookie_consent', 'accepted');
+    const { pushEcommerce } = await load();
+    pushEcommerce('purchase', { value: 75 }, { userData: USER });
+    vi.runAllTimers();
+    expect(layer().at(-1)).toEqual({ user_data: null });
   });
 });

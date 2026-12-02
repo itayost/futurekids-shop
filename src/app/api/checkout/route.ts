@@ -6,6 +6,7 @@ import { normalizeCode, parseCouponRow, validateCouponForCart } from '@/lib/coup
 import { getProductById } from '@/lib/products';
 import { isCouponExcluded } from '@/lib/promo';
 import { isShippingMethod, shippingCostFor } from '@/lib/shipping';
+import { hashedUserData } from '@/lib/hashed-user';
 import type { Product } from '@/types';
 
 interface OrderItem {
@@ -244,6 +245,8 @@ export async function POST(request: NextRequest) {
         orderId: order.id,
         paymentUrl: saleUrl,
         saleUniqid,
+        // The buyer's own details, hashed, for the tracking events.
+        userData: hashedUserData({ email: body.email, phone: body.phone }),
       });
 
     } catch (icountError) {
