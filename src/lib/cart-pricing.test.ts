@@ -56,10 +56,18 @@ describe('priceCart during the Hanukkah sale', () => {
     ['books', 0, 178, 210],
     ['researchers', 1, 229, 270],
     ['experts', 2, 272, 320],
+    ['host', 4, 323, 380],
   ])('charges the %s bundle its sale price', (_name, workbookQty, total, regular) => {
     const cart = priceCart(set(workbookQty), HANUKKAH);
     expect(cart.total).toBe(total);
     expect(cart.saleSavings).toBe(regular - total);
+  });
+
+  it('charges one topic of the host bundle its sale price', () => {
+    const cart = priceCart([line('encryption-book'), line('encryption-workbook', 4)], HANUKKAH);
+    expect(cart.total).toBe(136);
+    expect(cart.saleSavings).toBe(160 - 136);
+    expect(cart.bundleName).toBe('מארז נושא אחד');
   });
 
   // The sale's 15% lands on the same ₪102 as its ended launch price.
@@ -97,10 +105,14 @@ describe('priceCart outside any promo', () => {
     ['books', 0, 210],
     ['researchers', 1, 270],
     ['experts', 2, 320],
+    ['host', 4, 380],
   ])('charges the %s bundle its regular price', (_name, workbookQty, total) => {
     expect(priceCart(set(workbookQty), AFTER).total).toBe(total);
     expect(priceCart(set(workbookQty), SHOPPING_IL).total).toBe(total);
   });
+
+  it('charges one topic of the host bundle ₪160', () =>
+    expect(priceCart([line('ai-book'), line('ai-workbook', 4)], AFTER).total).toBe(160));
 
   it('no longer discounts anything on the days of the ended Shopping IL sale', () => {
     const cart = priceCart([line('ai-book'), line('ai-workbook')], SHOPPING_IL);

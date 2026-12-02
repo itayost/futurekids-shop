@@ -1,84 +1,14 @@
-'use client';
-
-import { useState, useRef } from 'react';
 import Image from 'next/image';
-import Link from 'next/link';
-import { Star, ChevronDown, Cpu, Lock, GitBranch, User, BookOpen, Gift, Users } from 'lucide-react';
-import BookWorkbookPairCard from '@/components/BookWorkbookPairCard';
+import { ChevronDown, Cpu, Lock, GitBranch, User } from 'lucide-react';
 import LogoMarquee from '@/components/LogoMarquee';
 import { RiddlesPromo } from '@/components/riddles/RiddlesPromo';
-import { books, workbooks, bundles } from '@/lib/products';
-import { SALE, salePriceOf } from '@/lib/sale';
+import { ShopShelf } from '@/components/shop/ShopShelf';
+import { SALE } from '@/lib/sale';
 import { SwingTag, saleLayout } from '@/components/sale/SwingTag';
-import { useCart } from '@/components/CartProvider';
-import { TrackItemList } from '@/components/tracking/TrackItemList';
-
-// Create book+workbook pairs
-const bookWorkbookPairs = [
-  { book: books.find(b => b.id === 'ai-book')!, workbook: workbooks.find(w => w.id === 'ai-workbook')! },
-  { book: books.find(b => b.id === 'encryption-book')!, workbook: workbooks.find(w => w.id === 'encryption-workbook')! },
-  { book: books.find(b => b.id === 'algorithms-book')!, workbook: workbooks.find(w => w.id === 'algorithms-workbook')! },
-];
-
-// The product grid in on-page order, for view_item_list.
-const HOME_LIST_IDS = bookWorkbookPairs.flatMap((pair) => [pair.book.id, pair.workbook.id]);
-
-const bundleIcons = [
-  <BookOpen key="books" className="w-5 h-5" />,
-  <Gift key="complete" className="w-5 h-5" />,
-  <Users key="ultimate" className="w-5 h-5" />,
-];
 
 export default function Home() {
-  const { addItem } = useCart();
-  const [selectedBundleIndex, setSelectedBundleIndex] = useState(1); // Default to Bundle 2
-  const selectedBundle = bundles[selectedBundleIndex];
-  const tabsContainerRef = useRef<HTMLDivElement>(null);
-
-  const handleTabClick = (index: number, event: React.MouseEvent<HTMLButtonElement>) => {
-    setSelectedBundleIndex(index);
-
-    // Scroll the clicked tab to center
-    const container = tabsContainerRef.current;
-    const button = event.currentTarget;
-
-    if (container && button) {
-      const containerRect = container.getBoundingClientRect();
-      const buttonRect = button.getBoundingClientRect();
-
-      // Calculate the scroll position to center the button
-      const scrollLeft = button.offsetLeft - (containerRect.width / 2) + (buttonRect.width / 2);
-
-      container.scrollTo({
-        left: scrollLeft,
-        behavior: 'smooth'
-      });
-    }
-  };
-
-  const handleAddBundle = () => {
-    // Add all books
-    selectedBundle.bookIds.forEach((bookId) => {
-      const book = books.find((b) => b.id === bookId);
-      if (book) addItem(book);
-    });
-
-    // Add workbooks based on bundle
-    if (selectedBundle.workbookQuantity > 0) {
-      selectedBundle.workbookIds.forEach((workbookId) => {
-        const workbook = workbooks.find((w) => w.id === workbookId);
-        if (workbook) {
-          for (let i = 0; i < selectedBundle.workbookQuantity; i++) {
-            addItem(workbook);
-          }
-        }
-      });
-    }
-  };
-
   return (
     <div className="bg-gradient-to-br from-amber-50 via-pink-50/50 to-sky-50/50">
-      <TrackItemList listId="books" listName="ספרי KidCode" productIds={HOME_LIST_IDS} />
       {/* Hero Section */}
       <header className="container mx-auto px-6 py-16 flex flex-col md:flex-row items-center gap-12">
         <div className="md:w-1/2 text-center md:text-right">
@@ -170,90 +100,8 @@ export default function Home() {
       {/* New series: the riddles book */}
       <RiddlesPromo />
 
-      {/* Products Section */}
-      <section id="books" className="container mx-auto px-6 py-20">
-        <div className="text-center mb-16">
-          <h2 className="text-4xl font-black text-[#545454] mb-4">ארגז הכלים לילדי העתיד</h2>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          {bookWorkbookPairs.map((pair) => (
-            <BookWorkbookPairCard
-              key={pair.book.id}
-              book={pair.book}
-              workbook={pair.workbook}
-            />
-          ))}
-        </div>
-
-        {/* Bundle Section with Tabs */}
-        <div className="mt-16 bg-pink-100 border-4 border-[#545454] rounded-3xl p-4 sm:p-8 md:p-12 hard-shadow">
-          {/* Bundle Tabs */}
-          <div className="flex justify-center mb-8">
-            <div ref={tabsContainerRef} className="bg-white border-2 border-[#545454] rounded-xl p-1.5 max-w-full overflow-x-auto">
-              <div className="flex gap-1.5 min-w-max">
-                {bundles.map((bundle, index) => (
-                  <button
-                    key={bundle.id}
-                    onClick={(e) => handleTabClick(index, e)}
-                    className={`relative px-3 sm:px-4 py-2 sm:py-2.5 rounded-lg font-bold text-xs sm:text-sm transition-all flex items-center gap-1.5 sm:gap-2 whitespace-nowrap ${
-                      selectedBundleIndex === index
-                        ? 'bg-pink-500 text-white'
-                        : 'bg-gray-50 text-gray-700 hover:bg-gray-100'
-                    }`}
-                  >
-                    {bundleIcons[index]}
-                    <span className="hidden sm:inline">{bundle.name}</span>
-                    <span className="sm:hidden">{bundle.subtitle}</span>
-                    {index === 1 && (
-                      <span className="absolute -top-2 -right-2 bg-emerald-500 text-white text-xs px-1.5 py-0.5 rounded-full border border-[#545454]">
-                        פופולרי
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Bundle Content */}
-          <div className="text-center">
-            <div className="inline-block bg-pink-500 text-white px-4 py-1 rounded-full font-bold text-sm mb-4">
-              <Star className="inline w-4 h-4 ml-1" fill="currentColor" />
-              {selectedBundleIndex === 1 ? 'הכי פופולרי' : selectedBundleIndex === 2 ? 'הכי משתלם' : 'בסיסי'}
-            </div>
-            <h3 className="text-3xl font-black mb-2">{selectedBundle.name}</h3>
-            <p className="text-pink-600 font-bold mb-4">{selectedBundle.subtitle}</p>
-            <p className="text-lg text-gray-700 mb-6 max-w-2xl mx-auto leading-relaxed">
-              {selectedBundle.description}
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-4 mb-6">
-              <span className="when-regular text-5xl font-black">₪{selectedBundle.price}</span>
-              <span className="when-regular text-2xl text-gray-400 line-through">₪{selectedBundle.originalPrice}</span>
-              <span className="when-regular bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full text-sm font-bold border border-emerald-300">
-                חיסכון של ₪{selectedBundle.savings}
-              </span>
-              <span className="when-sale text-5xl font-black tabular-nums">₪{salePriceOf(selectedBundle.price)}</span>
-              <s className="when-sale text-2xl font-bold text-[#767676]"><span className="sr-only">במקום </span>₪{selectedBundle.price}</s>
-              <SwingTag className="when-sale relative" size="chip" rotate={-3} value={`מחיר ${SALE.name}`} />
-            </div>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <button
-                onClick={handleAddBundle}
-                className="btn-retro bg-pink-500 text-white px-10 py-4 rounded-xl font-black text-lg border-2 border-[#545454] hover:bg-pink-600"
-              >
-                הוסף לסל
-              </button>
-              <Link
-                href={`/bundle?selected=${selectedBundleIndex}`}
-                className="btn-retro bg-white text-pink-500 px-10 py-4 rounded-xl font-black text-lg border-2 border-[#545454] hover:bg-pink-50"
-              >
-                לפרטים נוספים
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
+      {/* Product shelf */}
+      <ShopShelf />
 
       {/* Author Section */}
       <section className="container mx-auto px-6 py-16">

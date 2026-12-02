@@ -20,7 +20,7 @@ Written by a working Google software engineer and Technion lecturer, and illustr
 
 ## Operating Context
 
-- Catalog: the KidCode trilogy (בינה מלאכותית, סודות ההצפנה, אלגוריתמים) for ages 6-13, each with a companion activity workbook, sold alone or in three bundle tiers.
+- Catalog: the KidCode trilogy (בינה מלאכותית, סודות ההצפנה, אלגוריתמים) for ages 6-13, each with a companion activity workbook, sold alone, in three bundle tiers, or as a host bundle for groups (four of each workbook, or one topic).
 - New series: "חידה! לכל המשפחה", volume 1, a hardcover riddle book (104 color pages, hundreds of riddles in three families: משחקי מילים, הצפנה, מספרים ותבניות) for ages 7 and up, including adults. Sold as a pre-order: list price ₪120, pre-sale price ₪102, ships November 2026; pre-order buyers receive it first.
 - Shipping in Israel via Chita pickup points (₪20) or home delivery (₪40). An order that includes a pre-order item ships whole, as one shipment, when the book is released (November 2026); in-stock items in that order wait for it.
 - Coupons (e.g. the members-club CLUB10) never apply to pre-sale items.
