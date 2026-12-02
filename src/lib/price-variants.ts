@@ -46,7 +46,7 @@ export function priceVariants(product: Priced): PriceVariant[] {
       className: classes(outsidePromo, 'when-sale'),
       price: salePriceOf(product.price),
       was: product.price,
-      label: `מחיר ${SALE.name}`,
+      label: `מבצע ${SALE.name}`,
       percent: SALE.percent,
       // Coupons are off sitewide while the sale runs (lib/coupons.ts).
       noCoupons: true,

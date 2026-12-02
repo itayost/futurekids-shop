@@ -7,7 +7,7 @@ export function SaleSavings({ amount, sitewideSale }: { amount: number; sitewide
   if (amount <= 0) return null;
   return (
     <p className="mt-3 flex items-center justify-between gap-3 rounded-lg border-[3px] border-[#545454] bg-[#facc15] px-3 py-2 text-sm font-black text-[#3a3a3a]">
-      <span>{sitewideSale ? `חסכתם במחיר ${SALE.name}` : 'חסכתם במחיר המבצע'}</span>
+      <span>{sitewideSale ? `חסכתם במבצע ${SALE.name}` : 'חסכתם במחיר המבצע'}</span>
       <span className="whitespace-nowrap text-[17px] tabular-nums">₪{amount}</span>
     </p>
   );

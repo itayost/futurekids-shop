@@ -43,7 +43,7 @@ export function riddlesPrices(): ShownPrice[] {
     className,
     now: price,
     was,
-    tag: key === 'sale' ? SALE_TAG : label,
+    tag: label,
   }));
 }
 

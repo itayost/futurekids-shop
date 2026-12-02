@@ -80,7 +80,7 @@ export default async function ProductPage({ params }: Props) {
               className="when-sale absolute z-10 -top-[58px] -left-1.5 sm:-top-[52px] sm:-left-4 lg:-left-12"
               size="product"
               rotate={-8}
-              label={`מחיר ${SALE.name}`}
+              label={`מבצע ${SALE.name}`}
               value={`₪${salePriceOf(product.price)}`}
               note={<>במקום <s>₪{product.price}</s></>}
             />

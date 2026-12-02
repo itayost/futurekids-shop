@@ -145,7 +145,7 @@ export function CompanionOfferCTA({ offer, colorClasses }: CompanionOfferCTAProp
           <div className="when-sale flex items-center justify-center gap-3 mt-1">
             <span className="text-2xl font-black">₪{salePriceOf(FULL_BUNDLE.price)}</span>
             <s className="text-base opacity-70">₪{FULL_BUNDLE.price}</s>
-            <span className="text-xs bg-white/25 px-2 py-0.5 rounded-full border border-white/40">מחיר {SALE.name}</span>
+            <span className="text-xs bg-white/25 px-2 py-0.5 rounded-full border border-white/40">מבצע {SALE.name}</span>
           </div>
           <div className="when-regular flex items-center justify-center gap-3 mt-1">
             <span className="text-2xl font-black">₪{FULL_BUNDLE.price}</span>
