@@ -264,6 +264,9 @@ Chunky, outlined, and pressable.
 ### Navigation
 White sticky bar with a 4px Ink bottom rule. Links are Rubik 700, Ink, turning Marker Pink on hover. The cart is an Ink button with a pink count badge. On mobile, a full-screen Ink overlay lists links in white 24px black weight, with a Marker Pink rule under its header.
 
+### Product Shelf and Bundle Panel
+The homepage shelf is the one place products stand on the page with no outline, panel or wash, at the client's request: big covers with a soft drop-shadow, then the name (16px, 700), what is inside (14px), the price in plain text (16px, 500) with the old one struck and a small Sun note naming the sale, and one full-width Marker Pink button. Two columns up to 1023px, with the bundles as collages; four from there, each bundle's covers spanning two while its text and button keep to one, on the same column lines as the cards below. On the bundle pages the picture fills a square outlined panel: overlapping books with the bundle's workbooks fanned over the corner, or one book in front of its workbooks opened like a hand of cards.
+
 ### Riddles Price Ticket (signature)
 A Paper card (18px corners, 4px Ink outline, Card shadow) split in two. The main part holds the price in 44px to 56px black-weight tabular figures, the list price struck through in Brick Red, and a red savings tag. A 4px dashed Ink divider leads to a Sun stub that gives the arrival month in Karantina. Used in the hero and the closing panel.
 

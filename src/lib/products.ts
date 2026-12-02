@@ -216,6 +216,27 @@ export const bundles = [
   },
 ];
 
+// The host bundle: for a group, one book and a workbook per child. Sold on its
+// own page (/bundle/host), outside the three tiers above.
+export const hostBundle = {
+  id: 'bundle-host',
+  name: 'מארז בית מארח',
+  price: 380,
+  savings: 205,
+  bookIds: ['ai-book', 'encryption-book', 'algorithms-book'],
+  workbookIds: ['ai-workbook', 'encryption-workbook', 'algorithms-workbook'],
+  workbookQuantity: 4,
+};
+
+// The same for a single topic: its book and four of its workbooks.
+export const hostTopicBundle = {
+  id: 'bundle-host-topic',
+  name: 'מארז נושא אחד',
+  price: 160,
+  savings: 35,
+  workbookQuantity: 4,
+};
+
 // Default bundle for backward compatibility (Bundle 2 - most popular)
 export const bundle = bundles[1];
 
