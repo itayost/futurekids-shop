@@ -1,20 +1,8 @@
-import crypto from 'crypto';
+import { normalizePhone, sha256 } from '@/lib/hashed-user';
 
 const PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID;
 const ACCESS_TOKEN = process.env.META_CAPI_ACCESS_TOKEN;
 const CAPI_URL = `https://graph.facebook.com/v21.0/${PIXEL_ID}/events`;
-
-function sha256(value: string): string {
-  return crypto.createHash('sha256').update(value.toLowerCase().trim()).digest('hex');
-}
-
-export function normalizePhone(phone: string): string {
-  const digits = phone.replace(/\D/g, '');
-  // Add Israel country code if not present
-  if (digits.startsWith('0')) return '972' + digits.slice(1);
-  if (digits.startsWith('972')) return digits;
-  return digits;
-}
 
 interface PurchaseEventData {
   event_id: string;

@@ -1,4 +1,5 @@
-import { trackingAllowed } from '@/lib/consent';
+import { trackingAllowed, userDataAllowed } from '@/lib/consent';
+import type { UserData } from './user-data';
 
 // The one place the site writes to window.dataLayer for GTM. Nothing is
 // pushed after the visitor declined tracking, matching the Meta Pixel.
@@ -81,8 +82,14 @@ export function pushEvent(event: string, params: Record<string, unknown>): void 
 
 // A commerce event, with the previous ecommerce object cleared first as GTM
 // requires. `onDone` runs once GTM has fired its tags, or after a timeout; use
-// it to leave the page without cutting the event off.
-export function pushEcommerce(event: string, ecommerce: object, onDone?: () => void): void {
+// it to leave the page without cutting the event off. `userData` goes out only
+// for a buyer who accepted, and is cleared after the tags fired, since GTM would
+// otherwise keep it for every later event on the page.
+export function pushEcommerce(
+  event: string,
+  ecommerce: object,
+  { onDone, userData }: { onDone?: () => void; userData?: UserData | null } = {}
+): void {
   if (typeof window === 'undefined') return;
   if (!trackingAllowed()) {
     onDone?.();
@@ -91,5 +98,15 @@ export function pushEcommerce(event: string, ecommerce: object, onDone?: () => v
   initConsent();
   const layer = dataLayer();
   layer.push({ ecommerce: null });
-  layer.push({ event, ecommerce, ...(onDone ? callbackOnce(onDone) : {}) });
+
+  if (!userData || !userDataAllowed()) {
+    layer.push({ event, ecommerce, ...(onDone ? callbackOnce(onDone) : {}) });
+    return;
+  }
+
+  const clearUserData = () => {
+    layer.push({ user_data: null });
+    onDone?.();
+  };
+  layer.push({ event, ecommerce, user_data: userData, ...callbackOnce(clearUserData) });
 }

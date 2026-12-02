@@ -21,6 +21,8 @@ import { SaleSavings } from '@/components/sale/SaleSavings';
 import { normalizeCode } from '@/lib/coupons';
 import { cartEcommerce } from '@/lib/tracking/ga4';
 import { pushEcommerce } from '@/lib/tracking/data-layer';
+import { parseUserData, saveUserData, type UserData } from '@/lib/tracking/user-data';
+import { userDataAllowed } from '@/lib/consent';
 
 type ShippingOption = ShippingMethod;
 
@@ -132,13 +134,14 @@ export default function CheckoutPage() {
   // The order is created and the shipping method is final, so report the
   // shipping and payment steps, then leave for iCount once GTM has sent them.
   // The card is entered on iCount's page, hence a fixed payment type.
-  const trackPaymentStep = (paymentUrl: string) => {
+  const trackPaymentStep = (paymentUrl: string, userData: UserData | null) => {
     const coupon = activeCoupon > 0 ? { coupon: normalizeCode(couponInput) } : {};
     const ecommerce = { ...cartEcommerce(items, { discount: bundleDiscount + activeCoupon }), ...coupon };
     pushEcommerce('add_shipping_info', { ...ecommerce, shipping_tier: SHIPPING_TIER[shippingMethod] });
-    pushEcommerce('add_payment_info', { ...ecommerce, payment_type: 'credit_card' }, () => {
+    const onDone = () => {
       window.location.href = paymentUrl;
-    });
+    };
+    pushEcommerce('add_payment_info', { ...ecommerce, payment_type: 'credit_card' }, { onDone, userData });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -226,7 +229,9 @@ export default function CheckoutPage() {
 
       // Redirect to iCount payment page
       if (result.paymentUrl) {
-        trackPaymentStep(result.paymentUrl);
+        const userData = parseUserData(result.userData);
+        if (userData && userDataAllowed()) saveUserData(result.orderId, userData);
+        trackPaymentStep(result.paymentUrl, userData);
       } else {
         // Fallback if no payment URL (shouldn't happen)
         router.push('/success');
