@@ -1,7 +1,7 @@
 import { trackingAllowed } from '@/lib/consent';
 
 // The one place the site writes to window.dataLayer for GTM. Nothing is
-// pushed after the visitor declined tracking, matching GA and the Meta Pixel.
+// pushed after the visitor declined tracking, matching the Meta Pixel.
 
 declare global {
   interface Window {
@@ -47,11 +47,19 @@ export function initConsent(): void {
   gtag('consent', 'default', consentState());
 }
 
+// GA4's documented opt-out flag. Consent "denied" alone still lets a loaded
+// GA4 tag send cookieless pings; this stops it from sending at all.
+function optOutOfGa4(): void {
+  const id = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+  if (id) (window as unknown as Record<string, unknown>)[`ga-disable-${id}`] = true;
+}
+
 // Called when the visitor answers the cookie banner.
 export function updateConsent(): void {
   if (typeof window === 'undefined') return;
   initConsent();
   gtag('consent', 'update', consentState());
+  if (!trackingAllowed()) optOutOfGa4();
 }
 
 function callbackOnce(done: () => void) {

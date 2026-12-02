@@ -26,6 +26,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
@@ -58,6 +59,26 @@ describe('consent', () => {
       'update',
       { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' },
     ]);
+  });
+});
+
+describe('GA4 opt-out', () => {
+  const optOut = () => (win as Record<string, unknown>)['ga-disable-G-TEST123'];
+
+  it('stops GA4 on the page once the visitor declines', async () => {
+    vi.stubEnv('NEXT_PUBLIC_GA_MEASUREMENT_ID', 'G-TEST123');
+    const { updateConsent } = await load();
+    storage.set('cookie_consent', 'declined');
+    updateConsent();
+    expect(optOut()).toBe(true);
+  });
+
+  it('leaves GA4 on when the visitor accepts', async () => {
+    vi.stubEnv('NEXT_PUBLIC_GA_MEASUREMENT_ID', 'G-TEST123');
+    const { updateConsent } = await load();
+    storage.set('cookie_consent', 'accepted');
+    updateConsent();
+    expect(optOut()).toBeUndefined();
   });
 });
 
