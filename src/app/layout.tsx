@@ -7,7 +7,6 @@ import Footer from "@/components/Footer";
 import Cart from "@/components/Cart";
 import JsonLd from "./JsonLd";
 import MetaPixel from "@/components/MetaPixel";
-import GoogleAnalytics from "@/components/GoogleAnalytics";
 import GoogleTagManager from "@/components/tracking/GoogleTagManager";
 import CookieBanner from "@/components/CookieBanner";
 import ClubPopup from "@/components/ClubPopup";
@@ -89,7 +88,6 @@ export default function RootLayout({
       <body className={`${rubik.variable} font-sans antialiased min-h-screen flex flex-col`}>
         <JsonLd />
         <MetaPixel />
-        <GoogleAnalytics />
         <GoogleTagManager />
         <AccessibilityWidget />
         <CartProvider>
