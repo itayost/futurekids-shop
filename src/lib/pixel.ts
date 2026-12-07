@@ -6,10 +6,38 @@ declare global {
   }
 }
 
-function fbq(...args: unknown[]) {
-  if (typeof window !== 'undefined' && window.fbq && trackingAllowed()) {
-    window.fbq(...args);
-  }
+// GTM loads another Pixel on the same page, and a plain fbq('track', ...)
+// reaches every Pixel that was initialized. The site's own events use
+// trackSingle so they reach only the site Pixel.
+function sitePixelId(): string | undefined {
+  return process.env.NEXT_PUBLIC_META_PIXEL_ID || undefined;
+}
+
+function trackSingle(event: string, ...rest: unknown[]) {
+  const pixelId = sitePixelId();
+  if (!pixelId || typeof window === 'undefined' || !window.fbq || !trackingAllowed()) return;
+  window.fbq('trackSingle', pixelId, event, ...rest);
+}
+
+// The inline snippet that loads fbevents.js, initializes the site Pixel and
+// sends the first PageView to it.
+export function pixelInitScript(pixelId: string): string {
+  return `
+    !function(f,b,e,v,n,t,s)
+    {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+    n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+    if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+    n.queue=[];t=b.createElement(e);t.async=!0;
+    t.src=v;s=b.getElementsByTagName(e)[0];
+    s.parentNode.insertBefore(t,s)}(window, document,'script',
+    'https://connect.facebook.net/en_US/fbevents.js');
+    fbq('init', '${pixelId}');
+    fbq('trackSingle', '${pixelId}', 'PageView');
+  `;
+}
+
+export function trackPageView() {
+  trackSingle('PageView');
 }
 
 export function trackAddToCart(params: {
@@ -17,7 +45,7 @@ export function trackAddToCart(params: {
   content_ids: string[];
   value: number;
 }) {
-  fbq('track', 'AddToCart', {
+  trackSingle('AddToCart', {
     content_name: params.content_name,
     content_ids: params.content_ids,
     content_type: 'product',
@@ -31,7 +59,7 @@ export function trackInitiateCheckout(params: {
   num_items: number;
   value: number;
 }) {
-  fbq('track', 'InitiateCheckout', {
+  trackSingle('InitiateCheckout', {
     content_ids: params.content_ids,
     num_items: params.num_items,
     value: params.value,
@@ -45,7 +73,7 @@ export function trackPurchase(params: {
   num_items: number;
   value: number;
 }) {
-  fbq('track', 'Purchase', {
+  trackSingle('Purchase', {
     content_ids: params.content_ids,
     num_items: params.num_items,
     value: params.value,
@@ -54,11 +82,11 @@ export function trackPurchase(params: {
 }
 
 export function trackLead() {
-  fbq('track', 'Lead');
+  trackSingle('Lead');
 }
 
 export function trackContact() {
-  fbq('track', 'Contact');
+  trackSingle('Contact');
 }
 
 export function getFbCookies(): { fbc: string | null; fbp: string | null } {
