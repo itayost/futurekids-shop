@@ -187,9 +187,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     );
   };
 
-  const clearCart = () => {
+  // Stable, so the payment success page can depend on it in an effect.
+  const clearCart = useCallback(() => {
     setItems([]);
-  };
+  }, []);
 
   // Prices come from the catalog on every render, never from what was stored
   // with the item, and through the same function the checkout server uses.
