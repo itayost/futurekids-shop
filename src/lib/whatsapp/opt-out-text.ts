@@ -44,7 +44,7 @@ const TRAILING_PUNCTUATION = /[.!?,;:]+$/;
  * a message that reads exactly "הסר" can carry one and miss an exact-phrase
  * match. The cost is a customer who asked to leave and did not.
  */
-const INVISIBLE = /[​-‏‪-‮⁠-⁤⁦-⁩﻿]/g;
+const INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
 
 /** Pictographs and their variation selectors. Digits are deliberately untouched. */
 const EMOJI = /[\p{Extended_Pictographic}\u{1f3fb}-\u{1f3ff}]️?/gu;

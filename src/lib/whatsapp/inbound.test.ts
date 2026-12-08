@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleInboundMessage, OPT_OUT_CONFIRMATION, type InboundDeps } from './inbound';
 import type { InboundMessage } from './meta-payload';
+import { wamidRef } from './log-ref';
 import { OPT_OUT_BUTTON_LABEL } from './opt-out-text';
 
 const PHONE = '+972501234567';
+// A realistic message id. Base64-decoded, it carries the sender's number.
+const WAMID = 'wamid.HBgMOTcyNTAxMjM0NTY3FQIAEhgUM0VCMDRBQjM2RTRDMEQ5NkU4NjMA';
 
 function msg(overrides: Partial<InboundMessage> = {}): InboundMessage {
   return {
-    wamid: 'wamid.1',
+    wamid: WAMID,
     from: '972501234567',
     phoneNumberId: 'own-id',
     text: 'שלום',
@@ -60,7 +63,7 @@ describe('handleInboundMessage', () => {
 
   it('stores the raw number and acts on nothing when the phone does not parse', async () => {
     expect(await run(msg({ from: '12345', text: 'הסר' }))).toBe('unparseable-phone');
-    expect(deps.recordInbound).toHaveBeenCalledWith('wamid.1', '12345', 'text');
+    expect(deps.recordInbound).toHaveBeenCalledWith(WAMID, '12345', 'text');
     expect(deps.recordOptOut).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalled();
   });
@@ -105,7 +108,7 @@ describe('handleInboundMessage', () => {
   it('forgets the inbound id and rethrows when the opt-out write fails', async () => {
     deps.recordOptOut.mockRejectedValue(new Error('db down'));
     await expect(run(msg({ text: 'הסר' }))).rejects.toThrow('db down');
-    expect(deps.forgetInbound).toHaveBeenCalledWith('wamid.1');
+    expect(deps.forgetInbound).toHaveBeenCalledWith(WAMID);
   });
 
   it('rethrows the original error and logs a manual-redo error when forgetting also fails', async () => {
@@ -113,7 +116,8 @@ describe('handleInboundMessage', () => {
     deps.forgetInbound.mockRejectedValue(new Error('still down'));
     await expect(run(msg({ text: 'הסר' }))).rejects.toThrow('db down');
     const logged = logger.error.mock.calls.flat().join(' ');
-    expect(logged).toContain('wamid.1');
+    expect(logged).toContain(wamidRef(WAMID));
+    expect(logged).not.toContain(WAMID);
     expect(logged).toContain('manual redo');
     expect(logged).not.toContain('501234567');
   });
@@ -141,5 +145,25 @@ describe('handleInboundMessage', () => {
     expect(logged.length).toBeGreaterThan(0);
     expect(logged).not.toContain('501234567');
     expect(logged).not.toContain('הסר');
+  });
+
+  it('logs a reference to the message, never its id, its number or an error echoing either', async () => {
+    deps.cancelSequencesForPhone.mockRejectedValue(new Error(`no row for ${WAMID} from 972501234567`));
+    deps.sendConfirmation.mockRejectedValue(new Error('boom'));
+    await run(msg({ text: 'הסר' }));
+    await run(msg({ from: '12345', text: 'הסר' }));
+    deps.recordOptOut.mockRejectedValue(new Error('db down'));
+    deps.forgetInbound.mockRejectedValue(new Error('still down'));
+    await expect(run(msg({ text: 'הסר' }))).rejects.toThrow('db down');
+
+    const lines = [...logger.info.mock.calls, ...logger.warn.mock.calls, ...logger.error.mock.calls].map(
+      (call) => call.map(String).join(' '),
+    );
+    expect(lines.length).toBeGreaterThan(2);
+    for (const line of lines) {
+      expect(line).toContain(wamidRef(WAMID));
+      expect(line).not.toContain(WAMID);
+      expect(line).not.toContain('972501234567');
+    }
   });
 });

@@ -1,7 +1,9 @@
 import { NextRequest } from 'next/server';
+import { describeError } from '@/lib/cart-sequence/redact';
 import { WhatsAppClient } from '@/lib/whatsapp/client';
 import { loadWhatsAppConfig } from '@/lib/whatsapp/config';
 import { handleInboundMessage } from '@/lib/whatsapp/inbound';
+import { wamidRef } from '@/lib/whatsapp/log-ref';
 import { parseMetaWebhook } from '@/lib/whatsapp/meta-payload';
 import { postgresInboundDeps } from '@/lib/whatsapp/opt-out-store';
 import { verifyMetaSignature } from '@/lib/whatsapp/signature';
@@ -60,8 +62,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       await handleInboundMessage(message, deps);
     } catch (error) {
       hadFailure = true;
-      const reason = error instanceof Error ? error.message : 'unknown error';
-      console.error(`[whatsapp] inbound ${message.wamid} failed: ${reason}`);
+      console.error(`[whatsapp] inbound ${wamidRef(message.wamid)} failed: ${describeError(error)}`);
     }
   }
 

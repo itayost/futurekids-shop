@@ -15,7 +15,11 @@ vi.mock('@/lib/db', () => ({
   },
 }));
 
+import { wamidRef } from '@/lib/whatsapp/log-ref';
 import { GET, POST } from './route';
+
+// A realistic message id. Base64-decoded, it carries the sender's number.
+const WAMID = 'wamid.HBgMOTcyNTAxMjM0NTY3FQIAEhgUM0VCMDRBQjM2RTRDMEQ5NkU4NjMA';
 
 const SECRET = 'test-app-secret';
 const VERIFY = 'test-verify-token';
@@ -126,6 +130,22 @@ describe('WhatsApp webhook route', () => {
     expect(inserts.map((s) => s.values[0])).toEqual(['w1', 'w2']);
     const deletes = db.statements.filter((s) => s.text.includes('DELETE FROM wa_inbound_messages'));
     expect(deletes.map((s) => s.values[0])).toEqual(['w1']);
+  });
+
+  it('POST logs a failed message by reference, never by its id or number', async () => {
+    db.failOptOut = true;
+    const res = await post(webhook([{ id: WAMID, from: '972501234567', type: 'text', text: { body: 'הסר' } }]));
+    expect(res.status).toBe(500);
+    const lines = [
+      ...vi.mocked(console.info).mock.calls,
+      ...vi.mocked(console.warn).mock.calls,
+      ...vi.mocked(console.error).mock.calls,
+    ].map((call) => call.map(String).join(' '));
+    expect(lines.some((line) => line.includes(wamidRef(WAMID)))).toBe(true);
+    for (const line of lines) {
+      expect(line).not.toContain(WAMID);
+      expect(line).not.toContain('972501234567');
+    }
   });
 
   it('POST answers 200 for a signed body that is not JSON', async () => {

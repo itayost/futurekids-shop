@@ -1,3 +1,5 @@
+import { describeError } from '@/lib/cart-sequence/redact';
+import { wamidRef } from './log-ref';
 import { normalizeIsraeliMobile, maskPhone } from './phone';
 import { isOptOutMessage } from './opt-out-text';
 import type { InboundMessage } from './meta-payload';
@@ -31,10 +33,6 @@ export interface InboundDeps {
 
 const BUTTON_MESSAGE_TYPES = new Set(['button', 'interactive']);
 
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : 'unknown error';
-}
-
 /** Runs one follow-up step; a failure is logged and never undoes the opt-out. */
 async function attempt(
   log: Logger,
@@ -46,7 +44,7 @@ async function attempt(
   try {
     await action();
   } catch (error) {
-    log.error(`inbound ${wamid} (${maskedPhone}): opt-out kept, ${step} failed, ${describe(error)}`);
+    log.error(`inbound ${wamidRef(wamid)} (${maskedPhone}): opt-out kept, ${step} failed, ${describeError(error)}`);
   }
 }
 
@@ -69,8 +67,8 @@ async function releaseGate(deps: InboundDeps, log: Logger, wamid: string, masked
     await deps.forgetInbound(wamid);
   } catch (error) {
     log.error(
-      `inbound ${wamid} (${masked}): opt-out write failed and the gate row could not be removed, ` +
-        `the opt-out may be lost and needs a manual redo, ${describe(error)}`,
+      `inbound ${wamidRef(wamid)} (${masked}): opt-out write failed and the gate row could not be removed, ` +
+        `the opt-out may be lost and needs a manual redo, ${describeError(error)}`,
     );
   }
 }
@@ -78,7 +76,8 @@ async function releaseGate(deps: InboundDeps, log: Logger, wamid: string, masked
 /**
  * Meta delivers at least once, so recordInbound is the gate: everything after
  * it runs once per message. The opt-out is written before anything else that
- * can fail, and nothing after it can undo it. Message text is never logged.
+ * can fail, and nothing after it can undo it. Message text, message ids and
+ * full phones are never logged: a message id appears only as its wamidRef.
  */
 export async function handleInboundMessage(
   message: InboundMessage,
@@ -94,7 +93,7 @@ export async function handleInboundMessage(
   if (!isNewMessage) return 'duplicate';
 
   if (!parsed.ok) {
-    log.warn(`inbound ${message.wamid}: stored but not actioned, ${parsed.reason}`);
+    log.warn(`inbound ${wamidRef(message.wamid)}: stored but not actioned, ${parsed.reason}`);
     return 'unparseable-phone';
   }
 

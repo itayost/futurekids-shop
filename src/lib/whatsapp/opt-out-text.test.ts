@@ -56,9 +56,9 @@ describe('the unsubscribe button label', () => {
 
 describe('isOptOutMessage, the ways people actually write it', () => {
   it('survives an invisible bidi mark from the keyboard', () => {
-    expect(isOptOutMessage('הסר‏')).toBe(true);
-    expect(isOptOutMessage('‏הסר')).toBe(true);
-    expect(isOptOutMessage('‫הסר‬')).toBe(true);
+    expect(isOptOutMessage('הסר\u200f')).toBe(true);
+    expect(isOptOutMessage('\u200fהסר')).toBe(true);
+    expect(isOptOutMessage('\u202bהסר\u202c')).toBe(true);
   });
 
   it('survives an emoji', () => {
