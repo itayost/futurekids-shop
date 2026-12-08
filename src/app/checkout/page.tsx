@@ -23,6 +23,7 @@ import { cartEcommerce } from '@/lib/tracking/ga4';
 import { pushEcommerce } from '@/lib/tracking/data-layer';
 import { parseUserData, saveUserData, type UserData } from '@/lib/tracking/user-data';
 import { userDataAllowed } from '@/lib/consent';
+import { CHECKOUT_CONSENT_TEXT } from '@/lib/whatsapp/consent-text';
 
 type ShippingOption = ShippingMethod;
 
@@ -55,6 +56,7 @@ export default function CheckoutPage() {
     street: '',
     houseNumber: '',
     apartment: '',
+    waReminderConsent: true,
   });
   const [couponInput, setCouponInput] = useState('');
   const [couponDiscount, setCouponDiscount] = useState(0);
@@ -186,6 +188,7 @@ export default function CheckoutPage() {
           lastName: formData.lastName,
           email: formData.email,
           phone: formData.phone,
+          waReminderConsent: formData.waReminderConsent,
           ...addressData,
           items: items.map((item) => ({
             productId: item.productId,
@@ -417,6 +420,17 @@ export default function CheckoutPage() {
                   required
                 />
               </div>
+
+              <label className="flex items-center gap-3 text-sm text-[#545454] cursor-pointer">
+                <input
+                  type="checkbox"
+                  name="waReminderConsent"
+                  checked={formData.waReminderConsent}
+                  onChange={(e) => setFormData({ ...formData, waReminderConsent: e.target.checked })}
+                  className="w-5 h-5 accent-[#ec4899]"
+                />
+                {CHECKOUT_CONSENT_TEXT}
+              </label>
 
               {/* Pickup Point Selector - shown when pickup-point is selected */}
               {shippingMethod === 'pickup-point' && (

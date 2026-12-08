@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 
 const db = vi.hoisted(() => ({ statements: [] as { text: string; values: unknown[] }[], coupon: null as unknown }));
 const icount = vi.hoisted(() => ({ items: [] as { name: string; price: number; quantity: number }[] }));
+const intake = vi.hoisted(() => ({ calls: [] as Record<string, unknown>[], fail: false }));
 
 vi.mock('@/lib/db', () => ({
   sql: async (strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -20,6 +21,16 @@ vi.mock('@/lib/icount', () => ({
     return { saleUrl: 'https://pay.example.test', saleUniqid: 'sale-1' };
   },
 }));
+
+vi.mock('@/lib/cart-sequence/intake', () => ({
+  startCartSequence: async (input: Record<string, unknown>) => {
+    intake.calls.push(input);
+    if (intake.fail) throw new Error('sequence store down');
+    return 'started';
+  },
+}));
+
+vi.mock('@/lib/cart-sequence/repository', () => ({ postgresCartSequenceRepository: {} }));
 
 import { POST } from './route';
 
@@ -54,6 +65,8 @@ beforeEach(() => {
   db.statements = [];
   db.coupon = null;
   icount.items = [];
+  intake.calls = [];
+  intake.fail = false;
 });
 
 afterEach(() => vi.useRealTimers());
@@ -288,5 +301,45 @@ describe('POST /api/checkout free shipping', () => {
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ priceChanged: true, total: 120 });
     expect(wroteOrder()).toBe(false);
+  });
+});
+
+describe('POST /api/checkout WhatsApp reminder consent', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: DURING }));
+
+  // The wa_reminder_consent value is the last one bound by the orders INSERT.
+  const storedConsent = () => {
+    const values = db.statements.find((s) => s.text.includes('INSERT INTO orders'))?.values ?? [];
+    return values[values.length - 1];
+  };
+
+  it('stores the consent and starts a sequence with the order id and catalogue items', async () => {
+    await checkout([unit('ai-book', 2)], { waReminderConsent: true, phone: '0501234567' });
+    expect(storedConsent()).toBe(true);
+    expect(intake.calls).toHaveLength(1);
+    expect(intake.calls[0]).toMatchObject({
+      orderId: 'order-1',
+      consent: true,
+      rawPhone: '0501234567',
+      items: [{ productId: 'ai-book', quantity: 2 }],
+    });
+    expect(intake.calls[0].createdAt).toBeInstanceOf(Date);
+    expect(Number.isNaN((intake.calls[0].createdAt as Date).getTime())).toBe(false);
+  });
+
+  it('stores false and starts nothing when the box is unticked or missing', async () => {
+    for (const extra of [{ waReminderConsent: false }, {}, { waReminderConsent: 'yes' }]) {
+      db.statements = [];
+      await checkout([unit('ai-book')], extra);
+      expect(storedConsent()).toBe(false);
+    }
+    expect(intake.calls).toHaveLength(0);
+  });
+
+  it('still returns the payment URL when starting the sequence throws', async () => {
+    intake.fail = true;
+    const res = await checkout([unit('ai-book')], { waReminderConsent: true });
+    expect(res.status).toBe(200);
+    expect(JSON.stringify(await res.json())).toContain('pay.example.test');
   });
 });

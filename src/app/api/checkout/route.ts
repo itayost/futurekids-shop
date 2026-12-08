@@ -7,6 +7,8 @@ import { getProductById } from '@/lib/products';
 import { isCouponExcluded } from '@/lib/promo';
 import { isShippingMethod, shippingCostFor } from '@/lib/shipping';
 import { hashedUserData } from '@/lib/hashed-user';
+import { startCartSequence } from '@/lib/cart-sequence/intake';
+import { postgresCartSequenceRepository } from '@/lib/cart-sequence/repository';
 import type { Product } from '@/types';
 
 interface OrderItem {
@@ -37,6 +39,8 @@ interface CheckoutRequest {
   pickupPointName?: string;
   fbc?: string | null;
   fbp?: string | null;
+  // The checkout box asking for a WhatsApp reminder if the order is not finished.
+  waReminderConsent?: boolean;
 }
 
 // The name stored on order_items and printed on the iCount invoice. Pre-order
@@ -45,6 +49,13 @@ function orderLineName(product: Product): string {
   return product.preorder
     ? `${product.name} (רכישה מוקדמת - צפוי ב${product.preorder.shipsBy})`
     : product.name;
+}
+
+// The order's creation time, or the request time when the database hands back
+// something that is not a valid date.
+function orderCreatedAt(value: unknown, now: number): Date {
+  const created = new Date(value as string | number | Date);
+  return Number.isNaN(created.getTime()) ? new Date(now) : created;
 }
 
 export async function POST(request: NextRequest) {
@@ -162,10 +173,13 @@ export async function POST(request: NextRequest) {
     // Get PayPage ID from environment
     const paypageId = parseInt(process.env.ICOUNT_PAYPAGE_ID || '6');
 
+    // Only an explicit true counts as consent.
+    const waReminderConsent = body.waReminderConsent === true;
+
     // Step 1: Create order in database with PENDING status
     const orderResult = await sql`
-      INSERT INTO orders (email, first_name, last_name, phone, address, city, street, house_number, apartment, total, status, shipping_method, shipping_cost, pickup_point_code, pickup_point_name, bundle_discount, bundle_name, coupon_code, coupon_discount, fb_click_id, fb_browser_id, client_ip, client_ua)
-      VALUES (${body.email}, ${body.firstName}, ${body.lastName}, ${body.phone}, ${address}, ${body.city}, ${street}, ${houseNumber}, ${apartment}, ${total}, 'PENDING', ${body.shippingMethod || null}, ${shippingCost},${body.pickupPointCode || null}, ${body.pickupPointName || null}, ${bundleDiscount}, ${bundleName}, ${couponCode}, ${couponDiscount}, ${body.fbc || null}, ${body.fbp || null}, ${clientIp}, ${clientUa})
+      INSERT INTO orders (email, first_name, last_name, phone, address, city, street, house_number, apartment, total, status, shipping_method, shipping_cost, pickup_point_code, pickup_point_name, bundle_discount, bundle_name, coupon_code, coupon_discount, fb_click_id, fb_browser_id, client_ip, client_ua, wa_reminder_consent)
+      VALUES (${body.email}, ${body.firstName}, ${body.lastName}, ${body.phone}, ${address}, ${body.city}, ${street}, ${houseNumber}, ${apartment}, ${total}, 'PENDING', ${body.shippingMethod || null}, ${shippingCost},${body.pickupPointCode || null}, ${body.pickupPointName || null}, ${bundleDiscount}, ${bundleName}, ${couponCode}, ${couponDiscount}, ${body.fbc || null}, ${body.fbp || null}, ${clientIp}, ${clientUa}, ${waReminderConsent})
       RETURNING id, created_at
     `;
 
@@ -177,6 +191,30 @@ export async function POST(request: NextRequest) {
         INSERT INTO order_items (order_id, product_id, product_name, quantity, price)
         VALUES (${order.id}, ${item.productId}, ${item.name}, ${item.quantity}, ${item.price})
       `;
+    }
+
+    // A failure here must never touch the checkout response or the payment flow.
+    if (waReminderConsent) {
+      try {
+        const outcome = await startCartSequence(
+          {
+            orderId: String(order.id),
+            rawPhone: body.phone,
+            email: body.email.trim().toLowerCase(),
+            firstName: body.firstName.trim(),
+            items: lineItems.map((l) => ({ productId: l.productId, quantity: l.quantity })),
+            consent: true,
+            createdAt: orderCreatedAt(order.created_at, now),
+          },
+          { repository: postgresCartSequenceRepository }
+        );
+        console.info(`[checkout] WhatsApp reminder for order ${order.id}: ${outcome}`);
+      } catch (error) {
+        console.error(
+          `[checkout] WhatsApp reminder not started for order ${order.id}:`,
+          error instanceof Error ? error.message : 'unknown error'
+        );
+      }
     }
 
     // Step 2: Generate iCount payment URL
