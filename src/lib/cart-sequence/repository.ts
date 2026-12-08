@@ -162,7 +162,8 @@ export const postgresCartSequenceRepository: CartSequenceRepository = {
   async finish(id, status, note) {
     await sql`
       UPDATE wa_cart_sequences
-      SET status = ${status}, note = ${note}, next_due_at = NULL, claimed_at = NULL, updated_at = NOW()
+      SET status = ${status}, note = ${note}, next_due_at = NULL, claimed_at = NULL, updated_at = NOW(),
+          converted_at = CASE WHEN ${status} = 'converted' THEN NOW() ELSE converted_at END
       WHERE id = ${id} AND status = 'active'
     `;
   },
@@ -189,7 +190,7 @@ export const postgresCartSequenceRepository: CartSequenceRepository = {
       SELECT EXISTS (
         SELECT 1 FROM orders
         WHERE status IN ('PAID', 'SHIPPED', 'DELIVERED')
-          AND created_at >= ${since}
+          AND created_at >= ${since}::timestamptz
           AND (LOWER(email) = LOWER(${email})
                OR regexp_replace(phone, '[^0-9]', '', 'g') = ANY(${phoneKeys}::text[]))
       ) AS paid
