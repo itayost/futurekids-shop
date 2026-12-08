@@ -7,10 +7,22 @@
 //   node --env-file=.env.local scripts/wa-check.mjs send <phone> <template> [lang]
 //     Sends one template with no parameters (lang defaults to en_US) and
 //     prints the returned message id.
+//   node --env-file=.env.local scripts/wa-check.mjs send-cart <phone> [firstName] [urlSuffix]
+//     The go-live check for the step-1 cart reminder. Sends the template named
+//     by WHATSAPP_CART_TEMPLATE_STEP1 with exactly the payload the app sends
+//     (scripts/wa-cart-payload.mjs, held to WhatsAppClient.sendTemplate by its
+//     test): language he, one body parameter (firstName, default the app's
+//     fallback name), and the URL button at index 0 with urlSuffix (default a
+//     fresh random token shaped like a real restore token; no series has it,
+//     so the button leads to checkout with the cart that browser already has).
+//     Give the phone in E.164, for example +9725XXXXXXXX. Prints only the
+//     HTTP status, then Meta's message id or its error code.
 //   node --env-file=.env.local scripts/wa-check.mjs subscribe <callbackUrl>
 //     Sets the per-account webhook override on the WABA. Confirm the parameter
 //     names against Meta's current webhook-override docs before running.
+import { randomBytes } from 'node:crypto';
 import { argv, env, exit } from 'node:process';
+import { cartTemplatePayload } from './wa-cart-payload.mjs';
 
 const GRAPH_URL = 'https://graph.facebook.com/v23.0';
 const REQUIRED_ENV = [
@@ -28,6 +40,10 @@ const PHONE_FIELDS = [
   'status',
 ];
 const DEFAULT_TEMPLATE_LANG = 'en_US';
+// The app's FALLBACK_FIRST_NAME in src/lib/cart-sequence/run.ts.
+const DEFAULT_CART_FIRST_NAME = 'לקוח/ה';
+// Restore tokens are 16 random bytes in base64url (src/lib/cart-sequence/steps.ts).
+const RESTORE_TOKEN_BYTES = 16;
 
 const missing = REQUIRED_ENV.filter((name) => !env[name]);
 if (missing.length > 0) {
@@ -95,6 +111,43 @@ async function runSend(args) {
   console.log(`message id: ${result.messages?.[0]?.id ?? '(none returned)'}`);
 }
 
+// Sends the real cart template payload. Prints the HTTP status and Meta's
+// message id or error code, and nothing else: no token, no phone, no message
+// text from Meta.
+async function runSendCart(args) {
+  const [
+    to,
+    firstName = DEFAULT_CART_FIRST_NAME,
+    urlSuffix = randomBytes(RESTORE_TOKEN_BYTES).toString('base64url'),
+  ] = args;
+  if (!to) {
+    throw new Error('Usage: send-cart <phone> [firstName] [urlSuffix]');
+  }
+  const templateName = env.WHATSAPP_CART_TEMPLATE_STEP1;
+  if (!templateName) {
+    throw new Error('Missing environment variable: WHATSAPP_CART_TEMPLATE_STEP1');
+  }
+
+  const response = await fetch(`${GRAPH_URL}/${WHATSAPP_PHONE_NUMBER_ID}/messages`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${WHATSAPP_ACCESS_TOKEN}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(cartTemplatePayload({ to, templateName, firstName, urlSuffix })),
+  });
+  const data = await response.json().catch(() => ({}));
+
+  console.log(`HTTP ${response.status}`);
+  const messageId = data.messages?.[0]?.id;
+  if (response.ok && !data.error && messageId) {
+    console.log(`message id: ${messageId}`);
+    return;
+  }
+  console.log(`error code: ${data.error?.code ?? '(none returned)'}`);
+  exit(1);
+}
+
 async function runSubscribe(args) {
   const [callbackUrl] = args;
   if (!callbackUrl) {
@@ -120,10 +173,13 @@ async function runSubscribe(args) {
 }
 
 const [command, ...args] = argv.slice(2);
-const commands = { info: runInfo, send: runSend, subscribe: runSubscribe };
+const commands = { info: runInfo, send: runSend, 'send-cart': runSendCart, subscribe: runSubscribe };
 
 if (!commands[command]) {
-  console.error('Usage: wa-check.mjs <info | send <phone> <template> [lang] | subscribe <callbackUrl>>');
+  console.error(
+    'Usage: wa-check.mjs <info | send <phone> <template> [lang] | ' +
+      'send-cart <phone> [firstName] [urlSuffix] | subscribe <callbackUrl>>',
+  );
   exit(1);
 }
 
