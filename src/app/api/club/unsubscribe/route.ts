@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { sql } from '@/lib/db';
+import { unsubscribeEmailFromClub } from '@/lib/club-unsubscribe';
 import { decodeUnsubscribeEmail, verifyUnsubscribe } from '@/lib/unsubscribe';
 
 // One-click unsubscribe target for the links in every marketing email.
@@ -34,12 +34,7 @@ async function unsubscribe(request: NextRequest): Promise<Response> {
       return htmlPage('קישור לא תקין', 'הקישור להסרה אינו תקין או שפג תוקפו.', 400);
     }
 
-    await sql`
-      INSERT INTO club_members (email, unsubscribed_at)
-      VALUES (${email}, NOW())
-      ON CONFLICT (email) DO UPDATE SET unsubscribed_at = NOW()
-    `;
-    await sql`DELETE FROM member_carts WHERE email = ${email}`;
+    await unsubscribeEmailFromClub(email);
 
     return htmlPage(
       'הוסרת מרשימת התפוצה',

@@ -1,0 +1,99 @@
+import { normalizeIsraeliMobile, maskPhone } from './phone';
+import { isOptOutMessage } from './opt-out-text';
+import type { InboundMessage } from './meta-payload';
+
+export const OPT_OUT_CONFIRMATION =
+  'הוסרת מרשימת התפוצה של KidCode ולא יישלחו אליך יותר הודעות. אפשר להצטרף מחדש בכל עת דרך האתר.';
+
+export type InboundOutcome =
+  | 'other-number'
+  | 'duplicate'
+  | 'unparseable-phone'
+  | 'opted-out'
+  | 'recorded';
+
+type Logger = Pick<Console, 'info' | 'warn' | 'error'>;
+
+export interface InboundDeps {
+  ownPhoneNumberId: string;
+  /** True when the wamid is new. The exactly-once gate. */
+  recordInbound(wamid: string, phone: string, messageType: string): Promise<boolean>;
+  /** True when the phone was not opted out before. */
+  recordOptOut(phone: string, reason: 'reply' | 'button', rawMessage: string): Promise<boolean>;
+  cancelSequencesForPhone(phone: string): Promise<number>;
+  emailsForPhone(phone: string): Promise<string[]>;
+  unsubscribeEmail(email: string): Promise<void>;
+  sendConfirmation(to: string): Promise<void>;
+  logger?: Logger;
+}
+
+const BUTTON_MESSAGE_TYPES = new Set(['button', 'interactive']);
+
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : 'unknown error';
+}
+
+/** Runs one follow-up step; a failure is logged and never undoes the opt-out. */
+async function attempt(
+  log: Logger,
+  wamid: string,
+  maskedPhone: string,
+  step: string,
+  action: () => Promise<unknown>,
+): Promise<void> {
+  try {
+    await action();
+  } catch (error) {
+    log.error(`inbound ${wamid} (${maskedPhone}): opt-out kept, ${step} failed, ${describe(error)}`);
+  }
+}
+
+async function unsubscribeEmails(deps: InboundDeps, phone: string, log: Logger, wamid: string, masked: string) {
+  let emails: string[] = [];
+  await attempt(log, wamid, masked, 'email lookup', async () => {
+    emails = await deps.emailsForPhone(phone);
+  });
+  for (const email of emails) {
+    await attempt(log, wamid, masked, 'email unsubscribe', () => deps.unsubscribeEmail(email));
+  }
+}
+
+/**
+ * Meta delivers at least once, so recordInbound is the gate: everything after
+ * it runs once per message. The opt-out is written before anything else that
+ * can fail, and nothing after it can undo it. Message text is never logged.
+ */
+export async function handleInboundMessage(
+  message: InboundMessage,
+  deps: InboundDeps,
+): Promise<InboundOutcome> {
+  if (message.phoneNumberId !== deps.ownPhoneNumberId) return 'other-number';
+
+  const log = deps.logger ?? console;
+  const parsed = normalizeIsraeliMobile(message.from);
+  const storedPhone = parsed.ok ? parsed.e164 : message.from;
+
+  const isNewMessage = await deps.recordInbound(message.wamid, storedPhone, message.messageType);
+  if (!isNewMessage) return 'duplicate';
+
+  if (!parsed.ok) {
+    log.warn(`inbound ${message.wamid}: stored but not actioned, ${parsed.reason}`);
+    return 'unparseable-phone';
+  }
+
+  if (!isOptOutMessage(message.text)) return 'recorded';
+
+  const phone = parsed.e164;
+  const masked = maskPhone(phone);
+  const reason = BUTTON_MESSAGE_TYPES.has(message.messageType) ? 'button' : 'reply';
+
+  const isNewOptOut = await deps.recordOptOut(phone, reason, message.text);
+
+  await attempt(log, message.wamid, masked, 'sequence cancel', () => deps.cancelSequencesForPhone(phone));
+  await unsubscribeEmails(deps, phone, log, message.wamid, masked);
+  if (isNewOptOut) {
+    await attempt(log, message.wamid, masked, 'confirmation', () => deps.sendConfirmation(phone));
+  }
+
+  return 'opted-out';
+}
