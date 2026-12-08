@@ -150,9 +150,9 @@ describe('repriceForReminder', () => {
   const pickup = { method: 'pickup-point', cost: 20 };
 
   // Abandoned on 30.11, reminded on 1.12: must not quote the ended launch price.
-  // Both totals clear the ₪100 free pickup threshold.
+  // The list price clears the ₪120 free pickup threshold; the launch price does not.
   it('re-quotes a launch-priced order at list price after the launch price', () => {
-    const result = repriceForReminder([item('riddles-book-1', 102)], 102, pickup, AFTER);
+    const result = repriceForReminder([item('riddles-book-1', 102)], 102 + 20, pickup, AFTER);
     expect(result.items[0].price).toBe(120);
     expect(result.total).toBe(120);
   });
@@ -160,7 +160,7 @@ describe('repriceForReminder', () => {
   it('re-quotes a list-priced order at the launch price while it runs', () => {
     const result = repriceForReminder([item('riddles-book-1', 120)], 120, pickup, DURING);
     expect(result.items[0].price).toBe(102);
-    expect(result.total).toBe(102);
+    expect(result.total).toBe(102 + 20);
   });
 
   // An order placed during the Shopping IL sale stored ₪63; today it costs ₪75,
@@ -184,19 +184,19 @@ describe('repriceForReminder', () => {
     expect(result.total).toBe(60);
   });
 
-  // ₪88 paid ₪20 to a pickup point during the sale; at list price the same
-  // cart is ₪105, which ships free.
+  // ₪113 paid ₪20 to a pickup point during the sale; at list price the same
+  // cart is ₪135, which ships free.
   it('re-checks free shipping at the new prices', () => {
-    const result = repriceForReminder([item('ai-book', 63), item('ai-workbook', 25)], 108, pickup, AFTER);
-    expect(result.total).toBe(105);
+    const result = repriceForReminder([item('ai-book', 63), item('ai-workbook', 25, 2)], 113 + 20, pickup, AFTER);
+    expect(result.total).toBe(135);
   });
 
   // Abandoned at list price, reminded during Hanukkah: quote the sale price,
-  // which drops ₪105 under the free pickup threshold.
+  // which drops ₪135 under the free pickup threshold.
   it('re-quotes a list-priced order at the Hanukkah price', () => {
-    const result = repriceForReminder([item('ai-book', 75), item('ai-workbook', 30)], 105, pickup, HANUKKAH);
+    const result = repriceForReminder([item('ai-book', 75), item('ai-workbook', 30, 2)], 135, pickup, HANUKKAH);
     expect(result.items.map((i) => i.price)).toEqual([63, 25]);
-    expect(result.total).toBe(88 + 20);
+    expect(result.total).toBe(113 + 20);
   });
 
   it('re-quotes a Hanukkah order at list price once the sale ends', () => {
