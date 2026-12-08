@@ -140,6 +140,28 @@ describe('runCartSequences', () => {
     );
   });
 
+  it('sends a Hebrew name with a geresh, a hyphen and a space as typed', async () => {
+    t = setup([dueSequence({ firstName: 'ג׳ני-לי בר' })]);
+    await runCartSequences(t.deps);
+    expect(t.whatsapp.sendTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({ bodyParameters: ['ג׳ני-לי בר'] }),
+    );
+  });
+
+  it.each([
+    ['a link', 'https://x.co'],
+    ['a bare domain', 'www.example.com'],
+    ['a name over 20 characters', 'א'.repeat(21)],
+    ['digits', 'דנה 0501234567'],
+    ['symbols only', '$%^&*()'],
+  ])('sends the fallback name instead of %s', async (_label, firstName) => {
+    t = setup([dueSequence({ firstName })]);
+    await runCartSequences(t.deps);
+    expect(t.whatsapp.sendTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({ bodyParameters: ['לקוח/ה'] }),
+    );
+  });
+
   it('schedules step 2 45 minutes after step 1 was sent', async () => {
     await runCartSequences(t.deps);
     expect(t.state.advanced).toEqual([[1, 2, new Date(NOON.getTime() + 45 * MINUTE)]]);

@@ -10,6 +10,12 @@ type Logger = Pick<Console, 'info' | 'warn' | 'error'>;
 const TEMPLATE_LANGUAGE = 'he';
 /** Meta rejects an empty text parameter. */
 const FALLBACK_FIRST_NAME = 'לקוח/ה';
+/**
+ * The name typed at checkout goes into a message from the shop's number, so it
+ * must read as a name: letters, combining marks, space, apostrophe, Hebrew
+ * geresh and gershayim, and hyphen, up to 20 characters. No links, no digits.
+ */
+const PLAIN_FIRST_NAME = /^[\p{L}\p{M}' ׳״-]{1,20}$/u;
 const DRY_RUN_MESSAGE_ID = 'dry-run';
 /** Leaves room inside maxDuration = 60 for the response. */
 const DEFAULT_BUDGET_MS = 40_000;
@@ -207,7 +213,8 @@ async function stop(ctx: Context, id: number, status: SequenceStatus, note: stri
 }
 
 function firstNameParameter(firstName: string): string {
-  return sanitizeTemplateParameter(firstName) || FALLBACK_FIRST_NAME;
+  const name = sanitizeTemplateParameter(firstName);
+  return PLAIN_FIRST_NAME.test(name) ? name : FALLBACK_FIRST_NAME;
 }
 
 function failureNote(error: unknown): string {

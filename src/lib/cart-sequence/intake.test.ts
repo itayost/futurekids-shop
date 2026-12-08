@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHECKOUT_CONSENT_TEXT } from '@/lib/whatsapp/consent-text';
-import { startCartSequence } from './intake';
+import { startCartSequence, withdrawCartSequenceConsent } from './intake';
 import type { CartSequenceRepository, NewSequence } from './store';
 
 interface Row extends NewSequence {
@@ -130,5 +130,20 @@ describe('startCartSequence', () => {
     await expect(startCartSequence(input, { repository: broken.repository })).rejects.toThrow(
       'cart sequence insert conflicted but no active sequence exists',
     );
+  });
+});
+
+describe('withdrawCartSequenceConsent', () => {
+  it('cancels nothing and asks nothing for a phone that is not an Israeli mobile', async () => {
+    const cancelActiveForPhone = vi.fn(async () => 1);
+    expect(await withdrawCartSequenceConsent('03-5551234', { repository: { cancelActiveForPhone } })).toBe(0);
+    expect(await withdrawCartSequenceConsent('', { repository: { cancelActiveForPhone } })).toBe(0);
+    expect(cancelActiveForPhone).not.toHaveBeenCalled();
+  });
+
+  it('cancels the active series for the phone in E.164 and returns how many', async () => {
+    const cancelActiveForPhone = vi.fn(async () => 1);
+    expect(await withdrawCartSequenceConsent('050-123-4567', { repository: { cancelActiveForPhone } })).toBe(1);
+    expect(cancelActiveForPhone).toHaveBeenCalledWith('+972501234567', 'consent withdrawn at checkout');
   });
 });

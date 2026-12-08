@@ -199,4 +199,15 @@ export const postgresCartSequenceRepository: CartSequenceRepository = {
     `;
     return rows[0]?.paid === true;
   },
+
+  /** A later checkout with the box unticked withdraws the consent the series runs on. */
+  async cancelActiveForPhone(phone, note) {
+    const rows = await sql`
+      UPDATE wa_cart_sequences
+      SET status = 'cancelled', note = ${note}, updated_at = NOW()
+      WHERE phone = ${phone} AND status = 'active'
+      RETURNING id
+    `;
+    return rows.length;
+  },
 };

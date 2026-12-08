@@ -71,3 +71,18 @@ export async function startCartSequence(
   await repository.refresh(winnerId, details);
   return 'refreshed';
 }
+
+const WITHDRAWN_NOTE = 'consent withdrawn at checkout';
+
+/**
+ * A checkout with the reminder box unticked withdraws consent: the series
+ * running for that phone stops. Returns how many series were cancelled.
+ */
+export async function withdrawCartSequenceConsent(
+  rawPhone: string,
+  deps: { repository: Pick<CartSequenceRepository, 'cancelActiveForPhone'> },
+): Promise<number> {
+  const phone = normalizeIsraeliMobile(rawPhone);
+  if (!phone.ok) return 0;
+  return deps.repository.cancelActiveForPhone(phone.e164, WITHDRAWN_NOTE);
+}

@@ -59,4 +59,6 @@ export interface CartSequenceRepository {
   retryAt(id: number, dueAt: Date): Promise<void>;
   release(id: number): Promise<void>;
   hasPaidOrderSince(email: string, phoneKeys: string[], since: Date): Promise<boolean>;
+  /** Cancels the phone's active series, if any, and returns how many it cancelled. */
+  cancelActiveForPhone(phone: string, note: string): Promise<number>;
 }
