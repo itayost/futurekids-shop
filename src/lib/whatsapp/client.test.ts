@@ -55,6 +55,7 @@ describe('WhatsAppClient.sendTemplate', () => {
     expect(id).toBe('wamid.CART');
 
     const [url, init] = fetchImpl.mock.calls[0];
+    expect(init.signal).toBeInstanceOf(AbortSignal);
     expect(url).toBe('https://graph.facebook.com/v23.0/1234567890/messages');
     expect(init.headers.Authorization).toBe(`Bearer ${TOKEN}`);
     expect(sentBody(fetchImpl)).toEqual({

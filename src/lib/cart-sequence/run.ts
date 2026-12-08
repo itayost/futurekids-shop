@@ -126,6 +126,10 @@ async function processSequence(ctx: Context, sequence: DueSequence): Promise<voi
     return;
   }
   if (claim.kind === 'done') return afterStep(ctx, sequence);
+  if (claim.kind === 'stale') {
+    ctx.log.warn(`sequence ${id} step ${step}: earlier attempt's outcome unknown, not resending`);
+    return afterStep(ctx, sequence);
+  }
   if (claim.kind === 'in-flight') {
     ctx.log.info(`sequence ${id} step ${step}: earlier outcome unknown, retrying later`);
     return deps.repository.retryAt(id, new Date(now.getTime() + IN_FLIGHT_RETRY_MS));
@@ -154,6 +158,7 @@ async function sendStep(ctx: Context, sequence: DueSequence, template: string, a
       urlButtonSuffix: sequence.restoreToken,
     });
   } catch (error) {
+    if (!isDefiniteRejection(error)) return unknownOutcome(ctx, sequence, error);
     const note = failureNote(error);
     await deps.repository.markStepFailed(id, step, note);
     ctx.summary.failed += 1;
@@ -169,6 +174,23 @@ async function sendStep(ctx: Context, sequence: DueSequence, template: string, a
     // The message went out. Moving on is what prevents a second one.
     ctx.log.error(`sequence ${id} step ${step}: sent but not recorded, ${describeError(error)}`);
   }
+  return afterStep(ctx, sequence);
+}
+
+/**
+ * Reminders are at most once per step. Only an answer from Meta with an error
+ * code proves nothing was sent. A timeout, a transport error or a reply
+ * without a code may follow an accepted message, so it is not retried.
+ */
+function isDefiniteRejection(error: unknown): boolean {
+  return error instanceof WhatsAppSendError && error.code !== null;
+}
+
+async function unknownOutcome(ctx: Context, sequence: DueSequence, error: unknown): Promise<void> {
+  const note = `unknown outcome: ${describeError(error)}`;
+  await ctx.deps.repository.markStepFailed(sequence.id, sequence.step, note);
+  ctx.summary.failed += 1;
+  ctx.log.warn(`sequence ${sequence.id} step ${sequence.step}: ${note}, not retrying`);
   return afterStep(ctx, sequence);
 }
 

@@ -207,11 +207,29 @@ describe('runCartSequences', () => {
     expect(t.state.finished).toEqual([]);
   });
 
-  it('retries a transport error the same way', async () => {
+  it('does not retry a plain error, whose outcome is unknown, and moves on', async () => {
     t.whatsapp.sendTemplate.mockRejectedValue(new Error('socket hang up'));
+    const summary = await runCartSequences(t.deps);
+    expect(summary.failed).toBe(1);
+    expect(t.state.failedSteps[0][2]).toBe('unknown outcome: socket hang up');
+    expect(t.state.retried).toEqual([]);
+    expect(t.state.advanced).toHaveLength(1);
+    expect(t.logger.warn).toHaveBeenCalled();
+  });
+
+  it('does not retry a send error without a code', async () => {
+    t.whatsapp.sendTemplate.mockRejectedValue(new WhatsAppSendError('no message id', null));
     await runCartSequences(t.deps);
-    expect(t.state.failedSteps).toHaveLength(1);
-    expect(t.state.retried).toHaveLength(1);
+    expect(t.state.retried).toEqual([]);
+    expect(t.state.advanced).toHaveLength(1);
+  });
+
+  it('advances without sending when the claim is stale', async () => {
+    t.state.claim = { kind: 'stale' };
+    await runCartSequences(t.deps);
+    expect(t.whatsapp.sendTemplate).not.toHaveBeenCalled();
+    expect(t.state.advanced).toHaveLength(1);
+    expect(t.logger.warn).toHaveBeenCalled();
   });
 
   it('fails the sequence after the last attempt', async () => {

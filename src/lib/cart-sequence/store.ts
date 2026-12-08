@@ -39,6 +39,7 @@ export type StepClaim =
   | { kind: 'claimed'; attempts: number }
   | { kind: 'done' }
   | { kind: 'in-flight' }
+  | { kind: 'stale' }
   | { kind: 'inactive' };
 
 export interface CartSequenceRepository {

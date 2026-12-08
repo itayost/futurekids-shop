@@ -95,10 +95,11 @@ export const postgresCartSequenceRepository: CartSequenceRepository = {
   },
 
   /**
-   * The primary key on (sequence_id, step) guards against a second send. A
-   * failed step is re-claimable, and so is a pending step older than ten
-   * minutes (its tick died before recording an outcome). Both the insert and
-   * the re-claim require the sequence to still be active, in the same statement.
+   * The primary key on (sequence_id, step) guards against a second send. Only a
+   * failed step is re-claimable. A pending step whose tick died has an unknown
+   * outcome, so it is reported as 'stale' and never sent again: a reminder goes
+   * out at most once per step. Both the insert and the re-claim require the
+   * sequence to still be active, in the same statement.
    */
   async claimStep(id, step): Promise<StepClaim> {
     const rows = await sql`
@@ -108,9 +109,7 @@ export const postgresCartSequenceRepository: CartSequenceRepository = {
       ON CONFLICT (sequence_id, step) DO UPDATE
         SET status = 'pending', last_error = '',
             attempts = wa_cart_sequence_messages.attempts + 1, updated_at = NOW()
-        WHERE (wa_cart_sequence_messages.status = 'failed'
-               OR (wa_cart_sequence_messages.status = 'pending'
-                   AND wa_cart_sequence_messages.updated_at < NOW() - interval '10 minutes'))
+        WHERE wa_cart_sequence_messages.status = 'failed'
           AND EXISTS (SELECT 1 FROM wa_cart_sequences WHERE id = ${id} AND status = 'active')
       RETURNING attempts
     `;
@@ -120,12 +119,15 @@ export const postgresCartSequenceRepository: CartSequenceRepository = {
       SELECT
         (SELECT status FROM wa_cart_sequences WHERE id = ${id}) AS sequence_status,
         (SELECT status FROM wa_cart_sequence_messages
-          WHERE sequence_id = ${id} AND step = ${step}) AS step_status
+          WHERE sequence_id = ${id} AND step = ${step}) AS step_status,
+        (SELECT updated_at < NOW() - interval '10 minutes' FROM wa_cart_sequence_messages
+          WHERE sequence_id = ${id} AND step = ${step}) AS step_old
     `;
     const row = existing[0];
     if (row?.sequence_status !== 'active') return { kind: 'inactive' };
-    return row.step_status === 'sent' || row.step_status === 'dry_run'
-      ? { kind: 'done' }
+    if (row.step_status === 'sent' || row.step_status === 'dry_run') return { kind: 'done' };
+    return row.step_status === 'pending' && row.step_old === true
+      ? { kind: 'stale' }
       : { kind: 'in-flight' };
   },
 
