@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 
+const convert = vi.hoisted(() => ({ fn: vi.fn<(id: string) => Promise<number>>(async () => 0) }));
+
 const db = vi.hoisted(() => ({
   status: 'PENDING' as 'PENDING' | 'PAID',
   itemsFail: false,
@@ -30,6 +32,8 @@ vi.mock('@/lib/purchase-event', () => ({ sendOrderPurchaseEvent: async () => {} 
 vi.mock('@/lib/coupon-usage', () => ({ incrementCouponUsageForOrder: async () => {} }));
 vi.mock('@/lib/member-cart', () => ({ clearMemberCartForOrder: async () => {} }));
 
+vi.mock('@/lib/cart-sequence/convert', () => ({ convertCartSequencesForOrder: convert.fn }));
+
 import { POST } from './route';
 
 const ORDER = {
@@ -54,6 +58,8 @@ async function verify() {
 beforeEach(() => {
   db.status = 'PENDING';
   db.itemsFail = false;
+  convert.fn.mockClear();
+  convert.fn.mockResolvedValue(0);
 });
 
 describe('POST /api/payment/verify', () => {
@@ -74,5 +80,23 @@ describe('POST /api/payment/verify', () => {
     const { status, body } = await verify();
     expect(status).toBe(200);
     expect(body).toMatchObject({ success: true, order: null });
+  });
+
+  it('stops the cart reminders when it wins the transition', async () => {
+    await verify();
+    expect(convert.fn).toHaveBeenCalledWith('order-1');
+  });
+
+  it('still answers success when stopping the reminders fails', async () => {
+    convert.fn.mockRejectedValue(new Error('db down'));
+    const { status, body } = await verify();
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ success: true });
+  });
+
+  it('does not touch the reminders when the IPN already won the transition', async () => {
+    db.status = 'PAID';
+    await verify();
+    expect(convert.fn).not.toHaveBeenCalled();
   });
 });

@@ -3,6 +3,7 @@ import { sql } from '@/lib/db';
 import { sendOrderPurchaseEvent } from '@/lib/purchase-event';
 import { incrementCouponUsageForOrder } from '@/lib/coupon-usage';
 import { clearMemberCartForOrder } from '@/lib/member-cart';
+import { convertCartSequencesForOrder } from '@/lib/cart-sequence/convert';
 import { loadOrderSummary } from '@/lib/order-summary';
 
 // This route verifies payment and updates order status
@@ -48,6 +49,10 @@ export async function POST(request: NextRequest) {
 
       clearMemberCartForOrder(orderId).catch((err: unknown) =>
         console.error('Member cart cleanup failed (verify):', err)
+      );
+
+      convertCartSequencesForOrder(orderId).catch((err: unknown) =>
+        console.error('WhatsApp reminder stop failed (verify):', err instanceof Error ? err.message : 'unknown error')
       );
     }
 
