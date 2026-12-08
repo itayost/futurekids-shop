@@ -213,12 +213,18 @@ export const postgresCartSequenceRepository: CartSequenceRepository = {
     return rows.length > 0;
   },
 
-  /** A later checkout with the box unticked withdraws the consent the series runs on. */
-  async cancelActiveForPhone(phone, note) {
+  /**
+   * A later checkout with the box unticked withdraws the consent the series
+   * runs on. Both the phone and the email must match, so a checkout typed with
+   * someone else's phone cannot stop their series.
+   */
+  async cancelActiveForContact(phone, email, note) {
+    const normalized = email.trim().toLowerCase();
+    if (!normalized) return 0;
     const rows = await sql`
       UPDATE wa_cart_sequences
       SET status = 'cancelled', note = ${note}, updated_at = NOW()
-      WHERE phone = ${phone} AND status = 'active'
+      WHERE phone = ${phone} AND LOWER(email) = ${normalized} AND status = 'active'
       RETURNING id
     `;
     return rows.length;

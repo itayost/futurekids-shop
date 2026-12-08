@@ -10,7 +10,7 @@ const icount = vi.hoisted(() => ({ items: [] as { name: string; price: number; q
 const intake = vi.hoisted(() => ({
   calls: [] as Record<string, unknown>[],
   fail: false,
-  withdrawals: [] as string[],
+  withdrawals: [] as { rawPhone: string; email: string }[],
   failWithdraw: false,
 }));
 const rate = vi.hoisted(() => ({ allowed: true, calls: [] as Record<string, unknown>[] }));
@@ -41,8 +41,8 @@ vi.mock('@/lib/cart-sequence/intake', () => ({
     if (intake.fail) throw new Error('sequence store down');
     return 'started';
   },
-  withdrawCartSequenceConsent: async (rawPhone: string) => {
-    intake.withdrawals.push(rawPhone);
+  withdrawCartSequenceConsent: async (rawPhone: string, email: string) => {
+    intake.withdrawals.push({ rawPhone, email });
     if (intake.failWithdraw) throw new Error('sequence store down');
     return 1;
   },
@@ -397,9 +397,9 @@ describe('POST /api/checkout WhatsApp reminder consent', () => {
     expect(intake.calls).toHaveLength(0);
   });
 
-  it('withdraws the consent for the phone when the box is unticked', async () => {
+  it('withdraws the consent for the same phone and email when the box is unticked', async () => {
     await checkout([unit('ai-book')], { waReminderConsent: false, phone: '0501234567' });
-    expect(intake.withdrawals).toEqual(['0501234567']);
+    expect(intake.withdrawals).toEqual([{ rawPhone: '0501234567', email: 'a@example.test' }]);
   });
 
   it('still returns the payment URL when withdrawing the consent throws, and logs no phone', async () => {

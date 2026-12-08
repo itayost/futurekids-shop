@@ -21,20 +21,27 @@ beforeEach(() => {
   db.rows = [];
 });
 
-describe('postgresCartSequenceRepository.cancelActiveForPhone', () => {
-  it('cancels only the active series of that phone, with the note, and returns how many', async () => {
+describe('postgresCartSequenceRepository.cancelActiveForContact', () => {
+  const NOTE = 'consent withdrawn at checkout';
+
+  it('cancels only the active series with that phone and email, and returns how many', async () => {
     db.rows = [{ id: '7' }];
-    expect(await repository.cancelActiveForPhone(PHONE, 'consent withdrawn at checkout')).toBe(1);
+    expect(await repository.cancelActiveForContact(PHONE, ' Dana@Example.TEST ', NOTE)).toBe(1);
     expect(db.statements).toHaveLength(1);
     const [statement] = db.statements;
     expect(statement.text).toContain('UPDATE wa_cart_sequences');
     expect(statement.text).toContain("SET status = 'cancelled'");
-    expect(statement.text).toContain("status = 'active'");
-    expect(statement.values).toEqual(['consent withdrawn at checkout', PHONE]);
+    expect(statement.text).toContain('WHERE phone = ? AND LOWER(email) = ? AND status = \'active\'');
+    expect(statement.values).toEqual([NOTE, PHONE, 'dana@example.test']);
   });
 
-  it('returns 0 when the phone has no active series', async () => {
-    expect(await repository.cancelActiveForPhone(PHONE, 'consent withdrawn at checkout')).toBe(0);
+  it('returns 0 when that phone and email have no active series', async () => {
+    expect(await repository.cancelActiveForContact(PHONE, 'dana@example.test', NOTE)).toBe(0);
+  });
+
+  it('returns 0 for an empty email without asking the database', async () => {
+    expect(await repository.cancelActiveForContact(PHONE, '  ', NOTE)).toBe(0);
+    expect(db.statements).toHaveLength(0);
   });
 });
 

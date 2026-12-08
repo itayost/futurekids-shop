@@ -134,16 +134,32 @@ describe('startCartSequence', () => {
 });
 
 describe('withdrawCartSequenceConsent', () => {
+  const EMAIL = 'dana@example.test';
+
   it('cancels nothing and asks nothing for a phone that is not an Israeli mobile', async () => {
-    const cancelActiveForPhone = vi.fn(async () => 1);
-    expect(await withdrawCartSequenceConsent('03-5551234', { repository: { cancelActiveForPhone } })).toBe(0);
-    expect(await withdrawCartSequenceConsent('', { repository: { cancelActiveForPhone } })).toBe(0);
-    expect(cancelActiveForPhone).not.toHaveBeenCalled();
+    const cancelActiveForContact = vi.fn(async () => 1);
+    const deps = { repository: { cancelActiveForContact } };
+    expect(await withdrawCartSequenceConsent('03-5551234', EMAIL, deps)).toBe(0);
+    expect(await withdrawCartSequenceConsent('', EMAIL, deps)).toBe(0);
+    expect(cancelActiveForContact).not.toHaveBeenCalled();
   });
 
-  it('cancels the active series for the phone in E.164 and returns how many', async () => {
-    const cancelActiveForPhone = vi.fn(async () => 1);
-    expect(await withdrawCartSequenceConsent('050-123-4567', { repository: { cancelActiveForPhone } })).toBe(1);
-    expect(cancelActiveForPhone).toHaveBeenCalledWith('+972501234567', 'consent withdrawn at checkout');
+  it('cancels nothing and asks nothing without an email', async () => {
+    const cancelActiveForContact = vi.fn(async () => 1);
+    const deps = { repository: { cancelActiveForContact } };
+    expect(await withdrawCartSequenceConsent('050-123-4567', '', deps)).toBe(0);
+    expect(await withdrawCartSequenceConsent('050-123-4567', '   ', deps)).toBe(0);
+    expect(cancelActiveForContact).not.toHaveBeenCalled();
+  });
+
+  it('cancels the series of that phone and email only, and returns how many', async () => {
+    const cancelActiveForContact = vi.fn(async () => 1);
+    const deps = { repository: { cancelActiveForContact } };
+    expect(await withdrawCartSequenceConsent('050-123-4567', ' Dana@Example.TEST ', deps)).toBe(1);
+    expect(cancelActiveForContact).toHaveBeenCalledWith(
+      '+972501234567',
+      'dana@example.test',
+      'consent withdrawn at checkout',
+    );
   });
 });

@@ -76,13 +76,17 @@ const WITHDRAWN_NOTE = 'consent withdrawn at checkout';
 
 /**
  * A checkout with the reminder box unticked withdraws consent: the series
- * running for that phone stops. Returns how many series were cancelled.
+ * running for the same phone and the same email stops. Matching both keeps an
+ * anonymous checkout with someone else's phone from stopping their series.
+ * Returns how many series were cancelled.
  */
 export async function withdrawCartSequenceConsent(
   rawPhone: string,
-  deps: { repository: Pick<CartSequenceRepository, 'cancelActiveForPhone'> },
+  email: string,
+  deps: { repository: Pick<CartSequenceRepository, 'cancelActiveForContact'> },
 ): Promise<number> {
   const phone = normalizeIsraeliMobile(rawPhone);
-  if (!phone.ok) return 0;
-  return deps.repository.cancelActiveForPhone(phone.e164, WITHDRAWN_NOTE);
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!phone.ok || !normalizedEmail) return 0;
+  return deps.repository.cancelActiveForContact(phone.e164, normalizedEmail, WITHDRAWN_NOTE);
 }

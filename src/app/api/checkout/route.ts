@@ -107,10 +107,10 @@ async function startWhatsAppReminder(choice: ReminderChoice): Promise<void> {
   }
 }
 
-// The box was unticked: a series running for this phone loses its consent.
+// The box was unticked: a series running for this phone and email loses its consent.
 async function withdrawWhatsAppReminder({ orderId, body }: ReminderChoice): Promise<void> {
   try {
-    const cancelled = await withdrawCartSequenceConsent(body.phone, {
+    const cancelled = await withdrawCartSequenceConsent(body.phone, body.email, {
       repository: postgresCartSequenceRepository,
     });
     if (cancelled > 0) {
