@@ -3,6 +3,20 @@ import type { NextRequest } from 'next/server';
 
 const convert = vi.hoisted(() => ({ fn: vi.fn<(id: string) => Promise<number>>(async () => 0) }));
 
+// after() needs a request scope that Vitest does not have. The mock keeps the
+// tasks so a test can run them once the response is out.
+const deferred = vi.hoisted(() => ({ tasks: [] as (() => unknown)[] }));
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: (task: unknown) => {
+    deferred.tasks.push(typeof task === 'function' ? (task as () => unknown) : () => task);
+  },
+}));
+
+async function runAfterTasks() {
+  for (const task of deferred.tasks.splice(0)) await task();
+}
+
 const db = vi.hoisted(() => ({
   status: 'PENDING' as 'PENDING' | 'PAID',
   itemsFail: false,
@@ -56,6 +70,7 @@ async function verify() {
 }
 
 beforeEach(() => {
+  deferred.tasks = [];
   db.status = 'PENDING';
   db.itemsFail = false;
   convert.fn.mockClear();
@@ -82,21 +97,28 @@ describe('POST /api/payment/verify', () => {
     expect(body).toMatchObject({ success: true, order: null });
   });
 
-  it('stops the cart reminders when it wins the transition', async () => {
+  it('stops the cart reminders after the response when it wins the transition', async () => {
     await verify();
+    expect(convert.fn).not.toHaveBeenCalled();
+    await runAfterTasks();
     expect(convert.fn).toHaveBeenCalledWith('order-1');
   });
 
   it('still answers success when stopping the reminders fails', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     convert.fn.mockRejectedValue(new Error('db down'));
     const { status, body } = await verify();
     expect(status).toBe(200);
     expect(body).toMatchObject({ success: true });
+    await runAfterTasks();
+    expect(logged).toHaveBeenCalledWith('WhatsApp reminder stop failed (verify):', 'db down');
+    logged.mockRestore();
   });
 
   it('does not touch the reminders when the IPN already won the transition', async () => {
     db.status = 'PAID';
     await verify();
+    await runAfterTasks();
     expect(convert.fn).not.toHaveBeenCalled();
   });
 });

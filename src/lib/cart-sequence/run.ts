@@ -121,6 +121,9 @@ async function processSequence(ctx: Context, sequence: DueSequence): Promise<voi
     return stop(ctx, id, 'converted', 'paid order found');
   }
   if (await deps.isOptedOut(sequence.phone)) return stop(ctx, id, 'opted_out', 'opted out');
+  if (await deps.repository.isEmailUnsubscribed(sequence.email)) {
+    return stop(ctx, id, 'opted_out', 'email unsubscribed');
+  }
 
   const template = deps.templates[step - 1];
   if (!template) return deps.repository.finish(id, 'done', '');
@@ -192,12 +195,24 @@ function isDefiniteRejection(error: unknown): boolean {
   return error instanceof WhatsAppSendError && error.code !== null;
 }
 
+/**
+ * The step row is still pending from the claim, and claimStep never retakes a
+ * pending row, so it stays pending until the sequence has moved past the step.
+ * Marking it failed first would make it claimable again, and a second tick
+ * would resend it if moving on then failed. Once the sequence has advanced or
+ * finished this step is never claimed again, so failed is safe to record.
+ */
 async function unknownOutcome(ctx: Context, sequence: DueSequence, error: unknown): Promise<void> {
+  const { id, step } = sequence;
   const note = `unknown outcome: ${describeError(error)}`;
-  await ctx.deps.repository.markStepFailed(sequence.id, sequence.step, note);
   ctx.summary.failed += 1;
-  ctx.log.warn(`sequence ${sequence.id} step ${sequence.step}: ${note}, not retrying`);
-  return afterStep(ctx, sequence);
+  ctx.log.warn(`sequence ${id} step ${step}: ${note}, not retrying`);
+  await afterStep(ctx, sequence);
+  try {
+    await ctx.deps.repository.markStepFailed(id, step, note);
+  } catch (markError) {
+    ctx.log.error(`sequence ${id} step ${step}: moved on, but not marked failed, ${describeError(markError)}`);
+  }
 }
 
 async function afterStep(ctx: Context, sequence: DueSequence): Promise<void> {

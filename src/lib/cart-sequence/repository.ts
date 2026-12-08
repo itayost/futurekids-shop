@@ -185,19 +185,32 @@ export const postgresCartSequenceRepository: CartSequenceRepository = {
   /**
    * Orders store phones as typed, with dashes and spaces, so they are reduced
    * to digits before comparing. The class is '[^0-9]', not '\D': inside a JS
-   * template literal '\D' cooks to a plain 'D'.
+   * template literal '\D' cooks to a plain 'D'. An order created before the
+   * series but paid after it started counts too: the customer went back to it.
    */
   async hasPaidOrderSince(email, phoneKeys, since) {
     const rows = await sql`
       SELECT EXISTS (
         SELECT 1 FROM orders
         WHERE status IN ('PAID', 'SHIPPED', 'DELIVERED')
-          AND created_at >= ${since}::timestamptz
+          AND (created_at >= ${since}::timestamptz OR paid_at >= ${since}::timestamptz)
           AND (LOWER(email) = LOWER(${email})
                OR regexp_replace(phone, '[^0-9]', '', 'g') = ANY(${phoneKeys}::text[]))
       ) AS paid
     `;
     return rows[0]?.paid === true;
+  },
+
+  /** club_members stores emails lower-cased. */
+  async isEmailUnsubscribed(email) {
+    const normalized = email.trim().toLowerCase();
+    if (!normalized) return false;
+    const rows = await sql`
+      SELECT 1 FROM club_members
+      WHERE email = ${normalized} AND unsubscribed_at IS NOT NULL
+      LIMIT 1
+    `;
+    return rows.length > 0;
   },
 
   /** A later checkout with the box unticked withdraws the consent the series runs on. */

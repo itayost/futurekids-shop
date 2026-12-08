@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
 import { sendOrderPurchaseEvent } from '@/lib/purchase-event';
 import { incrementCouponUsageForOrder } from '@/lib/coupon-usage';
@@ -80,8 +80,12 @@ export async function POST(request: NextRequest) {
           console.error('Member cart cleanup failed (ipn):', err)
         );
 
-        convertCartSequencesForOrder(order.id).catch((err: unknown) =>
-          console.error('WhatsApp reminder stop failed (ipn):', err instanceof Error ? err.message : 'unknown error')
+        // after() keeps the function alive until the reminders are stopped,
+        // instead of cutting the work off when the response returns.
+        after(() =>
+          convertCartSequencesForOrder(order.id).catch((err: unknown) =>
+            console.error('WhatsApp reminder stop failed (ipn):', err instanceof Error ? err.message : 'unknown error')
+          )
         );
       }
     } else {

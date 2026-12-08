@@ -26,6 +26,7 @@ function setup(due: DueSequence[] = [dueSequence()]) {
     claim: { kind: 'claimed', attempts: 1 } as StepClaim,
     paidPhones: [] as string[],
     paidEmails: [] as string[],
+    unsubscribedEmails: [] as string[],
     finished: [] as [number, SequenceStatus, string][],
     marked: [] as [number, number, string, string][],
     failedSteps: [] as [number, number, string][],
@@ -39,6 +40,7 @@ function setup(due: DueSequence[] = [dueSequence()]) {
     hasPaidOrderSince: vi.fn(async (email: string, keys: string[]) =>
       state.paidEmails.includes(email) || keys.some((k) => state.paidPhones.includes(k)),
     ),
+    isEmailUnsubscribed: vi.fn(async (email: string) => state.unsubscribedEmails.includes(email)),
     markStepSent: vi.fn(async (id: number, step: number, msg: string, status: string) => {
       state.marked.push([id, step, msg, status]);
     }),
@@ -70,6 +72,35 @@ function setup(due: DueSequence[] = [dueSequence()]) {
     logger,
   };
   return { state, repository, whatsapp, logger, deps };
+}
+
+/**
+ * Keeps one row per step the way claimStep's SQL does: a new or failed step is
+ * claimed and goes pending, a sent one is done, and a pending one is never
+ * claimed again.
+ */
+function withStepRows(t: ReturnType<typeof setup>) {
+  const rows = new Map<number, string>();
+  const repository = {
+    ...t.repository,
+    claimStep: vi.fn(async (_id: number, step: number): Promise<StepClaim> => {
+      const status = rows.get(step);
+      if (status === undefined || status === 'failed') {
+        rows.set(step, 'pending');
+        return { kind: 'claimed', attempts: 1 };
+      }
+      if (status === 'sent' || status === 'dry_run') return { kind: 'done' };
+      return { kind: 'in-flight' };
+    }),
+    markStepSent: vi.fn(async (_id: number, step: number, _messageId: string, status: string) => {
+      rows.set(step, status);
+    }),
+    markStepFailed: vi.fn(async (id: number, step: number, note: string) => {
+      rows.set(step, 'failed');
+      t.state.failedSteps.push([id, step, note]);
+    }),
+  };
+  return { rows, repository, deps: { ...t.deps, repository: repository as unknown as CartSequenceRepository } };
 }
 
 describe('runCartSequences', () => {
@@ -115,6 +146,15 @@ describe('runCartSequences', () => {
     t.deps.isOptedOut.mockResolvedValue(true);
     const summary = await runCartSequences(t.deps);
     expect(t.state.finished).toContainEqual([1, 'opted_out', 'opted out']);
+    expect(summary.stopped).toBe(1);
+    expect(t.whatsapp.sendTemplate).not.toHaveBeenCalled();
+  });
+
+  it('stops a sequence whose email unsubscribed earlier, without sending', async () => {
+    t.state.unsubscribedEmails = ['dana@example.test'];
+    const summary = await runCartSequences(t.deps);
+    expect(t.repository.isEmailUnsubscribed).toHaveBeenCalledWith('dana@example.test');
+    expect(t.state.finished).toContainEqual([1, 'opted_out', 'email unsubscribed']);
     expect(summary.stopped).toBe(1);
     expect(t.whatsapp.sendTemplate).not.toHaveBeenCalled();
   });
@@ -237,6 +277,42 @@ describe('runCartSequences', () => {
     expect(t.state.retried).toEqual([]);
     expect(t.state.advanced).toHaveLength(1);
     expect(t.logger.warn).toHaveBeenCalled();
+  });
+
+  it('moves on before it marks an unknown outcome failed, and ends the step failed', async () => {
+    const modelled = withStepRows(t);
+    t.whatsapp.sendTemplate.mockRejectedValue(new Error('socket hang up'));
+    await runCartSequences(modelled.deps);
+    expect(modelled.rows.get(1)).toBe('failed');
+    expect(t.state.failedSteps).toEqual([[1, 1, 'unknown outcome: socket hang up']]);
+    const [advancedAt] = t.repository.advance.mock.invocationCallOrder;
+    const [failedAt] = modelled.repository.markStepFailed.mock.invocationCallOrder;
+    expect(advancedAt).toBeLessThan(failedAt);
+  });
+
+  it('never sends a step twice when its outcome is unknown and moving on fails', async () => {
+    const modelled = withStepRows(t);
+    t.whatsapp.sendTemplate.mockRejectedValue(new Error('socket hang up'));
+    t.repository.advance.mockRejectedValueOnce(new Error('db down'));
+
+    await runCartSequences(modelled.deps);
+    expect(modelled.rows.get(1)).toBe('pending');
+
+    // The sequence is still due at step 1, with the step row as the first tick left it.
+    await runCartSequences(modelled.deps);
+    expect(t.whatsapp.sendTemplate).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps going when marking an unknown outcome failed throws after moving on', async () => {
+    t.whatsapp.sendTemplate.mockRejectedValue(new Error('socket hang up'));
+    t.repository.markStepFailed.mockRejectedValue(new Error('db down for dana@example.test'));
+    const summary = await runCartSequences(t.deps);
+    expect(t.state.advanced).toHaveLength(1);
+    expect(t.state.released).toEqual([]);
+    expect(summary.failed).toBe(1);
+    const logged = JSON.stringify(t.logger.error.mock.calls);
+    expect(logged).toContain('db down');
+    expect(logged).not.toContain('dana@example.test');
   });
 
   it('does not retry a send error without a code', async () => {

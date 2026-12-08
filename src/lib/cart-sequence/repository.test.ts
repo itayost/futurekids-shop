@@ -37,3 +37,46 @@ describe('postgresCartSequenceRepository.cancelActiveForPhone', () => {
     expect(await repository.cancelActiveForPhone(PHONE, 'consent withdrawn at checkout')).toBe(0);
   });
 });
+
+describe('postgresCartSequenceRepository.hasPaidOrderSince', () => {
+  const since = new Date('2026-12-08T10:00:00Z');
+  const keys = ['972501234567', '0501234567'];
+
+  it('counts an order created or paid since the series started', async () => {
+    db.rows = [{ paid: true }];
+    expect(await repository.hasPaidOrderSince('dana@example.test', keys, since)).toBe(true);
+    const [statement] = db.statements;
+    expect(statement.text).toContain('created_at >= ?::timestamptz OR paid_at >= ?::timestamptz');
+    expect(statement.text).toContain('paid_at >=');
+    expect(statement.values).toEqual([since, since, 'dana@example.test', keys]);
+  });
+
+  it('keeps the paid statuses and the digits-only phone match', async () => {
+    db.rows = [{ paid: false }];
+    expect(await repository.hasPaidOrderSince('dana@example.test', keys, since)).toBe(false);
+    const [statement] = db.statements;
+    expect(statement.text).toContain("status IN ('PAID', 'SHIPPED', 'DELIVERED')");
+    expect(statement.text).toContain("regexp_replace(phone, '[^0-9]', '', 'g') = ANY(?::text[])");
+  });
+});
+
+describe('postgresCartSequenceRepository.isEmailUnsubscribed', () => {
+  it('finds an email unsubscribe by the trimmed, lower-cased address', async () => {
+    db.rows = [{ found: 1 }];
+    expect(await repository.isEmailUnsubscribed('  Dana@Example.TEST ')).toBe(true);
+    const [statement] = db.statements;
+    expect(statement.text).toContain('FROM club_members');
+    expect(statement.text).toContain('unsubscribed_at IS NOT NULL');
+    expect(statement.values).toEqual(['dana@example.test']);
+  });
+
+  it('answers false when the email is not unsubscribed', async () => {
+    expect(await repository.isEmailUnsubscribed('dana@example.test')).toBe(false);
+  });
+
+  it('answers false for an empty email without asking the database', async () => {
+    expect(await repository.isEmailUnsubscribed('')).toBe(false);
+    expect(await repository.isEmailUnsubscribed('   ')).toBe(false);
+    expect(db.statements).toHaveLength(0);
+  });
+});

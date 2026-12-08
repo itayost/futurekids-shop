@@ -59,6 +59,8 @@ export interface CartSequenceRepository {
   retryAt(id: number, dueAt: Date): Promise<void>;
   release(id: number): Promise<void>;
   hasPaidOrderSince(email: string, phoneKeys: string[], since: Date): Promise<boolean>;
+  /** True when the email unsubscribed from club marketing. An empty email is false. */
+  isEmailUnsubscribed(email: string): Promise<boolean>;
   /** Cancels the phone's active series, if any, and returns how many it cancelled. */
   cancelActiveForPhone(phone: string, note: string): Promise<number>;
 }
