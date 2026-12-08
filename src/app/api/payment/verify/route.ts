@@ -1,98 +1,65 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { sql } from '@/lib/db';
-import { sendOrderPurchaseEvent } from '@/lib/purchase-event';
-import { incrementCouponUsageForOrder } from '@/lib/coupon-usage';
-import { clearMemberCartForOrder } from '@/lib/member-cart';
+import { confirmOrderPayment } from '@/lib/payment-confirmation';
+import { onOrderPaid } from '@/lib/order-paid';
 import { loadOrderSummary } from '@/lib/order-summary';
+import { clientIp, rateLimitAllows } from '@/lib/rate-limit';
 
-// This route verifies payment and updates order status
-// Called from the success page after iCount redirect
+// Called from the success page after the iCount redirect. The order turns PAID
+// only if iCount shows a receipt for it (see payment-confirmation); the order
+// id from the browser just says which order to check.
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// The success page retries a few times while the receipt is on its way; this
+// leaves room for that and for a buyer reloading the page, while stopping a
+// script from hammering iCount through us.
+const VERIFY_LIMIT = { limit: 30, windowSeconds: 10 * 60 };
 
 export async function POST(request: NextRequest) {
   try {
-    const { orderId, paymentId, docId } = await request.json();
+    const { orderId } = await request.json();
 
-    if (!orderId) {
-      return NextResponse.json(
-        { error: 'Missing orderId' },
-        { status: 400 }
-      );
+    if (typeof orderId !== 'string' || !UUID_PATTERN.test(orderId)) {
+      return NextResponse.json({ error: 'Missing orderId' }, { status: 400 });
     }
 
-    // Only overwrite icount_doc_id when the redirect actually carried a value.
-    // Otherwise keep the sale_uniqid stored at checkout, which the IPN handler
-    // relies on to look the order up as a fallback path.
-    const docValue = docId || paymentId || null;
-
-    // Update order status to PAID. The status = 'PENDING' guard makes this an
-    // atomic transition: only the first request (browser verify or IPN) to flip
-    // the order wins the returned row and is responsible for sending CAPI.
-    const result = await sql`
-      UPDATE orders
-      SET status = 'PAID',
-          paid_at = NOW(),
-          icount_doc_id = COALESCE(${docValue}::text, icount_doc_id)
-      WHERE id = ${orderId} AND status = 'PENDING'
-      RETURNING id, status
-    `;
-
-    // Won the PENDING -> PAID transition: fire the Purchase event exactly once.
-    if (result.length > 0) {
-      sendOrderPurchaseEvent(orderId).catch((err: unknown) =>
-        console.error('Meta CAPI failed (verify):', err)
-      );
-
-      incrementCouponUsageForOrder(orderId).catch((err: unknown) =>
-        console.error('Coupon usage bump failed (verify):', err)
-      );
-
-      clearMemberCartForOrder(orderId).catch((err: unknown) =>
-        console.error('Member cart cleanup failed (verify):', err)
-      );
+    const allowed = await rateLimitAllows({ scope: 'payment-verify', ip: clientIp(request), ...VERIFY_LIMIT });
+    if (!allowed) {
+      return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
     }
 
-    if (result.length === 0) {
-      // Order not found or already processed
-      const existingOrder = await sql`
-        SELECT id, status FROM orders WHERE id = ${orderId}
-      `;
+    const confirmation = await confirmOrderPayment(orderId);
 
-      if (existingOrder.length === 0) {
-        return NextResponse.json(
-          { error: 'Order not found' },
-          { status: 404 }
-        );
-      }
-
-      // Order already paid - that's fine (the IPN can win the race)
-      if (existingOrder[0].status === 'PAID') {
+    switch (confirmation.kind) {
+      case 'confirmed':
+        onOrderPaid(orderId, 'verify');
+        return NextResponse.json({
+          success: true,
+          orderId,
+          status: 'PAID',
+          // For the browser's GA4 purchase event; carries no personal details.
+          order: await loadOrderSummary(orderId),
+        });
+      case 'already_paid':
         return NextResponse.json({
           success: true,
           alreadyPaid: true,
-          orderId: existingOrder[0].id,
+          orderId,
           order: await loadOrderSummary(orderId),
         });
-      }
-
-      return NextResponse.json(
-        { error: 'Could not update order status' },
-        { status: 400 }
-      );
+      case 'unconfirmed':
+        // No receipt yet: the page tries again, then tells the buyer we are checking.
+        return NextResponse.json({ success: false, pending: true }, { status: 202 });
+      case 'not_found':
+        return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+      case 'not_pending':
+        return NextResponse.json({ error: 'Could not update order status' }, { status: 400 });
     }
-
-    return NextResponse.json({
-      success: true,
-      orderId: result[0].id,
-      status: result[0].status,
-      // For the browser's GA4 purchase event; carries no personal details.
-      order: await loadOrderSummary(orderId),
-    });
-
   } catch (error) {
     console.error('Payment verification error:', error);
     return NextResponse.json(
-      { error: 'Failed to verify payment' },
-      { status: 500 }
+      { success: false, pending: true, error: 'Failed to verify payment' },
+      { status: 503 }
     );
   }
 }

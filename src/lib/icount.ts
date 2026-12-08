@@ -265,6 +265,92 @@ export async function icountGetPayPageList(): Promise<{
   return icountRequest('/paypage/get_list', credentials);
 }
 
+// ============ Doc API ============
+
+// The paypage issues a tax invoice + receipt for every paid sale.
+export const PAYPAGE_DOCTYPE = 'invrec';
+
+// A receipt as iCount reports it, read back to confirm that an order was paid.
+export interface IssuedReceipt {
+  doctype: string;
+  docnum: string;
+  clientId: string; // iCount's client record, which holds the buyer's email
+  total: number; // including VAT, in shekels
+  issuedAt: number; // epoch ms
+  cancelled: boolean;
+}
+
+interface DocSearchResponse {
+  status: boolean;
+  reason?: string;
+  error_description?: string;
+  results_list?: unknown;
+}
+
+interface ClientInfoResponse {
+  status: boolean;
+  reason?: string;
+  client_info?: { email?: unknown };
+}
+
+function toReceipt(row: unknown): IssuedReceipt | null {
+  if (!row || typeof row !== 'object') return null;
+  const r = row as Record<string, unknown>;
+  const total = Number(r.totalwithvat);
+  const issuedAt = Date.parse(String(r.timeissued));
+  if (typeof r.doctype !== 'string' || !r.docnum || !r.client_id) return null;
+  if (!Number.isFinite(total) || Number.isNaN(issuedAt)) return null;
+  return {
+    doctype: r.doctype,
+    docnum: String(r.docnum),
+    clientId: String(r.client_id),
+    total,
+    issuedAt,
+    cancelled: Boolean(Number(r.is_cancelled)),
+  };
+}
+
+/**
+ * Receipts the paypage issued in the window, from every buyer. (Searching by
+ * email instead misses some receipts whose client record holds that very
+ * email, so the email is checked on the client record afterwards.)
+ * iCount answers "no_results_found" for an empty window.
+ */
+export async function findReceiptsIssuedBetween(from: Date, to: Date): Promise<IssuedReceipt[]> {
+  const data = await icountRequest<DocSearchResponse>('/doc/search', {
+    ...getCredentials(),
+    doctype: PAYPAGE_DOCTYPE,
+    start_ts: Math.floor(from.getTime() / 1000),
+    end_ts: Math.floor(to.getTime() / 1000),
+    detail_level: 2,
+    limit: 100,
+  });
+
+  if (!data.status) {
+    if (data.reason === 'no_results_found') return [];
+    throw new Error(`iCount doc/search failed: ${data.reason ?? 'unknown'}`);
+  }
+
+  const rows = Array.isArray(data.results_list) ? data.results_list : [];
+  return rows.map(toReceipt).filter((r): r is IssuedReceipt => r !== null);
+}
+
+/** The email on an iCount client record, or null when it has none. */
+export async function getClientEmail(clientId: string): Promise<string | null> {
+  const data = await icountRequest<ClientInfoResponse>('/client/info', {
+    ...getCredentials(),
+    client_id: Number(clientId),
+  });
+
+  if (!data.status) {
+    if (data.reason === 'client_not_found') return null;
+    throw new Error(`iCount client/info failed: ${data.reason ?? 'unknown'}`);
+  }
+
+  const email = data.client_info?.email;
+  return typeof email === 'string' && email.trim() ? email : null;
+}
+
 // ============ Convenience Functions ============
 
 /**

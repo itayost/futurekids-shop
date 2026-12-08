@@ -1,99 +1,79 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
-import { sendOrderPurchaseEvent } from '@/lib/purchase-event';
-import { incrementCouponUsageForOrder } from '@/lib/coupon-usage';
-import { clearMemberCartForOrder } from '@/lib/member-cart';
+import { confirmOrderPayment } from '@/lib/payment-confirmation';
+import { onOrderPaid } from '@/lib/order-paid';
+import { clientIp, rateLimitAllows } from '@/lib/rate-limit';
 
-// IPN (Instant Payment Notification) handler
-// iCount calls this endpoint server-to-server when payment is completed
+// IPN (Instant Payment Notification): iCount calls this server to server after
+// a paypage sale. The request is unsigned, so nothing in it is taken as proof
+// of payment: it only says which of the buyer's pending orders to check, and
+// each one turns PAID only if iCount itself shows its receipt (see
+// payment-confirmation). It never marks an order failed.
+
+const IPN_LIMIT = { limit: 60, windowSeconds: 10 * 60 };
+const MAX_ORDERS_CHECKED = 3;
+
+async function readPayload(request: NextRequest): Promise<Record<string, string>> {
+  const contentType = request.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    const body: unknown = await request.json();
+    return body && typeof body === 'object' ? (body as Record<string, string>) : {};
+  }
+  const form = await request.formData();
+  return Object.fromEntries([...form.entries()].map(([k, v]) => [k, String(v)]));
+}
+
+// The order whose checkout stored this sale id first, then the buyer's recent
+// pending orders, newest first.
+async function candidateOrderIds(email: string, saleUniqid: string): Promise<string[]> {
+  const bySale = saleUniqid
+    ? await sql`SELECT id FROM orders WHERE icount_doc_id = ${saleUniqid} AND status = 'PENDING'`
+    : [];
+  const byEmail = email
+    ? await sql`
+        SELECT id FROM orders
+        WHERE LOWER(email) = LOWER(${email})
+          AND status = 'PENDING'
+          AND created_at > NOW() - interval '3 days'
+        ORDER BY created_at DESC
+        LIMIT ${MAX_ORDERS_CHECKED}
+      `
+    : [];
+  const ids = [...bySale, ...byEmail].map((row) => String(row.id));
+  return [...new Set(ids)].slice(0, MAX_ORDERS_CHECKED);
+}
+
 export async function POST(request: NextRequest) {
   try {
-    // iCount sends data as form-urlencoded or JSON
-    const contentType = request.headers.get('content-type') || '';
-
-    let payload: Record<string, string>;
-
-    if (contentType.includes('application/json')) {
-      payload = await request.json();
-    } else {
-      // Handle form-urlencoded
-      const formData = await request.formData();
-      payload = Object.fromEntries(formData.entries()) as Record<string, string>;
+    const allowed = await rateLimitAllows({ scope: 'payment-ipn', ip: clientIp(request), ...IPN_LIMIT });
+    if (!allowed) {
+      return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
     }
 
-    console.log('IPN received:', JSON.stringify(payload, null, 2));
+    const payload = await readPayload(request);
+    const email = String(payload.customer_email || payload.client_email || payload.email || '').trim();
+    const saleUniqid = String(payload.sale_uniqid || payload.uniqid || '').trim();
+    // The receipt reference only, never the buyer's details.
+    const ref = `${payload.doctype ?? '?'}:${payload.docnum ?? '?'}`;
 
-    // Extract relevant fields from IPN
-    const saleUniqid = payload.sale_uniqid || payload.uniqid;
-    const docId = payload.doc_id;
-    const docNumber = payload.doc_number;
-    const status = payload.status;
-    const confirmationCode = payload.confirmation_code;
-
-    if (!saleUniqid) {
-      console.error('IPN missing sale_uniqid');
-      return NextResponse.json({ error: 'Missing sale_uniqid' }, { status: 400 });
+    if (!email && !saleUniqid) {
+      console.error(`IPN ${ref}: no buyer email or sale id`);
+      return NextResponse.json({ error: 'Missing buyer email or sale id' }, { status: 400 });
     }
 
-    // Find order by sale_uniqid (stored in icount_doc_id during checkout)
-    const orders = await sql`
-      SELECT id, status FROM orders WHERE icount_doc_id = ${saleUniqid}
-    `;
-
-    if (orders.length === 0) {
-      console.error('Order not found for sale_uniqid:', saleUniqid);
-      return NextResponse.json({ error: 'Order not found' }, { status: 404 });
-    }
-
-    const order = orders[0];
-
-    // Update order with payment confirmation
-    if (status === 'success' || confirmationCode) {
-      // Atomic PENDING -> PAID transition. If the browser verify path already
-      // confirmed this order, no row is returned and we skip CAPI so the event
-      // is never sent twice. This path is the fallback for when the customer
-      // never lands back on the success page (e.g. closed the tab).
-      const paidResult = await sql`
-        UPDATE orders
-        SET
-          status = 'PAID',
-          paid_at = COALESCE(paid_at, NOW()),
-          icount_doc_id = ${docId || saleUniqid}
-        WHERE id = ${order.id} AND status = 'PENDING'
-        RETURNING id
-      `;
-
-      console.log(`Order ${order.id} IPN processed. Doc: ${docNumber || docId}. Won transition: ${paidResult.length > 0}`);
-
-      // Won the PENDING -> PAID transition: send the Purchase event (non-blocking).
-      if (paidResult.length > 0) {
-        sendOrderPurchaseEvent(order.id).catch((err: unknown) =>
-          console.error('Meta CAPI failed (ipn):', err)
-        );
-
-        incrementCouponUsageForOrder(order.id).catch((err: unknown) =>
-          console.error('Coupon usage bump failed (ipn):', err)
-        );
-
-        clearMemberCartForOrder(order.id).catch((err: unknown) =>
-          console.error('Member cart cleanup failed (ipn):', err)
-        );
+    const orderIds = await candidateOrderIds(email, saleUniqid);
+    for (const orderId of orderIds) {
+      const confirmation = await confirmOrderPayment(orderId);
+      if (confirmation.kind === 'confirmed') {
+        onOrderPaid(orderId, 'ipn');
+        console.log(`IPN ${ref}: order ${orderId} confirmed with ${confirmation.receipt}`);
+        return NextResponse.json({ success: true, confirmed: true });
       }
-    } else {
-      // Only fail orders still pending. Never overwrite an order the verify
-      // path already confirmed as PAID.
-      await sql`
-        UPDATE orders
-        SET status = 'FAILED'
-        WHERE id = ${order.id} AND status = 'PENDING'
-      `;
-
-      console.log(`Order ${order.id} payment failed`);
     }
 
-    // iCount expects a 200 OK response
-    return NextResponse.json({ success: true });
-
+    console.log(`IPN ${ref}: no pending order confirmed (${orderIds.length} checked)`);
+    // iCount expects a 200 OK response.
+    return NextResponse.json({ success: true, confirmed: false });
   } catch (error) {
     console.error('IPN processing error:', error);
     return NextResponse.json({ error: 'IPN processing failed' }, { status: 500 });
@@ -104,6 +84,6 @@ export async function POST(request: NextRequest) {
 export async function GET() {
   return NextResponse.json({
     message: 'IPN endpoint active',
-    timestamp: new Date().toISOString()
+    timestamp: new Date().toISOString(),
   });
 }
