@@ -89,6 +89,18 @@ describe('GET /api/admin/whatsapp', () => {
     ]);
   });
 
+  it('lists the newest 500 opt-outs with no time window, and keeps 30 days of series', async () => {
+    await GET();
+    const optOuts = state.statements.find((text) => text.includes('FROM wa_opt_outs'));
+    const sequences = state.statements.find((text) => text.includes('FROM wa_cart_sequences s'));
+    expect(optOuts).toBeDefined();
+    expect(optOuts).not.toContain('interval');
+    expect(optOuts).not.toContain('WHERE');
+    expect(optOuts).toContain('ORDER BY opted_out_at DESC');
+    expect(optOuts).toContain('LIMIT 500');
+    expect(sequences).toContain("s.created_at >= NOW() - interval '30 days'");
+  });
+
   it('returns a Hebrew 500 and logs no phone or email on DB failure', async () => {
     state.fail = true;
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});

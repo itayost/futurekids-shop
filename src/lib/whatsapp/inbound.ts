@@ -4,8 +4,10 @@ import { normalizeIsraeliMobile, maskPhone } from './phone';
 import { isOptOutMessage } from './opt-out-text';
 import type { InboundMessage } from './meta-payload';
 
+// Marketing only: support replies still come from this number, and Stage 1
+// has no way to join WhatsApp again.
 export const OPT_OUT_CONFIRMATION =
-  'הוסרת מרשימת התפוצה של KidCode ולא יישלחו אליך יותר הודעות. אפשר להצטרף מחדש בכל עת דרך האתר.';
+  'הוסרת מרשימת התפוצה של KidCode ולא יישלחו אליך יותר הודעות שיווקיות.';
 
 export type InboundOutcome =
   | 'other-number'

@@ -44,6 +44,13 @@ describe('admin WhatsApp page', () => {
     expect(screen.getByText('כפתור הסרה')).toBeTruthy();
   });
 
+  it('says no one has opted out yet when the list is empty', async () => {
+    const empty = { ...payload, optOuts: [] };
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => empty })));
+    render(<WhatsappAdminPage />);
+    expect(await screen.findByText('אין הסרות עדיין')).toBeTruthy();
+  });
+
   it('shows the login hint on 401', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 401, json: async () => ({}) })));
     render(<WhatsappAdminPage />);

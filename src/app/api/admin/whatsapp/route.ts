@@ -57,7 +57,8 @@ function computeStats(sequences: SequenceRow[]): AdminWhatsappStats {
   };
 }
 
-// Read-only view of the last 30 days of WhatsApp cart reminder series and opt-outs.
+// Read-only view of the last 30 days of WhatsApp cart reminder series, and of
+// the newest opt-outs whenever they happened: an opt-out never expires.
 export async function GET() {
   if (!(await isAdmin())) return unauthorized();
 
@@ -80,9 +81,8 @@ export async function GET() {
     const optOutRows = await sql`
       SELECT phone, reason, opted_out_at
       FROM wa_opt_outs
-      WHERE opted_out_at >= NOW() - interval '30 days'
       ORDER BY opted_out_at DESC
-      LIMIT 200
+      LIMIT 500
     `;
 
     const sequences = sequenceRows.map(mapSequence);

@@ -421,13 +421,13 @@ export default function CheckoutPage() {
                 />
               </div>
 
-              <label className="flex items-center gap-3 text-sm text-[#545454] cursor-pointer">
+              <label className="flex items-start gap-3 text-sm text-[#545454] cursor-pointer">
                 <input
                   type="checkbox"
                   name="waReminderConsent"
                   checked={formData.waReminderConsent}
                   onChange={(e) => setFormData({ ...formData, waReminderConsent: e.target.checked })}
-                  className="w-5 h-5 accent-[#ec4899]"
+                  className="w-5 h-5 shrink-0 mt-0.5 accent-[#ec4899]"
                 />
                 {CHECKOUT_CONSENT_TEXT}
               </label>

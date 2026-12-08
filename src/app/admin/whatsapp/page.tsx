@@ -128,7 +128,7 @@ export default function WhatsappAdminPage() {
 
             <h2 className="text-xl font-black mb-3">רשימת הסרה</h2>
             {data.optOuts.length === 0 ? (
-              <p className="text-center text-gray-500 font-bold">אין הסרות ב-30 הימים האחרונים</p>
+              <p className="text-center text-gray-500 font-bold">אין הסרות עדיין</p>
             ) : (
               <div className="space-y-3">
                 {data.optOuts.map((o) => (
