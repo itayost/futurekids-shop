@@ -164,8 +164,14 @@ export async function DELETE(request: NextRequest) {
   }
 }
 
+// Customers order through /api/checkout, which prices the cart on the server.
+// This route stores the total it is sent, so it is admin-only.
 export async function POST(request: NextRequest) {
   try {
+    if (!(await isAdmin())) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const body: CreateOrderRequest = await request.json();
 
     // Validate required fields
