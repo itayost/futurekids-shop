@@ -6,6 +6,10 @@ import { findReceiptsIssuedBetween, getClientEmail, PAYPAGE_DOCTYPE, type Issued
 // link was valid, to an iCount client whose email is the order's email, not
 // cancelled, and not already used to confirm another order. Nothing the browser
 // or an IPN request sends is taken as proof of payment.
+//
+// iCount's receipt does not name the sale it paid for, so when another pending
+// order with the same email and total could also own the receipt and ships
+// somewhere else, neither is confirmed automatically: the shop confirms by hand.
 
 // Allowance for clock drift between iCount and the database.
 export const RECEIPT_CLOCK_SKEW_MS = 2 * 60_000;
@@ -43,6 +47,29 @@ interface OrderRow {
   created_at: Date | string;
   // Checkout stores iCount's sale id here; a confirmed order holds its receipt.
   icount_doc_id: string | null;
+  shipping_method: string | null;
+  pickup_point_code: string | null;
+  city: string | null;
+  address: string | null;
+  street: string | null;
+  house_number: string | null;
+  apartment: string | null;
+}
+
+const DESTINATION_FIELDS = [
+  'shipping_method',
+  'pickup_point_code',
+  'city',
+  'address',
+  'street',
+  'house_number',
+  'apartment',
+] as const;
+
+const normalized = (value: string | null): string => (value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+function destination(order: OrderRow): string {
+  return DESTINATION_FIELDS.map((field) => normalized(order[field])).join('|');
 }
 
 const toAgorot = (shekels: number): number => Math.round(shekels * 100);
@@ -84,9 +111,41 @@ async function paidByBuyer(receipt: IssuedReceipt, order: OrderRow, lookup: Rece
 
 async function loadOrder(orderId: string): Promise<OrderRow | undefined> {
   const rows = await sql`
-    SELECT id, status, email, total, created_at, icount_doc_id FROM orders WHERE id = ${orderId}
+    SELECT id, status, email, total, created_at, icount_doc_id,
+           shipping_method, pickup_point_code, city, address, street, house_number, apartment
+    FROM orders WHERE id = ${orderId}
   `;
   return rows[0] as OrderRow | undefined;
+}
+
+// Other pending orders with the same email and total whose sale link was valid
+// when the receipt was issued, so the receipt could belong to them instead.
+async function twinOrders(order: OrderRow, receipt: IssuedReceipt): Promise<OrderRow[]> {
+  const from = new Date(receipt.issuedAt - RECEIPT_MAX_DELAY_MS - RECEIPT_CLOCK_SKEW_MS);
+  const to = new Date(receipt.issuedAt + RECEIPT_CLOCK_SKEW_MS);
+  const rows = await sql`
+    SELECT id, status, email, total, created_at, icount_doc_id,
+           shipping_method, pickup_point_code, city, address, street, house_number, apartment
+    FROM orders
+    WHERE id <> ${order.id}
+      AND LOWER(email) = LOWER(${order.email})
+      AND total = ${order.total}
+      AND created_at >= ${from}
+      AND created_at <= ${to}
+      AND status = 'PENDING'
+  `;
+  return rows as OrderRow[];
+}
+
+async function ownerIsAmbiguous(order: OrderRow, receipt: IssuedReceipt): Promise<boolean> {
+  const twins = await twinOrders(order, receipt);
+  const elsewhere = twins.filter((twin) => destination(twin) !== destination(order));
+  if (elsewhere.length === 0) return false;
+  console.warn('[payment] receipt could pay more than one order, confirm by hand', {
+    receipt: `${receipt.doctype}:${receipt.docnum}`,
+    orderIds: [order.id, ...elsewhere.map((twin) => twin.id)],
+  });
+  return true;
 }
 
 // Atomic PENDING -> PAID, claiming the receipt. Fails if another order already
@@ -134,6 +193,7 @@ export async function confirmOrderPayment(
 
   for (const receipt of candidateReceipts(order, saleWindow, receipts)) {
     if (!(await paidByBuyer(receipt, order, lookup))) continue;
+    if (await ownerIsAmbiguous(order, receipt)) continue;
 
     const ref = `${receipt.doctype}:${receipt.docnum}`;
     if (await claimReceipt(orderId, ref)) return { kind: 'confirmed', receipt: ref };

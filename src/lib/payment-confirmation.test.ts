@@ -8,6 +8,13 @@ interface Row {
   total: string;
   created_at: Date;
   icount_doc_id: string | null;
+  shipping_method: string | null;
+  pickup_point_code: string | null;
+  city: string | null;
+  address: string | null;
+  street: string | null;
+  house_number: string | null;
+  apartment: string | null;
 }
 
 // A small in-memory orders table that answers the statements the module runs.
@@ -25,6 +32,19 @@ vi.mock('@/lib/db', () => ({
       if (!order || order.status !== 'PENDING' || claimed) return [];
       db.orders.set(id, { ...order, status: 'PAID', icount_doc_id: ref });
       return [{ id }];
+    }
+    // Other pending orders of the same buyer and total that the receipt could pay.
+    if (text.includes('LOWER(email)')) {
+      const [id, email, total, from, to] = values as [string, string, string, Date, Date];
+      return [...db.orders.values()].filter(
+        (o) =>
+          o.id !== id &&
+          o.status === 'PENDING' &&
+          o.email.toLowerCase() === email.toLowerCase() &&
+          Number(o.total) === Number(total) &&
+          o.created_at >= from &&
+          o.created_at <= to
+      );
     }
     if (text.includes('FROM orders')) {
       const order = db.orders.get(values[0] as string);
@@ -53,6 +73,13 @@ function order(overrides: Partial<Row> = {}): Row {
     total: '149.50',
     created_at: CREATED,
     icount_doc_id: 'sale-uniqid-1',
+    shipping_method: 'delivery',
+    pickup_point_code: null,
+    city: 'Tel Aviv',
+    address: 'Main 1',
+    street: 'Main',
+    house_number: '1',
+    apartment: null,
     ...overrides,
   };
 }
@@ -286,6 +313,69 @@ describe('confirmOrderPayment', () => {
     const result = await confirmOrderPayment('order-1', lookup([receipt()]));
 
     expect(result).toEqual({ kind: 'unconfirmed' });
+  });
+
+  // Two pending orders with the same email and total, both placed before the
+  // receipt: the receipt alone cannot say which one was paid. The shop decides.
+  it('leaves the order for the shop when another pending order for the same buyer and total ships elsewhere', async () => {
+    db.orders.set('order-1', order());
+    db.orders.set(
+      'order-2',
+      order({ id: 'order-2', icount_doc_id: 'sale-uniqid-2', created_at: new Date(CREATED.getTime() + 30_000), city: 'Haifa', address: 'Sea 9', street: 'Sea', house_number: '9' })
+    );
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const result = await confirmOrderPayment('order-1', lookup([receipt()]));
+
+    expect(result).toEqual({ kind: 'unconfirmed' });
+    expect(db.orders.get('order-1')?.status).toBe('PENDING');
+    expect(db.orders.get('order-2')?.status).toBe('PENDING');
+    // The log names the orders and the receipt for the shop, and nothing about the buyer.
+    expect(warn).toHaveBeenCalledWith(expect.any(String), { receipt: 'invrec:1042', orderIds: ['order-1', 'order-2'] });
+    expect(JSON.stringify(warn.mock.calls).toLowerCase()).not.toContain('buyer@example.com');
+    warn.mockRestore();
+  });
+
+  it('treats a different pickup point as shipping elsewhere', async () => {
+    const pickup = { shipping_method: 'pickup-point', city: null, address: null, street: null, house_number: null };
+    db.orders.set('order-1', order({ ...pickup, pickup_point_code: 'P-100' }));
+    db.orders.set('order-2', order({ ...pickup, id: 'order-2', icount_doc_id: 'sale-uniqid-2', pickup_point_code: 'P-200' }));
+
+    const result = await confirmOrderPayment('order-1', lookup([receipt()]));
+
+    expect(result).toEqual({ kind: 'unconfirmed' });
+  });
+
+  // A buyer who went back and checked out again: same buyer, same place.
+  it('still confirms when the other pending order ships to the same place', async () => {
+    db.orders.set('order-1', order());
+    db.orders.set('order-2', order({ id: 'order-2', icount_doc_id: 'sale-uniqid-2', city: ' tel aviv ', created_at: new Date(CREATED.getTime() - 60_000) }));
+
+    const result = await confirmOrderPayment('order-1', lookup([receipt()]));
+
+    expect(result).toEqual({ kind: 'confirmed', receipt: 'invrec:1042' });
+  });
+
+  it('ignores a pending order placed too long before the receipt to be paid by it', async () => {
+    db.orders.set('order-1', order());
+    db.orders.set(
+      'order-2',
+      order({ id: 'order-2', icount_doc_id: 'sale-uniqid-2', city: 'Haifa', created_at: new Date(AFTER - RECEIPT_MAX_DELAY_MS - RECEIPT_CLOCK_SKEW_MS - 1000) })
+    );
+
+    const result = await confirmOrderPayment('order-1', lookup([receipt()]));
+
+    expect(result).toEqual({ kind: 'confirmed', receipt: 'invrec:1042' });
+  });
+
+  it('ignores an order that is already paid', async () => {
+    db.orders.set('order-1', order());
+    db.orders.set('order-2', order({ id: 'order-2', status: 'PAID', icount_doc_id: 'invrec:999', city: 'Haifa' }));
+
+    const result = await confirmOrderPayment('order-1', lookup([receipt()]));
+
+    expect(result).toEqual({ kind: 'confirmed', receipt: 'invrec:1042' });
   });
 
   it('leaves a failed or cancelled order alone', async () => {
