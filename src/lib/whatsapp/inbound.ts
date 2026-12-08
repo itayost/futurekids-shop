@@ -23,6 +23,8 @@ export interface InboundDeps {
   cancelSequencesForPhone(phone: string): Promise<number>;
   emailsForPhone(phone: string): Promise<string[]>;
   unsubscribeEmail(email: string): Promise<void>;
+  /** Removes the gate row so a redelivery of the same wamid is handled again. */
+  forgetInbound(wamid: string): Promise<void>;
   sendConfirmation(to: string): Promise<void>;
   logger?: Logger;
 }
@@ -59,6 +61,21 @@ async function unsubscribeEmails(deps: InboundDeps, phone: string, log: Logger, 
 }
 
 /**
+ * The opt-out write failed after the gate row was stored. Remove the row so
+ * Meta's redelivery is not dropped as a duplicate; if that fails too, say so.
+ */
+async function releaseGate(deps: InboundDeps, log: Logger, wamid: string, masked: string) {
+  try {
+    await deps.forgetInbound(wamid);
+  } catch (error) {
+    log.error(
+      `inbound ${wamid} (${masked}): opt-out write failed and the gate row could not be removed, ` +
+        `the opt-out may be lost and needs a manual redo, ${describe(error)}`,
+    );
+  }
+}
+
+/**
  * Meta delivers at least once, so recordInbound is the gate: everything after
  * it runs once per message. The opt-out is written before anything else that
  * can fail, and nothing after it can undo it. Message text is never logged.
@@ -87,7 +104,13 @@ export async function handleInboundMessage(
   const masked = maskPhone(phone);
   const reason = BUTTON_MESSAGE_TYPES.has(message.messageType) ? 'button' : 'reply';
 
-  const isNewOptOut = await deps.recordOptOut(phone, reason, message.text);
+  let isNewOptOut: boolean;
+  try {
+    isNewOptOut = await deps.recordOptOut(phone, reason, message.text);
+  } catch (error) {
+    await releaseGate(deps, log, message.wamid, masked);
+    throw error;
+  }
 
   await attempt(log, message.wamid, masked, 'sequence cancel', () => deps.cancelSequencesForPhone(phone));
   await unsubscribeEmails(deps, phone, log, message.wamid, masked);

@@ -25,6 +25,7 @@ function fakeDeps() {
     cancelSequencesForPhone: vi.fn().mockResolvedValue(0),
     emailsForPhone: vi.fn().mockResolvedValue([]),
     unsubscribeEmail: vi.fn().mockResolvedValue(undefined),
+    forgetInbound: vi.fn().mockResolvedValue(undefined),
     sendConfirmation: vi.fn().mockResolvedValue(undefined),
     logger,
   };
@@ -99,6 +100,22 @@ describe('handleInboundMessage', () => {
     await expect(run(msg({ text: 'הסר' }))).rejects.toThrow('db down');
     expect(deps.cancelSequencesForPhone).not.toHaveBeenCalled();
     expect(deps.sendConfirmation).not.toHaveBeenCalled();
+  });
+
+  it('forgets the inbound id and rethrows when the opt-out write fails', async () => {
+    deps.recordOptOut.mockRejectedValue(new Error('db down'));
+    await expect(run(msg({ text: 'הסר' }))).rejects.toThrow('db down');
+    expect(deps.forgetInbound).toHaveBeenCalledWith('wamid.1');
+  });
+
+  it('rethrows the original error and logs a manual-redo error when forgetting also fails', async () => {
+    deps.recordOptOut.mockRejectedValue(new Error('db down'));
+    deps.forgetInbound.mockRejectedValue(new Error('still down'));
+    await expect(run(msg({ text: 'הסר' }))).rejects.toThrow('db down');
+    const logged = logger.error.mock.calls.flat().join(' ');
+    expect(logged).toContain('wamid.1');
+    expect(logged).toContain('manual redo');
+    expect(logged).not.toContain('501234567');
   });
 
   it('sends no second confirmation for a repeated opt-out', async () => {

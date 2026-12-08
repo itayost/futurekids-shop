@@ -58,6 +58,10 @@ export function postgresInboundDeps(
 
     unsubscribeEmail: unsubscribeEmailFromClub,
 
+    async forgetInbound(wamid) {
+      await sql`DELETE FROM wa_inbound_messages WHERE wamid = ${wamid}`;
+    },
+
     async sendConfirmation(to) {
       if (config.dryRun) {
         console.info(`[whatsapp] DRY RUN opt-out confirmation to ${maskPhone(to)}`);

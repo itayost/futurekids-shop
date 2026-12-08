@@ -2,13 +2,14 @@ import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 
-const db = vi.hoisted(() => ({ statements: [] as { text: string; values: unknown[] }[] }));
+const db = vi.hoisted(() => ({ statements: [] as { text: string; values: unknown[] }[], failOptOut: false }));
 
 vi.mock('@/lib/db', () => ({
   sql: async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join('?');
     db.statements.push({ text, values });
     if (text.includes('INSERT INTO wa_inbound_messages')) return [{ wamid: 'x' }];
+    if (text.includes('INSERT INTO wa_opt_outs') && db.failOptOut) throw new Error('db down');
     if (text.includes('INSERT INTO wa_opt_outs')) return [{ phone: 'x' }];
     return [];
   },
@@ -59,6 +60,7 @@ describe('WhatsApp webhook route', () => {
 
   beforeEach(() => {
     db.statements = [];
+    db.failOptOut = false;
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
     stubConfig();
@@ -110,6 +112,20 @@ describe('WhatsApp webhook route', () => {
     }
     expect(optOutWrites()).toHaveLength(0);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('POST answers 500 when an opt-out write fails, still handles the next message, and frees the gate', async () => {
+    db.failOptOut = true;
+    const body = webhook([
+      { id: 'w1', from: '972501234567', type: 'text', text: { body: 'הסר' } },
+      { id: 'w2', from: '972509876543', type: 'text', text: { body: 'שלום' } },
+    ]);
+    const res = await post(body);
+    expect(res.status).toBe(500);
+    const inserts = db.statements.filter((s) => s.text.includes('INSERT INTO wa_inbound_messages'));
+    expect(inserts.map((s) => s.values[0])).toEqual(['w1', 'w2']);
+    const deletes = db.statements.filter((s) => s.text.includes('DELETE FROM wa_inbound_messages'));
+    expect(deletes.map((s) => s.values[0])).toEqual(['w1']);
   });
 
   it('POST answers 200 for a signed body that is not JSON', async () => {

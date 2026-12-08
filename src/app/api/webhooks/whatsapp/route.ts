@@ -7,8 +7,11 @@ import { postgresInboundDeps } from '@/lib/whatsapp/opt-out-store';
 import { verifyMetaSignature } from '@/lib/whatsapp/signature';
 
 // Meta's webhook: GET answers the subscription handshake, POST delivers
-// customer replies. Once the signature is good the answer is always 200,
-// because Meta retries anything else.
+// customer replies. Once the signature is good the answer is 200, except when
+// a message handler throws (an opt-out write failed): then every message is
+// still tried and the answer is 500, so Meta redelivers. Handled messages hit
+// the duplicate gate on redelivery; the failed one had its gate row removed
+// and is retried.
 
 const notConfigured = () => new Response('WhatsApp is not configured', { status: 503 });
 
@@ -51,14 +54,17 @@ export async function POST(request: NextRequest): Promise<Response> {
   });
   const deps = postgresInboundDeps(config, client);
 
+  let hadFailure = false;
   for (const message of parseMetaWebhook(body)) {
     try {
       await handleInboundMessage(message, deps);
     } catch (error) {
+      hadFailure = true;
       const reason = error instanceof Error ? error.message : 'unknown error';
       console.error(`[whatsapp] inbound ${message.wamid} failed: ${reason}`);
     }
   }
 
+  if (hadFailure) return new Response('Retry', { status: 500 });
   return Response.json({ ok: true });
 }
