@@ -12,7 +12,7 @@
 //     names against Meta's current webhook-override docs before running.
 import { argv, env, exit } from 'node:process';
 
-const GRAPH_URL = 'https://graph.facebook.com/v21.0';
+const GRAPH_URL = 'https://graph.facebook.com/v23.0';
 const REQUIRED_ENV = [
   'WHATSAPP_ACCESS_TOKEN',
   'WHATSAPP_PHONE_NUMBER_ID',
