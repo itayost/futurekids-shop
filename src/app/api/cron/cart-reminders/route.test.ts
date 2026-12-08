@@ -38,7 +38,7 @@ describe('cart reminders cron and WhatsApp', () => {
     );
   }
 
-  it('skips orders that started a WhatsApp series in the order reminder query', async () => {
+  it('skips orders with a running or delivered WhatsApp series in the order reminder query', async () => {
     const response = await run();
     const body = await response.json();
 
@@ -51,6 +51,9 @@ describe('cart reminders cron and WhatsApp', () => {
     expect(phase1!.text).toContain('NOT EXISTS');
     expect(phase1!.text).toContain('FROM wa_cart_sequences s');
     expect(phase1!.text).toContain('s.order_id = o.id::text');
+    expect(phase1!.text).toContain("s.status = 'active'");
+    expect(phase1!.text).toContain('FROM wa_cart_sequence_messages msg');
+    expect(phase1!.text).toContain("msg.status = 'sent'");
   });
 
   it('skips member carts whose email got a sent WhatsApp step in the last 7 days', async () => {

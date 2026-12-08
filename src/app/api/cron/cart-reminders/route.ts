@@ -77,8 +77,9 @@ export async function GET(request: NextRequest) {
     // Latest abandoned order per email; skip emails that purchased afterwards
     // and emails on the suppression list. orders.email is stored as typed by
     // the customer, while club_members.email is always lowercase, so every
-    // email comparison here must go through LOWER(). Orders that started a
-    // WhatsApp reminder series get no reminder email.
+    // email comparison here must go through LOWER(). Orders whose WhatsApp
+    // reminders are still running, or already reached the customer, get no
+    // reminder email; a series that ended without sending still gets one.
     const candidates =
       reminderBudget > 0
         ? await sql`
@@ -101,6 +102,13 @@ export async function GET(request: NextRequest) {
               AND NOT EXISTS (
                 SELECT 1 FROM wa_cart_sequences s
                 WHERE s.order_id = o.id::text
+                  AND (
+                    s.status = 'active'
+                    OR EXISTS (
+                      SELECT 1 FROM wa_cart_sequence_messages msg
+                      WHERE msg.sequence_id = s.id AND msg.status = 'sent'
+                    )
+                  )
               )
             ORDER BY LOWER(o.email), o.created_at DESC
             LIMIT ${reminderBudget}
