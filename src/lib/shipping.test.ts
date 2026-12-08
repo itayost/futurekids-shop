@@ -2,17 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { FREE_SHIPPING_FROM, SHIPPING_COSTS, freeShippingProgress, isShippingMethod, shippingCostFor } from './shipping';
 
 describe('shippingCostFor', () => {
-  it('charges for a pickup point below ₪100', () => {
-    expect(shippingCostFor('pickup-point', 99)).toBe(SHIPPING_COSTS['pickup-point']);
+  it('charges for a pickup point below ₪120', () => {
+    expect(shippingCostFor('pickup-point', 105)).toBe(SHIPPING_COSTS['pickup-point']);
+    expect(shippingCostFor('pickup-point', 119)).toBe(SHIPPING_COSTS['pickup-point']);
   });
 
-  it('ships to a pickup point free from ₪100', () => {
-    expect(shippingCostFor('pickup-point', 100)).toBe(0);
-    expect(shippingCostFor('pickup-point', 102)).toBe(0);
+  it('ships to a pickup point free from ₪120', () => {
+    expect(shippingCostFor('pickup-point', 120)).toBe(0);
+    expect(shippingCostFor('pickup-point', 135)).toBe(0);
   });
 
   it('charges for home delivery below ₪300, even when a pickup point would be free', () => {
-    expect(shippingCostFor('delivery', 105)).toBe(SHIPPING_COSTS.delivery);
+    expect(shippingCostFor('delivery', 135)).toBe(SHIPPING_COSTS.delivery);
     expect(shippingCostFor('delivery', 299)).toBe(SHIPPING_COSTS.delivery);
   });
 
@@ -22,7 +23,7 @@ describe('shippingCostFor', () => {
   });
 
   it('keeps the thresholds the announcement bar promises', () => {
-    expect(FREE_SHIPPING_FROM).toEqual({ 'pickup-point': 100, delivery: 300 });
+    expect(FREE_SHIPPING_FROM).toEqual({ 'pickup-point': 120, delivery: 300 });
   });
 });
 
@@ -43,16 +44,16 @@ describe('freeShippingProgress', () => {
   it('lists the pickup point first, then home delivery', () =>
     expect(at(50).map((step) => step.method)).toEqual(['pickup-point', 'delivery']));
 
-  it('says how much is left to each threshold below ₪100', () => {
+  it('says how much is left to each threshold below ₪120', () => {
     const [pickup, delivery] = at(63);
-    expect(pickup).toMatchObject({ threshold: 100, remaining: 37, reached: false });
+    expect(pickup).toMatchObject({ threshold: 120, remaining: 57, reached: false });
     expect(delivery).toMatchObject({ threshold: 300, remaining: 237, reached: false });
   });
 
-  it('marks the pickup point free from exactly ₪100', () => {
-    const [pickup, delivery] = at(100);
+  it('marks the pickup point free from exactly ₪120', () => {
+    const [pickup, delivery] = at(120);
     expect(pickup).toMatchObject({ remaining: 0, reached: true, progress: 1 });
-    expect(delivery).toMatchObject({ remaining: 200, reached: false });
+    expect(delivery).toMatchObject({ remaining: 180, reached: false });
   });
 
   it('marks both free from ₪300', () => {
@@ -63,13 +64,13 @@ describe('freeShippingProgress', () => {
     expect(at(450).map((step) => step.progress)).toEqual([1, 1]));
 
   it('reports progress as the share of each threshold', () => {
-    const [pickup, delivery] = at(75);
+    const [pickup, delivery] = at(90);
     expect(pickup.progress).toBeCloseTo(0.75);
-    expect(delivery.progress).toBeCloseTo(0.25);
+    expect(delivery.progress).toBeCloseTo(0.3);
   });
 
   it('agrees with what checkout charges, at and around each threshold', () => {
-    for (const total of [0, 99, 100, 101, 299, 300, 301]) {
+    for (const total of [0, 119, 120, 121, 299, 300, 301]) {
       for (const step of at(total)) {
         expect(step.reached).toBe(shippingCostFor(step.method, total) === 0);
       }
@@ -79,7 +80,7 @@ describe('freeShippingProgress', () => {
   it('treats an empty or invalid total as nothing yet', () => {
     for (const total of [0, -5, Number.NaN]) {
       const [pickup] = at(total);
-      expect(pickup).toMatchObject({ remaining: 100, reached: false, progress: 0 });
+      expect(pickup).toMatchObject({ remaining: 120, reached: false, progress: 0 });
     }
   });
 });

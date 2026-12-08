@@ -11,7 +11,7 @@ export type ShippingMethod = keyof typeof SHIPPING_COSTS;
 // threshold is above the pickup point's, so an order that delivers home free
 // also gets a free pickup point.
 export const FREE_SHIPPING_FROM: Record<ShippingMethod, number> = {
-  'pickup-point': 100,
+  'pickup-point': 120,
   delivery: 300,
 };
 

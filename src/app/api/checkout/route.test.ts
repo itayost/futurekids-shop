@@ -58,20 +58,20 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers());
 
-// Pickup ships free from ₪100 of products, so most carts below carry no shipping.
+// Pickup ships free from ₪120 of products, so the carts below pay ₪20 for it.
 describe('POST /api/checkout during the riddles launch price', () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: DURING }));
 
   it('holds the riddles book at ₪102 and stores it on the order', async () => {
     const res = await checkout([unit('riddles-book-1')]);
     expect(res.status).toBe(200);
-    expect(orderTotal()).toBe(102);
+    expect(orderTotal()).toBe(102 + 20);
     expect(itemPrices()).toEqual([102]);
   });
 
   it('charges the trilogy its list price', async () => {
     await checkout([unit('ai-book'), unit('ai-workbook')]);
-    expect(orderTotal()).toBe(105);
+    expect(orderTotal()).toBe(105 + 20);
     expect(itemPrices()).toEqual([75, 30]);
   });
 
@@ -96,7 +96,7 @@ describe('POST /api/checkout during the riddles launch price', () => {
     const body = await res.json();
     expect(res.status).toBe(409);
     expect(body.couponRejected).toBe(true);
-    expect(body.total).toBe(102);
+    expect(body.total).toBe(102 + 20);
     expect(wroteOrder()).toBe(false);
   });
 });
@@ -106,7 +106,7 @@ describe('POST /api/checkout on the days of the ended Shopping IL sale', () => {
 
   it('charges list price', async () => {
     await checkout([unit('ai-book'), unit('ai-workbook')]);
-    expect(orderTotal()).toBe(105);
+    expect(orderTotal()).toBe(105 + 20);
     expect(itemPrices()).toEqual([75, 30]);
   });
 
@@ -129,7 +129,7 @@ describe('POST /api/checkout during the Hanukkah sale', () => {
     min_subtotal: null, max_uses: null, used_count: 0, active: true, expires_at: null,
   };
 
-  // ₪88 of products is under the ₪100 free pickup threshold.
+  // ₪88 of products is under the ₪120 free pickup threshold.
   it('charges 15% off and stores the sale prices on the order', async () => {
     const res = await checkout([unit('ai-book'), unit('ai-workbook')]);
     expect(res.status).toBe(200);
@@ -144,7 +144,7 @@ describe('POST /api/checkout during the Hanukkah sale', () => {
 
   it('holds the riddles book at ₪102', async () => {
     await checkout([unit('riddles-book-1')]);
-    expect(orderTotal()).toBe(102);
+    expect(orderTotal()).toBe(102 + 20);
     expect(itemPrices()).toEqual([102]);
   });
 
@@ -165,9 +165,9 @@ describe('POST /api/checkout during the Hanukkah sale', () => {
     expect(wroteOrder()).toBe(false);
   });
 
-  // A tab opened before the sale still shows the list price with free shipping.
+  // A tab opened before the sale still shows the list price.
   it('stops before charging when the page still showed the price from before the sale', async () => {
-    const res = await checkout([unit('ai-book'), unit('ai-workbook')], { expectedTotal: 105 });
+    const res = await checkout([unit('ai-book'), unit('ai-workbook')], { expectedTotal: 105 + 20 });
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ priceChanged: true, total: 88 + 20 });
     expect(wroteOrder()).toBe(false);
@@ -202,10 +202,10 @@ describe('POST /api/checkout after the launch price and the sale', () => {
     expect(orderTotal()).toBe(270);
   });
 
-  // A tab left open past midnight still shows ₪102. Charging ₪120 without a
-  // word is the one thing this must never do.
+  // A tab left open past midnight still shows ₪102 and paid pickup. Charging
+  // ₪120 without a word is the one thing this must never do.
   it('stops before charging when the customer saw a different total', async () => {
-    const res = await checkout([unit('riddles-book-1')], { expectedTotal: 102 });
+    const res = await checkout([unit('riddles-book-1')], { expectedTotal: 102 + 20 });
     const body = await res.json();
     expect(res.status).toBe(409);
     expect(body).toEqual({ priceChanged: true, total: 120 });
@@ -227,18 +227,18 @@ describe('POST /api/checkout free shipping', () => {
   const orderShippingCost = () => db.statements.find((s) => s.text.includes('INSERT INTO orders'))?.values[11];
   const icountSum = () => icount.items.reduce((total, line) => total + line.price * line.quantity, 0);
 
-  it('charges for a pickup point below ₪100', async () => {
-    await checkout([unit('ai-book')]);
-    expect(orderTotal()).toBe(75 + 20);
+  it('charges for a pickup point below ₪120', async () => {
+    await checkout([unit('ai-book'), unit('ai-workbook')]);
+    expect(orderTotal()).toBe(105 + 20);
     expect(orderShippingCost()).toBe(20);
   });
 
-  it('ships to a pickup point free from ₪100 and records the free shipping', async () => {
-    await checkout([unit('ai-book'), unit('ai-workbook')]);
-    expect(orderTotal()).toBe(105);
+  it('ships to a pickup point free from ₪120 and records the free shipping', async () => {
+    await checkout([unit('riddles-book-1')]);
+    expect(orderTotal()).toBe(120);
     expect(orderShippingCost()).toBe(0);
     expect(icount.items.map((line) => line.name)).not.toContain(expect.stringContaining('נקודת איסוף'));
-    expect(icountSum()).toBe(105);
+    expect(icountSum()).toBe(120);
   });
 
   it('charges for home delivery below ₪300', async () => {
@@ -260,16 +260,16 @@ describe('POST /api/checkout free shipping', () => {
     min_subtotal: null, max_uses: null, used_count: 0, active: true, expires_at: null,
   };
 
-  it('charges for a pickup point when a coupon takes the products under ₪100', async () => {
+  it('charges for a pickup point when a coupon takes the products under ₪120', async () => {
     db.coupon = CLUB10;
-    const res = await checkout([unit('ai-book'), unit('ai-workbook')], { couponCode: 'CLUB10' });
+    const res = await checkout([unit('riddles-book-1')], { couponCode: 'CLUB10' });
     expect(res.status).toBe(200);
-    expect(orderTotal()).toBe(105 - 11 + 20);
+    expect(orderTotal()).toBe(120 - 12 + 20);
     expect(orderShippingCost()).toBe(20);
-    expect(icountSum()).toBe(105 - 11 + 20);
+    expect(icountSum()).toBe(120 - 12 + 20);
   });
 
-  it('keeps the pickup point free when the products are still ₪100 or more after the coupon', async () => {
+  it('keeps the pickup point free when the products are still ₪120 or more after the coupon', async () => {
     db.coupon = CLUB10;
     await checkout([unit('ai-book'), unit('ai-workbook', 2)], { couponCode: 'CLUB10' });
     expect(orderTotal()).toBe(135 - 14);
@@ -284,9 +284,9 @@ describe('POST /api/checkout free shipping', () => {
   });
 
   it('stops before charging when the page still showed paid shipping', async () => {
-    const res = await checkout([unit('ai-book'), unit('ai-workbook')], { expectedTotal: 125 });
+    const res = await checkout([unit('riddles-book-1')], { expectedTotal: 120 + 20 });
     expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ priceChanged: true, total: 105 });
+    expect(await res.json()).toEqual({ priceChanged: true, total: 120 });
     expect(wroteOrder()).toBe(false);
   });
 });
