@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle, Home, Mail, Loader2 } from 'lucide-react';
 import { trackPurchase } from '@/lib/pixel';
-import { CART_STORAGE_KEY, SYNCED_CART_STORAGE_KEY } from '@/lib/cart-sync';
+import { CART_STORAGE_KEY } from '@/lib/cart-sync';
 import { priceCart } from '@/lib/cart-pricing';
 import { CartItem } from '@/types';
 import { trackingAllowed } from '@/lib/consent';
@@ -12,6 +12,7 @@ import { claimPurchase, parseOrderSummary, purchaseEcommerce } from '@/lib/track
 import { pushEcommerce } from '@/lib/tracking/data-layer';
 import { takeUserData } from '@/lib/tracking/user-data';
 import { usePaymentReturn } from '@/components/payment/usePaymentReturn';
+import { useCart } from '@/components/CartProvider';
 
 function LoadingFallback() {
   return (
@@ -27,6 +28,7 @@ function LoadingFallback() {
 function PaymentSuccessContent() {
   // From the cookie set on the way back from iCount; the URL is kept clean.
   const paymentReturn = usePaymentReturn();
+  const { clearCart } = useCart();
   const orderId = paymentReturn?.get('orderId') ?? null;
   const paymentId = paymentReturn?.get('payment_id') ?? null;
   const docId = paymentReturn?.get('doc_id') ?? null;
@@ -79,12 +81,13 @@ function PaymentSuccessContent() {
             } catch { /* ignore parse errors */ }
           }
 
-          // Clear cart from localStorage, including the last-synced
-          // fingerprint - the server snapshot was deleted on payment, so a
-          // stale fingerprint would make an identical future cart skip
-          // syncing and never get a reminder.
-          localStorage.removeItem(CART_STORAGE_KEY);
-          localStorage.removeItem(SYNCED_CART_STORAGE_KEY);
+          // Empty the cart through the provider, never by deleting its
+          // storage behind its back: the provider still holds the bought
+          // items and has a member snapshot sync pending for them, which
+          // would re-save the cart the payment just deleted on the server,
+          // and the buyer would get a reminder for it the next day. Emptying
+          // it syncs an empty cart instead, which deletes the snapshot.
+          clearCart();
         } else {
           setError(result.error || 'אירעה שגיאה באימות התשלום');
         }
@@ -96,7 +99,7 @@ function PaymentSuccessContent() {
     };
 
     verifyPayment();
-  }, [paymentReturn, orderId, paymentId, docId]);
+  }, [paymentReturn, orderId, paymentId, docId, clearCart]);
 
   if (isVerifying) {
     return (

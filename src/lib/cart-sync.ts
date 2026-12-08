@@ -9,7 +9,8 @@ import {
 // on any failure - the cart itself must never depend on it.
 
 // Single source of truth for the cart storage keys (CartProvider persists
-// under CART_STORAGE_KEY; the payment success page clears both).
+// under CART_STORAGE_KEY; the payment success page empties the cart through
+// CartProvider, never by removing these keys).
 export const CART_STORAGE_KEY = 'futurekids-cart';
 export const SYNCED_CART_STORAGE_KEY = 'futurekids-cart-synced';
 const SYNC_DEBOUNCE_MS = 4000;
