@@ -1,31 +1,33 @@
 import { NextRequest } from 'next/server';
 import { describeError } from '@/lib/cart-sequence/redact';
 import { WhatsAppClient } from '@/lib/whatsapp/client';
-import { loadWhatsAppConfig } from '@/lib/whatsapp/config';
+import { loadVerifyToken, loadWebhookConfig } from '@/lib/whatsapp/config';
 import { handleInboundMessage } from '@/lib/whatsapp/inbound';
 import { wamidRef } from '@/lib/whatsapp/log-ref';
 import { parseMetaWebhook } from '@/lib/whatsapp/meta-payload';
 import { postgresInboundDeps } from '@/lib/whatsapp/opt-out-store';
 import { verifyMetaSignature } from '@/lib/whatsapp/signature';
+import { accessTokenFor } from '@/lib/whatsapp/token';
 
-// Meta's webhook: GET answers the subscription handshake, POST delivers
-// customer replies. Once the signature is good the answer is 200, except when
-// a message handler throws (an opt-out write failed): then every message is
-// still tried and the answer is 500, so Meta redelivers. Handled messages hit
-// the duplicate gate on redelivery; the failed one had its gate row removed
-// and is retried.
+// Meta's webhook: GET answers the subscription handshake and needs only the
+// verify token, because the nexora hub runs it while connecting the number.
+// POST delivers customer replies and needs no templates. Once the signature
+// is good the answer is 200, except when a message handler throws (an opt-out
+// write failed): then every message is still tried and the answer is 500, so
+// Meta redelivers. Handled messages hit the duplicate gate on redelivery; the
+// failed one had its gate row removed and is retried.
 
 const notConfigured = () => new Response('WhatsApp is not configured', { status: 503 });
 
 export async function GET(request: NextRequest): Promise<Response> {
-  const config = loadWhatsAppConfig();
-  if (!config) return notConfigured();
+  const verifyToken = loadVerifyToken();
+  if (!verifyToken) return notConfigured();
 
   const params = new URL(request.url).searchParams;
   const challenge = params.get('hub.challenge');
   if (
     params.get('hub.mode') === 'subscribe' &&
-    params.get('hub.verify_token') === config.verifyToken &&
+    params.get('hub.verify_token') === verifyToken &&
     challenge !== null
   ) {
     return new Response(challenge, { status: 200, headers: { 'Content-Type': 'text/plain' } });
@@ -34,7 +36,7 @@ export async function GET(request: NextRequest): Promise<Response> {
 }
 
 export async function POST(request: NextRequest): Promise<Response> {
-  const config = loadWhatsAppConfig();
+  const config = loadWebhookConfig();
   if (!config) return notConfigured();
 
   const raw = await request.text();
@@ -52,7 +54,7 @@ export async function POST(request: NextRequest): Promise<Response> {
 
   const client = new WhatsAppClient({
     phoneNumberId: config.phoneNumberId,
-    accessToken: config.accessToken,
+    accessToken: accessTokenFor(config.token, config.phoneNumberId),
   });
   const deps = postgresInboundDeps(config, client);
 

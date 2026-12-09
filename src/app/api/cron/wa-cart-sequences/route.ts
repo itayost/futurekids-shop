@@ -5,6 +5,7 @@ import { runCartSequences } from '@/lib/cart-sequence/run';
 import { loadWhatsAppConfig } from '@/lib/whatsapp/config';
 import { WhatsAppClient } from '@/lib/whatsapp/client';
 import { isOptedOut } from '@/lib/whatsapp/opt-out-store';
+import { accessTokenFor } from '@/lib/whatsapp/token';
 
 // A batch of sequential Meta calls plus per-sequence queries; the run keeps its
 // own 40 second budget inside this window.
@@ -20,11 +21,23 @@ export async function GET(request: NextRequest) {
   const config = loadWhatsAppConfig();
   if (!config) return NextResponse.json({ skipped: 'not-configured' });
 
+  // Without a token no reminder can go out. Stopping here, before any is
+  // picked up, spends none of their attempts while the hub is down.
+  const tokens = accessTokenFor(config.token, config.phoneNumberId);
+  if (!config.dryRun) {
+    try {
+      await tokens.get();
+    } catch (error) {
+      console.error(`WhatsApp cart sequences cron: no access token: ${describeError(error)}`);
+      return NextResponse.json({ error: 'No access token' }, { status: 503 });
+    }
+  }
+
   try {
     const summary = await runCartSequences({
       repository: postgresCartSequenceRepository,
       isOptedOut,
-      whatsapp: new WhatsAppClient({ phoneNumberId: config.phoneNumberId, accessToken: config.accessToken }),
+      whatsapp: new WhatsAppClient({ phoneNumberId: config.phoneNumberId, accessToken: tokens }),
       templates: config.cartTemplates,
       dryRun: config.dryRun,
     });

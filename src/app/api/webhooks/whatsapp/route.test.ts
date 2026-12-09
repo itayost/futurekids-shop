@@ -152,9 +152,47 @@ describe('WhatsApp webhook route', () => {
     expect((await post('not json')).status).toBe(200);
   });
 
-  it('answers 503 when WhatsApp is not configured', async () => {
-    vi.stubEnv('WHATSAPP_APP_SECRET', '');
+  it('GET answers 503 without a verify token, POST answers 503 without the app secret', async () => {
+    vi.stubEnv('WHATSAPP_VERIFY_TOKEN', '');
     expect((await get('hub.mode=subscribe')).status).toBe(503);
+    vi.stubEnv('WHATSAPP_VERIFY_TOKEN', VERIFY);
+    vi.stubEnv('WHATSAPP_APP_SECRET', '');
     expect((await post(webhook([]))).status).toBe(503);
+  });
+
+  it('GET passes the check with only the verify token set, as when the hub connects the number', async () => {
+    vi.unstubAllEnvs();
+    for (const key of ['WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_APP_SECRET', 'WHATSAPP_CART_TEMPLATE_STEP1']) {
+      vi.stubEnv(key, '');
+    }
+    vi.stubEnv('WHATSAPP_VERIFY_TOKEN', VERIFY);
+    const res = await get(`hub.mode=subscribe&hub.verify_token=${VERIFY}&hub.challenge=hub-check`);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('hub-check');
+  });
+
+  it('POST records an opt-out before any template is set', async () => {
+    vi.stubEnv('WHATSAPP_CART_TEMPLATE_STEP1', '');
+    const body = webhook([{ id: 'w1', from: '972501234567', type: 'text', text: { body: 'הסר' } }]);
+    expect((await post(body)).status).toBe(200);
+    expect(optOutWrites()).toHaveLength(1);
+  });
+
+  it('POST sends the confirmation with the token fetched from the hub', async () => {
+    vi.stubEnv('WHATSAPP_ACCESS_TOKEN', '');
+    vi.stubEnv('WHATSAPP_HUB_URL', 'https://hub.example.test');
+    vi.stubEnv('WHATSAPP_HUB_API_KEY', 'hub-key');
+    vi.stubEnv('WHATSAPP_DRY_RUN', 'false');
+    fetchMock.mockImplementation(async (url: string | URL) =>
+      String(url).startsWith('https://hub.example.test/')
+        ? new Response(JSON.stringify({ phoneNumberId: OWN_ID, accessToken: 'hub-token' }), { status: 200 })
+        : new Response(JSON.stringify({ messages: [{ id: 'wamid.sent' }] }), { status: 200 }),
+    );
+
+    const body = webhook([{ id: 'w1', from: '972501234567', type: 'text', text: { body: 'הסר' } }]);
+    expect((await post(body)).status).toBe(200);
+
+    const graphCall = fetchMock.mock.calls.find(([url]) => String(url).startsWith('https://graph.facebook.com/'));
+    expect(graphCall?.[1].headers.Authorization).toBe('Bearer hub-token');
   });
 });

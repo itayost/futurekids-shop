@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WhatsAppClient, type TemplateSendInput } from '@/lib/whatsapp/client';
+import { staticToken } from '@/lib/whatsapp/token';
 import { cartTemplatePayload } from './wa-cart-payload.mjs';
 
 /** The request body the app's client sends to Meta for this input. */
@@ -9,7 +10,7 @@ async function appPayload(input: TemplateSendInput): Promise<unknown> {
     body = JSON.parse(String(init.body));
     return new Response(JSON.stringify({ messages: [{ id: 'wamid.test' }] }), { status: 200 });
   }) as unknown as typeof fetch;
-  await new WhatsAppClient({ phoneNumberId: 'test-phone-id', accessToken: 'test-token', fetchImpl }).sendTemplate(input);
+  await new WhatsAppClient({ phoneNumberId: 'test-phone-id', accessToken: staticToken('test-token'), fetchImpl }).sendTemplate(input);
   return body;
 }
 

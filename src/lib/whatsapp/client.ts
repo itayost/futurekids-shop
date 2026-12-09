@@ -1,4 +1,8 @@
+import { HubTokenError, type AccessTokenProvider } from './token';
+
 const GRAPH_API_VERSION = 'v23.0';
+/** Graph error code for an expired or revoked access token. */
+const INVALID_TOKEN_CODE = 190;
 
 export interface TemplateSendInput {
   to: string;
@@ -16,7 +20,8 @@ export interface TextSendInput {
 
 export interface WhatsAppClientOptions {
   phoneNumberId: string;
-  accessToken: string;
+  /** A fixed token (`staticToken`) or the nexora hub's (`hubToken`). */
+  accessToken: AccessTokenProvider;
   fetchImpl?: typeof fetch;
 }
 
@@ -53,22 +58,33 @@ export function sanitizeTemplateParameter(value: string): string {
 
 export class WhatsAppClient {
   private readonly phoneNumberId: string;
-  private readonly accessToken: string;
+  private readonly tokens: AccessTokenProvider;
   private readonly fetchImpl: typeof fetch;
 
   constructor(options: WhatsAppClientOptions) {
     this.phoneNumberId = options.phoneNumberId;
-    this.accessToken = options.accessToken;
+    this.tokens = options.accessToken;
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
+  /** Only a HubTokenError's message is known to hold no key or address. */
+  private async accessToken(): Promise<string> {
+    try {
+      return await this.tokens.get();
+    } catch (error) {
+      const reason = error instanceof HubTokenError ? error.message : 'token provider failed';
+      throw new WhatsAppSendError(`WhatsApp access token unavailable: ${reason}`, null);
+    }
+  }
+
   private async post(payload: unknown): Promise<string> {
+    const accessToken = await this.accessToken();
     const response = await this.fetchImpl(
       `https://graph.facebook.com/${GRAPH_API_VERSION}/${this.phoneNumberId}/messages`,
       {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${this.accessToken}`,
+          Authorization: `Bearer ${accessToken}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(payload),
@@ -80,6 +96,7 @@ export class WhatsAppClient {
 
     if (!response.ok || body.error) {
       const code = typeof body.error?.code === 'number' ? body.error.code : null;
+      if (code === INVALID_TOKEN_CODE) this.tokens.invalidate();
       const detail = body.error?.message ?? `HTTP ${response.status}`;
       const label = code === null ? '' : ` (${code})`;
       throw new WhatsAppSendError(`WhatsApp send failed${label}: ${detail}`, code);

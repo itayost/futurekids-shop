@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { WhatsAppClient, WhatsAppSendError, sanitizeTemplateParameter } from './client';
+import { staticToken } from './token';
 
 const PHONE = '+972541234567';
 const TOKEN = 'wa-token';
@@ -12,7 +13,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 function makeClient(fetchImpl: typeof fetch) {
-  return new WhatsAppClient({ phoneNumberId: '1234567890', accessToken: TOKEN, fetchImpl });
+  return new WhatsAppClient({ phoneNumberId: '1234567890', accessToken: staticToken(TOKEN), fetchImpl });
 }
 
 function sentBody(fetchImpl: ReturnType<typeof vi.fn>) {
@@ -203,5 +204,57 @@ describe('WhatsAppClient errors', () => {
       expect(error.message).not.toContain('541234567');
       expect(error.message).not.toContain(TOKEN);
     }
+  });
+});
+
+describe('WhatsAppClient with a token provider', () => {
+  const okSend = () => vi.fn().mockResolvedValue(jsonResponse({ messages: [{ id: 'wamid.ok' }] }));
+
+  it('sends with the token the provider returns', async () => {
+    const fetchImpl = okSend();
+    const tokens = { get: vi.fn(async () => 'provided-token'), invalidate: vi.fn() };
+    const client = new WhatsAppClient({ phoneNumberId: '1234567890', accessToken: tokens, fetchImpl });
+
+    await client.sendText({ to: PHONE, body: 'x' });
+
+    expect(fetchImpl.mock.calls[0][1].headers.Authorization).toBe('Bearer provided-token');
+  });
+
+  it('drops the cached token when Meta says it is invalid (code 190)', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ error: { code: 190, message: 'Invalid OAuth access token' } }, 401));
+    const tokens = { get: vi.fn(async () => 'stale-token'), invalidate: vi.fn() };
+    const client = new WhatsAppClient({ phoneNumberId: '1234567890', accessToken: tokens, fetchImpl });
+
+    const error = await client.sendText({ to: PHONE, body: 'x' }).catch((e: unknown) => e);
+
+    expect((error as WhatsAppSendError).code).toBe(190);
+    expect(tokens.invalidate).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the token on any other Meta error', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ error: { code: 131026, message: 'Undeliverable' } }, 400));
+    const tokens = { get: vi.fn(async () => 'good-token'), invalidate: vi.fn() };
+    const client = new WhatsAppClient({ phoneNumberId: '1234567890', accessToken: tokens, fetchImpl });
+
+    await client.sendText({ to: PHONE, body: 'x' }).catch(() => undefined);
+
+    expect(tokens.invalidate).not.toHaveBeenCalled();
+  });
+
+  it('calls nothing at Meta when the token cannot be fetched', async () => {
+    const fetchImpl = okSend();
+    const tokens = { get: vi.fn(async () => Promise.reject(new Error('hub down'))), invalidate: vi.fn() };
+    const client = new WhatsAppClient({ phoneNumberId: '1234567890', accessToken: tokens, fetchImpl });
+
+    const error = await client.sendText({ to: PHONE, body: 'x' }).catch((e: unknown) => e);
+
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(error).toBeInstanceOf(WhatsAppSendError);
+    expect((error as WhatsAppSendError).code).toBeNull();
+    expect((error as Error).message).toBe('WhatsApp access token unavailable: token provider failed');
   });
 });
