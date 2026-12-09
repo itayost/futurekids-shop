@@ -319,6 +319,27 @@ New pages, linked from the admin header next to the members and coupons links:
 The crons use the existing `CRON_SECRET` check. In dry run nothing is sent to
 Meta; each would-be send is recorded and logged with the phone masked.
 
+**Number connected through the nexora hub.** KidCode is a destination in the
+hub: the shop scans the hub's QR setup link, and the hub points the number's
+`messages` webhook at `/api/webhooks/whatsapp` with KidCode's verify token.
+Meta sends to KidCode and KidCode sends to Meta directly; the hub only holds
+the token. In that case:
+
+- `WHATSAPP_HUB_URL` and `WHATSAPP_HUB_API_KEY` replace
+  `WHATSAPP_ACCESS_TOKEN`. `WHATSAPP_HUB_URL` is the hub's https origin,
+  with no path. The app fetches the token from the hub's credentials API and
+  keeps it for 10 minutes. A token set in
+  `WHATSAPP_ACCESS_TOKEN` still wins.
+- `WHATSAPP_APP_SECRET` is the hub's Meta app secret, since Meta signs every
+  webhook with it.
+- The webhook's GET check needs only `WHATSAPP_VERIFY_TOKEN`, because the hub
+  runs it while connecting, before the number id exists here. Replies and
+  opt-outs need no template names.
+- The reminder cron gets the token before it picks up any reminder; when the
+  hub cannot give one it answers 503 and spends no attempts. Meta's
+  invalid-token code (190) drops the cached token, so the retry fetches a
+  fresh one.
+
 ## Order of work
 
 **Stage 1, shared base and cart reminders.**

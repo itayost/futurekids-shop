@@ -19,18 +19,19 @@
 //     HTTP status, then Meta's message id or its error code.
 //   node --env-file=.env.local scripts/wa-check.mjs subscribe <callbackUrl>
 //     Sets the per-account webhook override on the WABA. Confirm the parameter
-//     names against Meta's current webhook-override docs before running.
+//     names against Meta's current webhook-override docs before running. Not
+//     needed for a number connected through the nexora hub: the hub sets the
+//     override on the number itself.
+//
+// Token: WHATSAPP_ACCESS_TOKEN when set. Otherwise WHATSAPP_HUB_URL and
+// WHATSAPP_HUB_API_KEY fetch it, and the WABA id, from the nexora hub, as the
+// app does.
 import { randomBytes } from 'node:crypto';
 import { argv, env, exit } from 'node:process';
 import { cartTemplatePayload } from './wa-cart-payload.mjs';
 
 const GRAPH_URL = 'https://graph.facebook.com/v23.0';
-const REQUIRED_ENV = [
-  'WHATSAPP_ACCESS_TOKEN',
-  'WHATSAPP_PHONE_NUMBER_ID',
-  'WHATSAPP_WABA_ID',
-  'WHATSAPP_VERIFY_TOKEN',
-];
+const REQUIRED_ENV = ['WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_VERIFY_TOKEN'];
 const PHONE_FIELDS = [
   'display_phone_number',
   'verified_name',
@@ -46,12 +47,36 @@ const DEFAULT_CART_FIRST_NAME = 'לקוח/ה';
 const RESTORE_TOKEN_BYTES = 16;
 
 const missing = REQUIRED_ENV.filter((name) => !env[name]);
+const hasTokenSource = env.WHATSAPP_ACCESS_TOKEN || (env.WHATSAPP_HUB_URL && env.WHATSAPP_HUB_API_KEY);
+if (!hasTokenSource) missing.push('WHATSAPP_ACCESS_TOKEN (or WHATSAPP_HUB_URL and WHATSAPP_HUB_API_KEY)');
 if (missing.length > 0) {
   console.error(`Missing environment variables: ${missing.join(', ')}`);
   exit(1);
 }
 
-const { WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_WABA_ID, WHATSAPP_VERIFY_TOKEN } = env;
+const { WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_VERIFY_TOKEN } = env;
+
+// The hub answers only for numbers connected to this destination. Neither the
+// key nor the token is ever printed. Mirrors fetchHubToken in
+// src/lib/whatsapp/token.ts, which a plain .mjs script cannot import.
+async function credentialsFromHub() {
+  const url = new URL('/api/v1/credentials', env.WHATSAPP_HUB_URL);
+  if (url.protocol !== 'https:') throw new Error('WHATSAPP_HUB_URL must be https');
+  url.searchParams.set('phone_number_id', WHATSAPP_PHONE_NUMBER_ID);
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${env.WHATSAPP_HUB_API_KEY}` } });
+  if (response.status !== 200) throw new Error(`hub credentials request failed with status ${response.status}`);
+  const body = await response.json();
+  if (!body.accessToken) throw new Error('hub reply has no access token');
+  return { accessToken: body.accessToken, wabaId: body.wabaId };
+}
+
+const hub = env.WHATSAPP_ACCESS_TOKEN ? null : await credentialsFromHub();
+const WHATSAPP_ACCESS_TOKEN = env.WHATSAPP_ACCESS_TOKEN || hub.accessToken;
+const WHATSAPP_WABA_ID = env.WHATSAPP_WABA_ID || hub?.wabaId;
+if (!WHATSAPP_WABA_ID) {
+  console.error('Missing environment variable: WHATSAPP_WABA_ID');
+  exit(1);
+}
 
 // Calls the Graph API. The token goes in the Authorization header only and is
 // never included in thrown messages. Graph errors surface as code and message.

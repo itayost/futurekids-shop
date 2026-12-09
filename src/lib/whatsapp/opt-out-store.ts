@@ -1,7 +1,7 @@
 import { sql } from '@/lib/db';
 import { unsubscribeEmailFromClub } from '@/lib/club-unsubscribe';
 import type { WhatsAppClient } from './client';
-import type { WhatsAppConfig } from './config';
+import type { WebhookConfig } from './config';
 import { OPT_OUT_CONFIRMATION, type InboundDeps } from './inbound';
 import { maskPhone } from './phone';
 
@@ -11,7 +11,7 @@ export async function isOptedOut(phone: string): Promise<boolean> {
 }
 
 export function postgresInboundDeps(
-  config: WhatsAppConfig,
+  config: WebhookConfig,
   client: Pick<WhatsAppClient, 'sendText'>,
 ): InboundDeps {
   return {

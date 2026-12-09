@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { loadWhatsAppConfig } from './config';
+import { describe, expect, it, vi } from 'vitest';
+import { loadVerifyToken, loadWebhookConfig, loadWhatsAppConfig } from './config';
 
 const FULL_ENV: Record<string, string | undefined> = {
   WHATSAPP_PHONE_NUMBER_ID: 'pn-id',
@@ -12,11 +12,19 @@ const FULL_ENV: Record<string, string | undefined> = {
   WHATSAPP_DRY_RUN: 'false',
 };
 
+// The number connected through the nexora hub: no token in the environment.
+const HUB_ENV: Record<string, string | undefined> = {
+  ...FULL_ENV,
+  WHATSAPP_ACCESS_TOKEN: undefined,
+  WHATSAPP_HUB_URL: 'https://hub.example.test',
+  WHATSAPP_HUB_API_KEY: 'hub-key',
+};
+
 describe('loadWhatsAppConfig', () => {
   it('reads every value from a complete environment', () => {
     expect(loadWhatsAppConfig(FULL_ENV)).toEqual({
       phoneNumberId: 'pn-id',
-      accessToken: 'access-token',
+      token: { kind: 'static', accessToken: 'access-token' },
       appSecret: 'app-secret',
       verifyToken: 'verify-token',
       cartTemplates: ['step1', 'step2', 'step3'],
@@ -45,5 +53,72 @@ describe('loadWhatsAppConfig', () => {
     expect(loadWhatsAppConfig({ ...FULL_ENV, WHATSAPP_DRY_RUN: undefined })!.dryRun).toBe(true);
     expect(loadWhatsAppConfig({ ...FULL_ENV, WHATSAPP_DRY_RUN: 'FALSE' })!.dryRun).toBe(true);
     expect(loadWhatsAppConfig({ ...FULL_ENV, WHATSAPP_DRY_RUN: 'false' })!.dryRun).toBe(false);
+  });
+
+  it('takes the token from the hub when the environment holds none', () => {
+    expect(loadWhatsAppConfig(HUB_ENV)!.token).toEqual({
+      kind: 'hub',
+      hubUrl: 'https://hub.example.test',
+      apiKey: 'hub-key',
+    });
+  });
+
+  it('prefers a token set in the environment over the hub', () => {
+    expect(loadWhatsAppConfig({ ...HUB_ENV, WHATSAPP_ACCESS_TOKEN: 'access-token' })!.token).toEqual({
+      kind: 'static',
+      accessToken: 'access-token',
+    });
+  });
+
+  it('warns, without the key, when the hub address is set but not https', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    loadWhatsAppConfig({ ...HUB_ENV, WHATSAPP_HUB_URL: 'http://hub.example.test' });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).not.toContain('hub-key');
+    warn.mockRestore();
+  });
+
+  it('is null when the hub is half set or not https', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(loadWhatsAppConfig({ ...HUB_ENV, WHATSAPP_HUB_API_KEY: '' })).toBeNull();
+    expect(loadWhatsAppConfig({ ...HUB_ENV, WHATSAPP_HUB_URL: undefined })).toBeNull();
+    expect(loadWhatsAppConfig({ ...HUB_ENV, WHATSAPP_HUB_URL: 'http://hub.example.test' })).toBeNull();
+    expect(loadWhatsAppConfig({ ...HUB_ENV, WHATSAPP_HUB_URL: 'not a url' })).toBeNull();
+    vi.restoreAllMocks();
+  });
+});
+
+describe('loadWebhookConfig', () => {
+  it('needs no templates, so replies and opt-outs work before Meta approves them', () => {
+    const noTemplates = {
+      ...HUB_ENV,
+      WHATSAPP_CART_TEMPLATE_STEP1: undefined,
+      WHATSAPP_CART_TEMPLATE_STEP2: undefined,
+      WHATSAPP_CART_TEMPLATE_STEP3: undefined,
+    };
+    expect(loadWebhookConfig(noTemplates)).toEqual({
+      phoneNumberId: 'pn-id',
+      token: { kind: 'hub', hubUrl: 'https://hub.example.test', apiKey: 'hub-key' },
+      appSecret: 'app-secret',
+      verifyToken: 'verify-token',
+      dryRun: false,
+    });
+  });
+
+  it('is null without the app secret, the number or a token source', () => {
+    expect(loadWebhookConfig({ ...FULL_ENV, WHATSAPP_APP_SECRET: undefined })).toBeNull();
+    expect(loadWebhookConfig({ ...FULL_ENV, WHATSAPP_PHONE_NUMBER_ID: undefined })).toBeNull();
+    expect(loadWebhookConfig({ ...FULL_ENV, WHATSAPP_ACCESS_TOKEN: undefined })).toBeNull();
+  });
+});
+
+describe('loadVerifyToken', () => {
+  it('needs only the verify token, so Meta can check the webhook before the number exists', () => {
+    expect(loadVerifyToken({ WHATSAPP_VERIFY_TOKEN: 'verify-token' })).toBe('verify-token');
+  });
+
+  it('is null when the verify token is missing or empty', () => {
+    expect(loadVerifyToken({})).toBeNull();
+    expect(loadVerifyToken({ WHATSAPP_VERIFY_TOKEN: '' })).toBeNull();
   });
 });
