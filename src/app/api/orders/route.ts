@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
 import { isAdmin } from '@/lib/admin-auth';
+import { convertCartSequencesForOrder, stopCartSequencesForOrder } from '@/lib/cart-sequence/convert';
+import { describeError } from '@/lib/cart-sequence/redact';
 
 interface OrderItem {
   productId: string;
@@ -109,6 +111,18 @@ export async function PATCH(request: NextRequest) {
         { error: 'Order not found' },
         { status: 404 }
       );
+    }
+
+    // The status change already succeeded; a reminder update failure must not
+    // report it as failed.
+    try {
+      if (status === 'PAID' || status === 'SHIPPED' || status === 'DELIVERED') {
+        await convertCartSequencesForOrder(orderId);
+      } else if (status === 'CANCELLED') {
+        await stopCartSequencesForOrder(orderId);
+      }
+    } catch (err) {
+      console.error('WhatsApp reminder stop failed (admin status):', describeError(err));
     }
 
     return NextResponse.json({ success: true, order: result[0] });

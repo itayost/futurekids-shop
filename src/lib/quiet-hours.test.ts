@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'vitest';
-import { isQuietHours } from './quiet-hours';
+import { describe, expect, it, test } from 'vitest';
+import { isQuietHours, isWhatsAppQuietHours } from './quiet-hours';
 
 // Fixed instants; Israel is UTC+3 (IDT) in summer and UTC+2 (IST) in winter.
 
@@ -24,5 +24,19 @@ describe('isQuietHours', () => {
     expect(isQuietHours(new Date('2026-07-29T13:00:00Z'))).toBe(false); // Wed afternoon
     expect(isQuietHours(new Date('2026-08-02T13:00:00Z'))).toBe(false); // Sun afternoon
     expect(isQuietHours(new Date('2026-07-30T23:00:00Z'))).toBe(false); // Fri 02:00 (early morning)
+  });
+});
+
+describe('isWhatsAppQuietHours', () => {
+  it.each([
+    ['2026-12-08T20:59:00+02:00', false], // Tuesday evening
+    ['2026-12-08T21:00:00+02:00', true],
+    ['2026-12-09T07:59:00+02:00', true],
+    ['2026-12-09T08:00:00+02:00', false],
+    ['2026-12-11T16:00:00+02:00', true],  // Friday, Shabbat window
+    ['2026-12-12T21:29:00+02:00', true],  // Saturday night, both windows
+    ['2026-07-14T21:30:00+03:00', true],  // summer time
+  ])('isWhatsAppQuietHours(%s) is %s', (iso, expected) => {
+    expect(isWhatsAppQuietHours(new Date(iso))).toBe(expected);
   });
 });

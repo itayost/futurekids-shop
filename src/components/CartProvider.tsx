@@ -192,6 +192,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setItems([]);
   }, []);
 
+  // Swaps the whole cart (a reminder link restoring it). No tracking, no toast.
+  // Stable, so RestoreCart can depend on it in an effect.
+  const replaceCart = useCallback((next: CartItem[]) => {
+    setItems([...next]);
+  }, []);
+
   // Prices come from the catalog on every render, never from what was stored
   // with the item, and through the same function the checkout server uses.
   const moment = usePriceMoment();
@@ -209,6 +215,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
         removeItem,
         updateQuantity,
         clearCart,
+        replaceCart,
+        isLoaded,
         subtotal,
         bundleDiscount,
         bundleName,

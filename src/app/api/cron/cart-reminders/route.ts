@@ -77,7 +77,9 @@ export async function GET(request: NextRequest) {
     // Latest abandoned order per email; skip emails that purchased afterwards
     // and emails on the suppression list. orders.email is stored as typed by
     // the customer, while club_members.email is always lowercase, so every
-    // email comparison here must go through LOWER().
+    // email comparison here must go through LOWER(). Orders whose WhatsApp
+    // reminders are still running, or already reached the customer, get no
+    // reminder email; a series that ended without sending still gets one.
     const candidates =
       reminderBudget > 0
         ? await sql`
@@ -96,6 +98,17 @@ export async function GET(request: NextRequest) {
               AND NOT EXISTS (
                 SELECT 1 FROM club_members m
                 WHERE m.email = LOWER(o.email) AND m.unsubscribed_at IS NOT NULL
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM wa_cart_sequences s
+                WHERE s.order_id = o.id::text
+                  AND (
+                    s.status = 'active'
+                    OR EXISTS (
+                      SELECT 1 FROM wa_cart_sequence_messages msg
+                      WHERE msg.sequence_id = s.id AND msg.status = 'sent'
+                    )
+                  )
               )
             ORDER BY LOWER(o.email), o.created_at DESC
             LIMIT ${reminderBudget}
@@ -164,6 +177,8 @@ export async function GET(request: NextRequest) {
     // eligible once idle for 24h (updated_at moves only on real changes);
     // anyone who progressed into checkout after the cart's last change is
     // owned by the order path above; hard cap of one reminder per 7 days.
+    // A cart whose email already got a sent WhatsApp step in the last 7 days
+    // is skipped (dry_run steps do not count).
     let cartSent = 0;
     let cartSkipped = 0;
     const remaining = reminderBudget - sent;
@@ -179,6 +194,13 @@ export async function GET(request: NextRequest) {
               AND NOT EXISTS (
                 SELECT 1 FROM orders o
                 WHERE LOWER(o.email) = mc.email AND o.created_at >= mc.updated_at
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM wa_cart_sequence_messages msg
+                JOIN wa_cart_sequences s ON s.id = msg.sequence_id
+                WHERE LOWER(s.email) = mc.email
+                  AND msg.status = 'sent'
+                  AND msg.sent_at >= NOW() - interval '7 days'
               )
             LIMIT ${remaining}
           `

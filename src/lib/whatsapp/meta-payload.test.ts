@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import { parseMetaWebhook } from './meta-payload';
+
+const OWN_NUMBER_ID = '111';
+
+function envelope(messages: unknown[], phoneNumberId: string = OWN_NUMBER_ID) {
+  return {
+    object: 'whatsapp_business_account',
+    entry: [
+      {
+        id: '1',
+        changes: [
+          {
+            field: 'messages',
+            value: {
+              messaging_product: 'whatsapp',
+              metadata: { display_phone_number: '972500000000', phone_number_id: phoneNumberId },
+              messages,
+            },
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function textPayload({ phoneNumberId = OWN_NUMBER_ID, body = 'hello' } = {}) {
+  return envelope(
+    [{ from: '972541234567', id: 'wamid.TEXT', timestamp: '1757320000', type: 'text', text: { body } }],
+    phoneNumberId,
+  );
+}
+
+function statusPayload() {
+  return {
+    object: 'whatsapp_business_account',
+    entry: [
+      {
+        id: '1',
+        changes: [
+          {
+            field: 'messages',
+            value: {
+              messaging_product: 'whatsapp',
+              metadata: { display_phone_number: '1', phone_number_id: '2' },
+              statuses: [{ id: 'wamid.X', status: 'delivered', recipient_id: '972541234567' }],
+            },
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function imagePayload() {
+  return envelope([
+    { from: '972541234567', id: 'wamid.IMG', timestamp: '1757320001', type: 'image', image: { id: 'm1' } },
+  ]);
+}
+
+describe('parseMetaWebhook', () => {
+  it('extracts a text message with its id, sender, type and text', () => {
+    const [message] = parseMetaWebhook(textPayload({ body: 'הסר' }));
+    expect(message).toEqual({
+      wamid: 'wamid.TEXT',
+      from: '972541234567',
+      phoneNumberId: OWN_NUMBER_ID,
+      text: 'הסר',
+      messageType: 'text',
+    });
+  });
+
+  it('carries the receiving phone number id', () => {
+    expect(parseMetaWebhook(textPayload({ phoneNumberId: '111', body: 'הסר' }))[0].phoneNumberId).toBe('111');
+  });
+
+  it('returns nothing for a status-only callback', () => {
+    expect(parseMetaWebhook(statusPayload())).toEqual([]);
+  });
+
+  it('keeps an image message with empty text', () => {
+    expect(parseMetaWebhook(imagePayload())[0]).toMatchObject({ messageType: 'image', text: '' });
+  });
+
+  it('handles several messages across several entries and changes', () => {
+    const one = textPayload();
+    const body = { ...one, entry: [...one.entry, ...one.entry, ...one.entry] };
+    expect(parseMetaWebhook(body)).toHaveLength(3);
+  });
+
+  it('returns an empty array rather than throwing on junk', () => {
+    const junk = [null, undefined, 42, 'text', [], {}, { entry: 'not an array' }, { entry: [null, 5, 'x'] }];
+    for (const value of junk) {
+      expect(parseMetaWebhook(value)).toEqual([]);
+    }
+  });
+
+  it('skips a malformed message without dropping its valid siblings', () => {
+    const body = envelope([
+      null,
+      'junk',
+      { from: 5, id: 'wamid.BAD1', type: 'text' },
+      { from: '972541234567', type: 'text' },
+      { from: '972541234567', id: 'wamid.OK', type: 'text', text: { body: 'hi' } },
+    ]);
+    const parsed = parseMetaWebhook(body);
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0].wamid).toBe('wamid.OK');
+  });
+
+  it('skips messages when the metadata has no phone number id', () => {
+    const body = envelope([{ from: '972541234567', id: 'wamid.A', type: 'text', text: { body: 'x' } }]);
+    delete (body.entry[0].changes[0].value as Record<string, unknown>).metadata;
+    expect(parseMetaWebhook(body)).toEqual([]);
+  });
+
+  it('survives a text object whose body has the wrong type', () => {
+    const body = envelope([{ from: '972541234567', id: 'wamid.A', type: 'text', text: { body: 7 } }]);
+    expect(parseMetaWebhook(body)[0].text).toBe('');
+  });
+});
+
+describe('quick reply and interactive replies', () => {
+  const buttonMessage = (button: unknown, extra: Record<string, unknown> = {}) =>
+    envelope([{ id: 'wamid.BUTTON', from: '972541234567', type: 'button', button, ...extra }]);
+
+  it('reads the label of a tapped quick reply as the message text', () => {
+    const [message] = parseMetaWebhook(buttonMessage({ payload: 'הסרה מרשימה', text: 'הסרה מרשימה' }));
+    expect(message.text).toBe('הסרה מרשימה');
+    expect(message.messageType).toBe('button');
+  });
+
+  it('still prefers a real text body when both are present', () => {
+    const body = buttonMessage({ text: 'הסרה מרשימה' }, { text: { body: 'שלום' } });
+    expect(parseMetaWebhook(body)[0].text).toBe('שלום');
+  });
+
+  it('survives a button object with no text', () => {
+    expect(parseMetaWebhook(buttonMessage({ payload: 'x' }))[0].text).toBe('');
+  });
+
+  it('reads an interactive button reply title', () => {
+    const body = envelope([
+      {
+        id: 'wamid.INT',
+        from: '972541234567',
+        type: 'interactive',
+        interactive: { type: 'button_reply', button_reply: { id: 'b1', title: 'הסרה מרשימה' } },
+      },
+    ]);
+    expect(parseMetaWebhook(body)[0].text).toBe('הסרה מרשימה');
+  });
+});

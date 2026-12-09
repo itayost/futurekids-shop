@@ -1,8 +1,33 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 
-const db = vi.hoisted(() => ({ statements: [] as { text: string; values: unknown[] }[], coupon: null as unknown }));
+const db = vi.hoisted(() => ({
+  statements: [] as { text: string; values: unknown[] }[],
+  coupon: null as unknown,
+  failConsentUpdate: false,
+}));
 const icount = vi.hoisted(() => ({ items: [] as { name: string; price: number; quantity: number }[] }));
+const intake = vi.hoisted(() => ({
+  calls: [] as Record<string, unknown>[],
+  fail: false,
+  withdrawals: [] as { rawPhone: string; email: string }[],
+  failWithdraw: false,
+}));
+const rate = vi.hoisted(() => ({ allowed: true, calls: [] as Record<string, unknown>[] }));
+
+// after() needs a request scope that Vitest does not have. The mock keeps the
+// tasks, and checkout() runs them once the response is out.
+const deferred = vi.hoisted(() => ({ tasks: [] as (() => unknown)[] }));
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: (task: unknown) => {
+    deferred.tasks.push(typeof task === 'function' ? (task as () => unknown) : () => task);
+  },
+}));
+
+async function runAfterTasks() {
+  for (const task of deferred.tasks.splice(0)) await task();
+}
 
 vi.mock('@/lib/db', () => ({
   sql: async (strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -10,6 +35,9 @@ vi.mock('@/lib/db', () => ({
     db.statements.push({ text, values });
     if (text.includes('INSERT INTO orders')) return [{ id: 'order-1', created_at: 'now' }];
     if (text.includes('FROM coupons')) return db.coupon ? [db.coupon] : [];
+    if (text.includes('SET wa_reminder_consent') && db.failConsentUpdate) {
+      throw new Error('column "wa_reminder_consent" does not exist');
+    }
     return [];
   },
 }));
@@ -20,6 +48,29 @@ vi.mock('@/lib/icount', () => ({
     return { saleUrl: 'https://pay.example.test', saleUniqid: 'sale-1' };
   },
 }));
+
+vi.mock('@/lib/cart-sequence/intake', () => ({
+  startCartSequence: async (input: Record<string, unknown>) => {
+    intake.calls.push(input);
+    if (intake.fail) throw new Error('sequence store down');
+    return 'started';
+  },
+  withdrawCartSequenceConsent: async (rawPhone: string, email: string) => {
+    intake.withdrawals.push({ rawPhone, email });
+    if (intake.failWithdraw) throw new Error('sequence store down');
+    return 1;
+  },
+}));
+
+vi.mock('@/lib/rate-limit', () => ({
+  clientIp: () => '203.0.113.9',
+  rateLimitAllows: async (params: Record<string, unknown>) => {
+    rate.calls.push(params);
+    return rate.allowed;
+  },
+}));
+
+vi.mock('@/lib/cart-sequence/repository', () => ({ postgresCartSequenceRepository: {} }));
 
 import { POST } from './route';
 
@@ -36,12 +87,19 @@ const unit = (productId: string, quantity = 1) => ({ productId, name: 'ignored',
 const BOOKS = ['ai-book', 'encryption-book', 'algorithms-book'].map((id) => unit(id));
 const WORKBOOKS = ['ai-workbook', 'encryption-workbook', 'algorithms-workbook'].map((id) => unit(id));
 
-function checkout(items: unknown[], extra: Record<string, unknown> = {}) {
+function postCheckout(items: unknown[], extra: Record<string, unknown> = {}) {
   const body = {
     firstName: 'a', lastName: 'b', email: 'a@example.test', phone: '050', city: 'c', address: 'd',
     shippingMethod: 'pickup-point', items, ...extra,
   };
   return POST(new Request('http://localhost/api/checkout', { method: 'POST', body: JSON.stringify(body) }) as NextRequest);
+}
+
+// The response, after the work deferred past it has run.
+async function checkout(items: unknown[], extra: Record<string, unknown> = {}) {
+  const res = await postCheckout(items, extra);
+  await runAfterTasks();
+  return res;
 }
 
 // The `total` value handed to the orders INSERT, by its place in the statement.
@@ -51,9 +109,17 @@ const itemPrices = () =>
 const wroteOrder = () => db.statements.some((s) => s.text.includes('INSERT INTO orders'));
 
 beforeEach(() => {
+  deferred.tasks = [];
   db.statements = [];
   db.coupon = null;
+  db.failConsentUpdate = false;
   icount.items = [];
+  intake.calls = [];
+  intake.fail = false;
+  intake.withdrawals = [];
+  intake.failWithdraw = false;
+  rate.allowed = true;
+  rate.calls = [];
 });
 
 afterEach(() => vi.useRealTimers());
@@ -288,5 +354,127 @@ describe('POST /api/checkout free shipping', () => {
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ priceChanged: true, total: 120 });
     expect(wroteOrder()).toBe(false);
+  });
+});
+
+describe('POST /api/checkout WhatsApp reminder consent', () => {
+  const WHATSAPP_ENV: Record<string, string> = {
+    WHATSAPP_PHONE_NUMBER_ID: 'test-phone-id',
+    WHATSAPP_ACCESS_TOKEN: 'test-access-token',
+    WHATSAPP_APP_SECRET: 'test-app-secret',
+    WHATSAPP_VERIFY_TOKEN: 'test-verify-token',
+    WHATSAPP_CART_TEMPLATE_STEP1: 'step1',
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: DURING });
+    for (const [key, value] of Object.entries(WHATSAPP_ENV)) vi.stubEnv(key, value);
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  const orderInsert = () => db.statements.find((s) => s.text.includes('INSERT INTO orders'));
+  const consentUpdates = () => db.statements.filter((s) => s.text.includes('SET wa_reminder_consent'));
+  const paymentUrlReturned = async (res: Response) => {
+    expect(res.status).toBe(200);
+    expect(JSON.stringify(await res.json())).toContain('pay.example.test');
+  };
+
+  it('keeps the consent out of the orders INSERT, ticked or not', async () => {
+    for (const extra of [{ waReminderConsent: true }, { waReminderConsent: false }]) {
+      db.statements = [];
+      await checkout([unit('ai-book')], extra);
+      expect(orderInsert()?.text).not.toContain('wa_reminder_consent');
+    }
+  });
+
+  it('records the consent with its own UPDATE and starts a sequence with the order id and catalogue items', async () => {
+    await checkout([unit('ai-book', 2)], { waReminderConsent: true, phone: '0501234567' });
+    expect(consentUpdates()).toHaveLength(1);
+    expect(consentUpdates()[0].text).toContain('UPDATE orders SET wa_reminder_consent = true WHERE id =');
+    expect(consentUpdates()[0].values).toEqual(['order-1']);
+    expect(intake.calls).toHaveLength(1);
+    expect(intake.calls[0]).toMatchObject({
+      orderId: 'order-1',
+      consent: true,
+      rawPhone: '0501234567',
+      items: [{ productId: 'ai-book', quantity: 2 }],
+    });
+    expect(intake.calls[0].createdAt).toBeInstanceOf(Date);
+    expect(Number.isNaN((intake.calls[0].createdAt as Date).getTime())).toBe(false);
+    expect(intake.withdrawals).toEqual([]);
+  });
+
+  it('runs no consent UPDATE and starts nothing when the box is unticked or missing', async () => {
+    for (const extra of [{ waReminderConsent: false }, {}, { waReminderConsent: 'yes' }]) {
+      db.statements = [];
+      await checkout([unit('ai-book')], extra);
+      expect(consentUpdates()).toHaveLength(0);
+    }
+    expect(intake.calls).toHaveLength(0);
+  });
+
+  it('returns the payment URL before any reminder work runs', async () => {
+    const res = await postCheckout([unit('ai-book')], { waReminderConsent: true, phone: '0501234567' });
+    expect(consentUpdates()).toHaveLength(0);
+    expect(intake.calls).toHaveLength(0);
+    await paymentUrlReturned(res);
+
+    await runAfterTasks();
+
+    expect(consentUpdates()).toHaveLength(1);
+    expect(intake.calls).toHaveLength(1);
+  });
+
+  it('withdraws the consent for the same phone and email when the box is unticked', async () => {
+    await checkout([unit('ai-book')], { waReminderConsent: false, phone: '0501234567' });
+    expect(intake.withdrawals).toEqual([{ rawPhone: '0501234567', email: 'a@example.test' }]);
+  });
+
+  it('still returns the payment URL when withdrawing the consent throws, and logs no phone', async () => {
+    intake.failWithdraw = true;
+    await paymentUrlReturned(await checkout([unit('ai-book')], { waReminderConsent: false, phone: '0501234567' }));
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('0501234567');
+  });
+
+  it('still returns the payment URL when starting the sequence throws', async () => {
+    intake.fail = true;
+    await paymentUrlReturned(await checkout([unit('ai-book')], { waReminderConsent: true }));
+  });
+
+  it('still returns the payment URL, and starts nothing, when the consent UPDATE is rejected', async () => {
+    db.failConsentUpdate = true;
+    await paymentUrlReturned(await checkout([unit('ai-book')], { waReminderConsent: true }));
+    expect(intake.calls).toHaveLength(0);
+  });
+
+  it('records the consent but starts nothing when WhatsApp is not configured', async () => {
+    for (const key of Object.keys(WHATSAPP_ENV)) vi.stubEnv(key, '');
+    await paymentUrlReturned(await checkout([unit('ai-book')], { waReminderConsent: true }));
+    expect(consentUpdates()).toHaveLength(1);
+    expect(intake.calls).toHaveLength(0);
+    expect(rate.calls).toHaveLength(0);
+  });
+
+  it('allows 5 starts per IP per hour', async () => {
+    await checkout([unit('ai-book')], { waReminderConsent: true });
+    expect(rate.calls).toEqual([{ scope: 'wa-cart-start', ip: '203.0.113.9', limit: 5, windowSeconds: 3600 }]);
+  });
+
+  it('skips the start but keeps the order and the consent when the rate limit is reached', async () => {
+    rate.allowed = false;
+    const res = await checkout([unit('ai-book')], { waReminderConsent: true, phone: '0501234567' });
+    await paymentUrlReturned(res);
+    expect(intake.calls).toHaveLength(0);
+    expect(consentUpdates()).toHaveLength(1);
+    const logged = JSON.stringify(vi.mocked(console.info).mock.calls);
+    expect(logged).toContain('rate limited');
+    expect(logged).not.toContain('203.0.113.9');
+    expect(logged).not.toContain('0501234567');
   });
 });

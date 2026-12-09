@@ -1,6 +1,9 @@
+import { after } from 'next/server';
 import { sendOrderPurchaseEvent } from '@/lib/purchase-event';
 import { incrementCouponUsageForOrder } from '@/lib/coupon-usage';
 import { clearMemberCartForOrder } from '@/lib/member-cart';
+import { convertCartSequencesForOrder } from '@/lib/cart-sequence/convert';
+import { describeError } from '@/lib/cart-sequence/redact';
 
 // Everything that follows an order turning PAID. Called only by the request
 // that won the PENDING -> PAID transition, so each runs exactly once per order.
@@ -16,5 +19,13 @@ export function onOrderPaid(orderId: string, source: 'verify' | 'ipn'): void {
 
   clearMemberCartForOrder(orderId).catch((err: unknown) =>
     console.error(`Member cart cleanup failed (${source}):`, err)
+  );
+
+  // after() keeps the function alive until the reminders are stopped,
+  // instead of cutting the work off when the response returns.
+  after(() =>
+    convertCartSequencesForOrder(orderId).catch((err: unknown) =>
+      console.error(`WhatsApp reminder stop failed (${source}):`, describeError(err))
+    )
   );
 }

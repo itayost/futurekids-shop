@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { classifyOrderShipping, type OrderShipping } from '@/lib/preorder';
-import { Lock, Package, User, Users, MapPin, Phone, Mail, Calendar, ShoppingBag, ChevronDown, ChevronUp, Search, Trash2, Truck, Gift, Download, Ticket } from 'lucide-react';
+import { Lock, Package, User, Users, MapPin, Phone, Mail, Calendar, ShoppingBag, ChevronDown, ChevronUp, Search, Trash2, Truck, Gift, Download, Ticket, MessageCircle } from 'lucide-react';
 
 interface OrderItem {
   id: string;
@@ -307,6 +307,10 @@ export default function AdminPage() {
             <Link href="/admin/coupons" className="inline-flex items-center gap-1 font-bold text-gray-600 hover:text-[#545454]">
               <Ticket className="w-5 h-5" />
               קופונים
+            </Link>
+            <Link href="/admin/whatsapp" className="inline-flex items-center gap-1 font-bold text-gray-600 hover:text-[#545454]">
+              <MessageCircle className="w-5 h-5" />
+              וואטסאפ
             </Link>
             <button
               onClick={handleLogout}

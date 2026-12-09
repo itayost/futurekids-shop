@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
 import { createPaymentUrl } from '@/lib/icount';
 import { priceCart } from '@/lib/cart-pricing';
@@ -7,6 +7,12 @@ import { getProductById } from '@/lib/products';
 import { isCouponExcluded } from '@/lib/promo';
 import { isShippingMethod, shippingCostFor } from '@/lib/shipping';
 import { hashedUserData } from '@/lib/hashed-user';
+import { startCartSequence, withdrawCartSequenceConsent } from '@/lib/cart-sequence/intake';
+import { describeError } from '@/lib/cart-sequence/redact';
+import { postgresCartSequenceRepository } from '@/lib/cart-sequence/repository';
+import type { SequenceItem } from '@/lib/cart-sequence/store';
+import { clientIp as requestIp, rateLimitAllows } from '@/lib/rate-limit';
+import { loadWhatsAppConfig } from '@/lib/whatsapp/config';
 import type { Product } from '@/types';
 
 interface OrderItem {
@@ -37,6 +43,8 @@ interface CheckoutRequest {
   pickupPointName?: string;
   fbc?: string | null;
   fbp?: string | null;
+  // The checkout box asking for a WhatsApp reminder if the order is not finished.
+  waReminderConsent?: boolean;
 }
 
 // The name stored on order_items and printed on the iCount invoice. Pre-order
@@ -45,6 +53,72 @@ function orderLineName(product: Product): string {
   return product.preorder
     ? `${product.name} (רכישה מוקדמת - צפוי ב${product.preorder.shipsBy})`
     : product.name;
+}
+
+// The order's creation time, or the request time when the database hands back
+// something that is not a valid date.
+function orderCreatedAt(value: unknown, now: number): Date {
+  const created = new Date(value as string | number | Date);
+  return Number.isNaN(created.getTime()) ? new Date(now) : created;
+}
+
+// Reminder series one IP can start in an hour. The order itself is never limited.
+const WA_START_LIMIT = { scope: 'wa-cart-start', limit: 5, windowSeconds: 3600 };
+
+interface ReminderChoice {
+  ip: string;
+  orderId: string;
+  orderCreatedAt: unknown;
+  body: CheckoutRequest;
+  items: SequenceItem[];
+  now: number;
+}
+
+// The box was ticked. The consent is its own statement, so a database without
+// the WhatsApp column or tables only loses the reminder, never the order.
+// Nothing here may reach the response: every failure is logged and swallowed.
+async function startWhatsAppReminder(choice: ReminderChoice): Promise<void> {
+  const { orderId, body } = choice;
+  try {
+    await sql`UPDATE orders SET wa_reminder_consent = true WHERE id = ${orderId}`;
+    if (loadWhatsAppConfig() === null) {
+      console.info(`[checkout] WhatsApp reminder for order ${orderId}: not configured`);
+      return;
+    }
+    if (!(await rateLimitAllows({ ...WA_START_LIMIT, ip: choice.ip }))) {
+      console.info(`[checkout] WhatsApp reminder for order ${orderId}: rate limited`);
+      return;
+    }
+    const outcome = await startCartSequence(
+      {
+        orderId,
+        rawPhone: body.phone,
+        email: body.email.trim().toLowerCase(),
+        firstName: body.firstName.trim(),
+        items: choice.items,
+        consent: true,
+        createdAt: orderCreatedAt(choice.orderCreatedAt, choice.now),
+      },
+      { repository: postgresCartSequenceRepository }
+    );
+    console.info(`[checkout] WhatsApp reminder for order ${orderId}: ${outcome}`);
+  } catch (error) {
+    console.error(`[checkout] WhatsApp reminder not started for order ${orderId}: ${describeError(error)}`);
+  }
+}
+
+// The box was unticked: a series running for this phone and email loses its consent.
+async function withdrawWhatsAppReminder({ orderId, body }: ReminderChoice): Promise<void> {
+  try {
+    const cancelled = await withdrawCartSequenceConsent(body.phone, body.email, {
+      repository: postgresCartSequenceRepository,
+    });
+    if (cancelled > 0) {
+      console.info(`[checkout] WhatsApp reminder cancelled at order ${orderId}: consent withdrawn`);
+    }
+  } catch (error) {
+    console.error(`[checkout] WhatsApp consent withdrawal failed at order ${orderId}: ${describeError(error)}`);
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -162,6 +236,9 @@ export async function POST(request: NextRequest) {
     // Get PayPage ID from environment
     const paypageId = parseInt(process.env.ICOUNT_PAYPAGE_ID || '6');
 
+    // Only an explicit true counts as consent.
+    const waReminderConsent = body.waReminderConsent === true;
+
     // Step 1: Create order in database with PENDING status
     const orderResult = await sql`
       INSERT INTO orders (email, first_name, last_name, phone, address, city, street, house_number, apartment, total, status, shipping_method, shipping_cost, pickup_point_code, pickup_point_name, bundle_discount, bundle_name, coupon_code, coupon_discount, fb_click_id, fb_browser_id, client_ip, client_ua)
@@ -178,6 +255,20 @@ export async function POST(request: NextRequest) {
         VALUES (${order.id}, ${item.productId}, ${item.name}, ${item.quantity}, ${item.price})
       `;
     }
+
+    // Neither path can throw or touch the checkout response or the payment flow.
+    // after() runs it once the response is out, so the buyer never waits on it.
+    const reminderChoice: ReminderChoice = {
+      ip: requestIp(request),
+      orderId: String(order.id),
+      orderCreatedAt: order.created_at,
+      body,
+      items: lineItems.map((l) => ({ productId: l.productId, quantity: l.quantity })),
+      now,
+    };
+    after(() =>
+      waReminderConsent ? startWhatsAppReminder(reminderChoice) : withdrawWhatsAppReminder(reminderChoice)
+    );
 
     // Step 2: Generate iCount payment URL
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://www.kidcode.org.il';
