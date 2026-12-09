@@ -117,13 +117,15 @@ async function processSequence(ctx: Context, sequence: DueSequence): Promise<voi
     ctx.summary.expired += 1;
     return deps.repository.finish(id, 'expired', 'expired');
   }
-  if (await deps.repository.hasPaidOrderSince(sequence.email, phoneMatchKeys(sequence.phone), sequence.createdAt)) {
-    return stop(ctx, id, 'converted', 'paid order found');
-  }
-  if (await deps.isOptedOut(sequence.phone)) return stop(ctx, id, 'opted_out', 'opted out');
-  if (await deps.repository.isEmailUnsubscribed(sequence.email)) {
-    return stop(ctx, id, 'opted_out', 'email unsubscribed');
-  }
+  // Independent reads, so they run together; the order below still decides the reason.
+  const [paid, optedOut, unsubscribed] = await Promise.all([
+    deps.repository.hasPaidOrderSince(sequence.email, phoneMatchKeys(sequence.phone), sequence.createdAt),
+    deps.isOptedOut(sequence.phone),
+    deps.repository.isEmailUnsubscribed(sequence.email),
+  ]);
+  if (paid) return stop(ctx, id, 'converted', 'paid order found');
+  if (optedOut) return stop(ctx, id, 'opted_out', 'opted out');
+  if (unsubscribed) return stop(ctx, id, 'opted_out', 'email unsubscribed');
 
   const template = deps.templates[step - 1];
   if (!template) return deps.repository.finish(id, 'done', '');

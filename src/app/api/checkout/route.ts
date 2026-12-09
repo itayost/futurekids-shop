@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
 import { createPaymentUrl } from '@/lib/icount';
 import { priceCart } from '@/lib/cart-pricing';
@@ -66,7 +66,7 @@ function orderCreatedAt(value: unknown, now: number): Date {
 const WA_START_LIMIT = { scope: 'wa-cart-start', limit: 5, windowSeconds: 3600 };
 
 interface ReminderChoice {
-  request: NextRequest;
+  ip: string;
   orderId: string;
   orderCreatedAt: unknown;
   body: CheckoutRequest;
@@ -78,14 +78,14 @@ interface ReminderChoice {
 // the WhatsApp column or tables only loses the reminder, never the order.
 // Nothing here may reach the response: every failure is logged and swallowed.
 async function startWhatsAppReminder(choice: ReminderChoice): Promise<void> {
-  const { request, orderId, body } = choice;
+  const { orderId, body } = choice;
   try {
     await sql`UPDATE orders SET wa_reminder_consent = true WHERE id = ${orderId}`;
     if (loadWhatsAppConfig() === null) {
       console.info(`[checkout] WhatsApp reminder for order ${orderId}: not configured`);
       return;
     }
-    if (!(await rateLimitAllows({ ...WA_START_LIMIT, ip: requestIp(request) }))) {
+    if (!(await rateLimitAllows({ ...WA_START_LIMIT, ip: choice.ip }))) {
       console.info(`[checkout] WhatsApp reminder for order ${orderId}: rate limited`);
       return;
     }
@@ -257,19 +257,18 @@ export async function POST(request: NextRequest) {
     }
 
     // Neither path can throw or touch the checkout response or the payment flow.
+    // after() runs it once the response is out, so the buyer never waits on it.
     const reminderChoice: ReminderChoice = {
-      request,
+      ip: requestIp(request),
       orderId: String(order.id),
       orderCreatedAt: order.created_at,
       body,
       items: lineItems.map((l) => ({ productId: l.productId, quantity: l.quantity })),
       now,
     };
-    if (waReminderConsent) {
-      await startWhatsAppReminder(reminderChoice);
-    } else {
-      await withdrawWhatsAppReminder(reminderChoice);
-    }
+    after(() =>
+      waReminderConsent ? startWhatsAppReminder(reminderChoice) : withdrawWhatsAppReminder(reminderChoice)
+    );
 
     // Step 2: Generate iCount payment URL
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://www.kidcode.org.il';

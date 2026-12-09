@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
 import { isAdmin, unauthorized } from '@/lib/admin-auth';
+import { describeError } from '@/lib/cart-sequence/redact';
 import type { SequenceStatus } from '@/lib/cart-sequence/store';
 import type {
   AdminWhatsappStats,
@@ -89,7 +90,7 @@ export async function GET() {
     const optOuts = optOutRows.map(mapOptOut);
     return NextResponse.json({ stats: computeStats(sequences), sequences, optOuts });
   } catch (error) {
-    console.error('Admin WhatsApp list error:', error instanceof Error ? error.message : 'unknown error');
+    console.error('Admin WhatsApp list error:', describeError(error));
     return NextResponse.json({ error: 'שגיאה בטעינת נתוני הוואטסאפ' }, { status: 500 });
   }
 }

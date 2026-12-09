@@ -25,14 +25,14 @@ interface GraphResponse {
   error?: { code?: number; message?: string };
 }
 
+/** A slow Meta call must not outlive the cron's maxDuration. */
+const SEND_TIMEOUT_MS = 15_000;
+
 /**
  * Thrown for any failed send. `code` is the Graph error code when Meta
  * supplied one, otherwise null. Messages never contain the recipient number
  * or the access token.
  */
-/** A slow Meta call must not outlive the cron's maxDuration. */
-const SEND_TIMEOUT_MS = 15_000;
-
 export class WhatsAppSendError extends Error {
   readonly code: number | null;
 

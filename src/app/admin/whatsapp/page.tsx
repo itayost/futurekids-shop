@@ -38,7 +38,6 @@ function formatDateTime(iso: string): string {
 
 export default function WhatsappAdminPage() {
   const [data, setData] = useState<AdminWhatsappPayload | null>(null);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -54,8 +53,6 @@ export default function WhatsappAdminPage() {
         }
       } catch {
         setError(LOAD_ERROR);
-      } finally {
-        setLoading(false);
       }
     };
     load();
@@ -81,10 +78,10 @@ export default function WhatsappAdminPage() {
           </Link>
         </div>
 
-        {loading ? (
+        {error ? (
+          <p className="text-center text-red-600 font-bold">{error}</p>
+        ) : !data ? (
           <p className="text-center text-gray-500 font-bold">טוען...</p>
-        ) : error || !data ? (
-          <p className="text-center text-red-600 font-bold">{error ?? LOAD_ERROR}</p>
         ) : (
           <>
             <div className="grid grid-cols-3 gap-3 mb-2">

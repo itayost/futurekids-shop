@@ -15,6 +15,20 @@ const intake = vi.hoisted(() => ({
 }));
 const rate = vi.hoisted(() => ({ allowed: true, calls: [] as Record<string, unknown>[] }));
 
+// after() needs a request scope that Vitest does not have. The mock keeps the
+// tasks, and checkout() runs them once the response is out.
+const deferred = vi.hoisted(() => ({ tasks: [] as (() => unknown)[] }));
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: (task: unknown) => {
+    deferred.tasks.push(typeof task === 'function' ? (task as () => unknown) : () => task);
+  },
+}));
+
+async function runAfterTasks() {
+  for (const task of deferred.tasks.splice(0)) await task();
+}
+
 vi.mock('@/lib/db', () => ({
   sql: async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join('?');
@@ -73,12 +87,19 @@ const unit = (productId: string, quantity = 1) => ({ productId, name: 'ignored',
 const BOOKS = ['ai-book', 'encryption-book', 'algorithms-book'].map((id) => unit(id));
 const WORKBOOKS = ['ai-workbook', 'encryption-workbook', 'algorithms-workbook'].map((id) => unit(id));
 
-function checkout(items: unknown[], extra: Record<string, unknown> = {}) {
+function postCheckout(items: unknown[], extra: Record<string, unknown> = {}) {
   const body = {
     firstName: 'a', lastName: 'b', email: 'a@example.test', phone: '050', city: 'c', address: 'd',
     shippingMethod: 'pickup-point', items, ...extra,
   };
   return POST(new Request('http://localhost/api/checkout', { method: 'POST', body: JSON.stringify(body) }) as NextRequest);
+}
+
+// The response, after the work deferred past it has run.
+async function checkout(items: unknown[], extra: Record<string, unknown> = {}) {
+  const res = await postCheckout(items, extra);
+  await runAfterTasks();
+  return res;
 }
 
 // The `total` value handed to the orders INSERT, by its place in the statement.
@@ -88,6 +109,7 @@ const itemPrices = () =>
 const wroteOrder = () => db.statements.some((s) => s.text.includes('INSERT INTO orders'));
 
 beforeEach(() => {
+  deferred.tasks = [];
   db.statements = [];
   db.coupon = null;
   db.failConsentUpdate = false;
@@ -395,6 +417,18 @@ describe('POST /api/checkout WhatsApp reminder consent', () => {
       expect(consentUpdates()).toHaveLength(0);
     }
     expect(intake.calls).toHaveLength(0);
+  });
+
+  it('returns the payment URL before any reminder work runs', async () => {
+    const res = await postCheckout([unit('ai-book')], { waReminderConsent: true, phone: '0501234567' });
+    expect(consentUpdates()).toHaveLength(0);
+    expect(intake.calls).toHaveLength(0);
+    await paymentUrlReturned(res);
+
+    await runAfterTasks();
+
+    expect(consentUpdates()).toHaveLength(1);
+    expect(intake.calls).toHaveLength(1);
   });
 
   it('withdraws the consent for the same phone and email when the box is unticked', async () => {

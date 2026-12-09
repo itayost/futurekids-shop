@@ -4,6 +4,7 @@ import type {
   DueSequence,
   StepClaim,
 } from './store';
+import { COOLDOWN_HOURS } from './steps';
 
 /*
  * Neon's HTTP driver has no multi-statement transactions, so every claim here
@@ -53,11 +54,10 @@ export const postgresCartSequenceRepository: CartSequenceRepository = {
   },
 
   async startedWithinCooldown(phone, now) {
-    // The interval matches COOLDOWN_HOURS in steps.ts.
     const rows = await sql`
       SELECT 1 FROM wa_cart_sequences
       WHERE phone = ${phone}
-        AND created_at > ${now}::timestamptz - interval '24 hours'
+        AND created_at > ${now}::timestamptz - make_interval(hours => ${COOLDOWN_HOURS}::int)
       LIMIT 1
     `;
     return rows.length > 0;

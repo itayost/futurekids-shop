@@ -41,34 +41,32 @@ export async function startCartSequence(
     items: input.items,
   };
 
-  const activeId = await repository.activeIdForPhone(e164);
-  if (activeId !== null) {
-    await repository.refresh(activeId, details);
-    console.log(`cart sequence ${activeId} refreshed for ${maskPhone(e164)}`);
-    return 'refreshed';
+  let activeId = await repository.activeIdForPhone(e164);
+  if (activeId === null) {
+    if (await repository.startedWithinCooldown(e164, input.createdAt)) return 'cooldown';
+
+    const newId = await repository.insert({
+      ...details,
+      phone: e164,
+      restoreToken: (deps.newToken ?? newRestoreToken)(),
+      consentText: CHECKOUT_CONSENT_TEXT,
+      createdAt: input.createdAt,
+      nextDueAt: firstDueAt(input.createdAt),
+    });
+    if (newId !== null) {
+      console.info(`cart sequence ${newId} started for ${maskPhone(e164)}`);
+      return 'started';
+    }
+
+    // A concurrent checkout for the same phone won the one-active-per-phone index.
+    activeId = await repository.activeIdForPhone(e164);
+    if (activeId === null) {
+      throw new Error('cart sequence insert conflicted but no active sequence exists');
+    }
   }
 
-  if (await repository.startedWithinCooldown(e164, input.createdAt)) return 'cooldown';
-
-  const newId = await repository.insert({
-    ...details,
-    phone: e164,
-    restoreToken: (deps.newToken ?? newRestoreToken)(),
-    consentText: CHECKOUT_CONSENT_TEXT,
-    createdAt: input.createdAt,
-    nextDueAt: firstDueAt(input.createdAt),
-  });
-  if (newId !== null) {
-    console.log(`cart sequence ${newId} started for ${maskPhone(e164)}`);
-    return 'started';
-  }
-
-  // A concurrent checkout for the same phone won the one-active-per-phone index.
-  const winnerId = await repository.activeIdForPhone(e164);
-  if (winnerId === null) {
-    throw new Error('cart sequence insert conflicted but no active sequence exists');
-  }
-  await repository.refresh(winnerId, details);
+  await repository.refresh(activeId, details);
+  console.info(`cart sequence ${activeId} refreshed for ${maskPhone(e164)}`);
   return 'refreshed';
 }
 

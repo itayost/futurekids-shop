@@ -21,10 +21,7 @@ export const EXPIRY_MS = 48 * HOUR;
 export const RETRY_DELAY_MS = 5 * MINUTE;
 export const MAX_ATTEMPTS = 3;
 
-/**
- * A phone that started a sequence this recently does not start another.
- * The repository hard-codes the same interval in SQL; keep them in step.
- */
+/** A phone that started a sequence this recently does not start another. */
 export const COOLDOWN_HOURS = 24;
 
 /** How long a restore link keeps working. */

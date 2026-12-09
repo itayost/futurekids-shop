@@ -34,17 +34,21 @@ function jerusalemParts(date: Date): { weekday: string; minutes: number } {
   };
 }
 
-export function isQuietHours(date: Date): boolean {
-  const { weekday, minutes } = jerusalemParts(date);
+function isShabbat({ weekday, minutes }: { weekday: string; minutes: number }): boolean {
   if (weekday === 'Fri') return minutes >= QUIET_START_MINUTES;
   if (weekday === 'Sat') return minutes < QUIET_END_MINUTES;
   return false;
 }
 
+export function isQuietHours(date: Date): boolean {
+  return isShabbat(jerusalemParts(date));
+}
+
 export function isWhatsAppQuietHours(date: Date): boolean {
-  if (isQuietHours(date)) return true;
-  const { minutes } = jerusalemParts(date);
+  const parts = jerusalemParts(date);
   return (
-    minutes >= WHATSAPP_NIGHT_START_MINUTES || minutes < WHATSAPP_NIGHT_END_MINUTES
+    isShabbat(parts) ||
+    parts.minutes >= WHATSAPP_NIGHT_START_MINUTES ||
+    parts.minutes < WHATSAPP_NIGHT_END_MINUTES
   );
 }
