@@ -89,3 +89,129 @@ describe('payment success page', () => {
     expect(view.getByLabelText('cart count').textContent).toBe('0');
   });
 });
+
+describe('payment success page while iCount has not confirmed yet', () => {
+  let verifyCalls: number;
+
+  // The verify route answers "pending" this many times, then confirms.
+  function verifyAnswers(pendingTimes: number) {
+    verifyCalls = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/payment/verify') {
+          verifyCalls += 1;
+          if (verifyCalls <= pendingTimes) {
+            return { ok: true, status: 202, json: async () => ({ success: false, pending: true }) };
+          }
+        }
+        return { ok: true, status: 200, json: async () => ({ success: true }) };
+      })
+    );
+  }
+
+  async function renderPage() {
+    const view = await act(async () =>
+      render(
+        <CartProvider>
+          <PaymentSuccessPage />
+          <CartCount />
+        </CartProvider>
+      )
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    return view;
+  }
+
+  it('asks again and shows the paid page once the receipt arrives', async () => {
+    verifyAnswers(2);
+
+    const view = await renderPage();
+
+    expect(verifyCalls).toBe(3);
+    expect(view.getByText('התשלום הושלם!')).toBeTruthy();
+    expect(view.getByLabelText('cart count').textContent).toBe('0');
+  });
+
+  it('tells the buyer the payment is being checked and keeps the cart when it never confirms', async () => {
+    verifyAnswers(Infinity);
+
+    const view = await renderPage();
+
+    expect(verifyCalls).toBe(5);
+    expect(view.getByText('התשלום בבדיקה')).toBeTruthy();
+    expect(view.queryByText('התשלום הושלם!')).toBeNull();
+    expect(view.getByLabelText('cart count').textContent).toBe('1');
+  });
+
+  it('keeps trying through a dropped connection and shows the paid page', async () => {
+    verifyCalls = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/payment/verify' && ++verifyCalls === 1) throw new TypeError('Failed to fetch');
+        return { ok: true, status: 200, json: async () => ({ success: true }) };
+      })
+    );
+
+    const view = await renderPage();
+
+    expect(verifyCalls).toBe(2);
+    expect(view.getByText('התשלום הושלם!')).toBeTruthy();
+  });
+
+  it('treats a server error page as not confirmed yet, never as a failed payment', async () => {
+    verifyCalls = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/payment/verify') {
+          verifyCalls += 1;
+          return {
+            ok: false,
+            status: 504,
+            json: async () => {
+              throw new SyntaxError('Unexpected token <');
+            },
+          };
+        }
+        return { ok: true, status: 200, json: async () => ({ success: true }) };
+      })
+    );
+
+    const view = await renderPage();
+
+    expect(verifyCalls).toBe(5);
+    expect(view.getByText('התשלום בבדיקה')).toBeTruthy();
+    expect(view.getByRole('button', { name: 'לבדוק שוב' })).toBeTruthy();
+  });
+
+  it('says the order number is missing, without asking the server, when iCount sent none back', async () => {
+    verifyAnswers(0);
+    paymentReturn.delete('orderId');
+
+    try {
+      const view = await renderPage();
+
+      expect(view.getByText('מספר הזמנה חסר')).toBeTruthy();
+      expect(verifyCalls).toBe(0);
+    } finally {
+      paymentReturn.set('orderId', 'order-1');
+    }
+  });
+
+  it('checks again when the buyer asks to', async () => {
+    verifyAnswers(5);
+    const view = await renderPage();
+
+    await act(async () => {
+      view.getByRole('button', { name: 'לבדוק שוב' }).click();
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+
+    expect(verifyCalls).toBe(6);
+    expect(view.getByText('התשלום הושלם!')).toBeTruthy();
+  });
+});

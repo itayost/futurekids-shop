@@ -1,57 +1,52 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
+import type { PaymentConfirmation } from '@/lib/payment-confirmation';
 
-const convert = vi.hoisted(() => ({ fn: vi.fn<(id: string) => Promise<number>>(async () => 0) }));
+const ORDER_ID = '3f1c2a4e-8b7d-4c6a-9e2f-1a2b3c4d5e6f';
 
-// after() needs a request scope that Vitest does not have. The mock keeps the
-// tasks so a test can run them once the response is out.
-const deferred = vi.hoisted(() => ({ tasks: [] as (() => unknown)[] }));
-vi.mock('next/server', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('next/server')>()),
-  after: (task: unknown) => {
-    deferred.tasks.push(typeof task === 'function' ? (task as () => unknown) : () => task);
-  },
-}));
-
-async function runAfterTasks() {
-  for (const task of deferred.tasks.splice(0)) await task();
-}
-
-const db = vi.hoisted(() => ({
-  status: 'PENDING' as 'PENDING' | 'PAID',
+const state = vi.hoisted(() => ({
   itemsFail: false,
+  allowed: true,
+  confirmation: { kind: 'confirmed', receipt: 'invrec:1042' } as PaymentConfirmation | Error,
+  confirmCalls: [] as string[],
+  paidEvents: [] as string[],
 }));
 
 vi.mock('@/lib/db', () => ({
   sql: async (strings: TemplateStringsArray) => {
     const text = strings.join('?');
-    if (text.includes('UPDATE orders')) {
-      if (db.status !== 'PENDING') return [];
-      db.status = 'PAID';
-      return [{ id: 'order-1', status: 'PAID' }];
-    }
     if (text.includes('FROM order_items')) {
-      if (db.itemsFail) throw new Error('db down');
+      if (state.itemsFail) throw new Error('db down');
       return [{ product_id: 'ai-book', product_name: 'בינה מלאכותית לילדים', quantity: 2, price: '75.00' }];
     }
     if (text.includes('bundle_discount')) {
-      return [{ id: 'order-1', bundle_discount: '0.00', coupon_code: null, coupon_discount: '0.00', shipping_cost: '25.00' }];
+      return [{ id: ORDER_ID, bundle_discount: '0.00', coupon_code: null, coupon_discount: '0.00', shipping_cost: '25.00' }];
     }
-    if (text.includes('FROM orders')) return [{ id: 'order-1', status: db.status }];
-    return [];
+    throw new Error(`unexpected statement: ${text}`);
   },
 }));
 
-vi.mock('@/lib/purchase-event', () => ({ sendOrderPurchaseEvent: async () => {} }));
-vi.mock('@/lib/coupon-usage', () => ({ incrementCouponUsageForOrder: async () => {} }));
-vi.mock('@/lib/member-cart', () => ({ clearMemberCartForOrder: async () => {} }));
+vi.mock('@/lib/payment-confirmation', () => ({
+  confirmOrderPayment: async (orderId: string) => {
+    state.confirmCalls.push(orderId);
+    if (state.confirmation instanceof Error) throw state.confirmation;
+    return state.confirmation;
+  },
+}));
 
-vi.mock('@/lib/cart-sequence/convert', () => ({ convertCartSequencesForOrder: convert.fn }));
+vi.mock('@/lib/order-paid', () => ({
+  onOrderPaid: (orderId: string) => void state.paidEvents.push(orderId),
+}));
+
+vi.mock('@/lib/rate-limit', () => ({
+  clientIp: () => '203.0.113.7',
+  rateLimitAllows: async () => state.allowed,
+}));
 
 import { POST } from './route';
 
-const ORDER = {
-  id: 'order-1',
+const SUMMARY = {
+  id: ORDER_ID,
   items: [{ productId: 'ai-book', name: 'בינה מלאכותית לילדים', price: 75, quantity: 2 }],
   bundleDiscount: 0,
   couponCode: null,
@@ -59,66 +54,117 @@ const ORDER = {
   shipping: 25,
 };
 
-async function verify() {
+async function verify(body: unknown = { orderId: ORDER_ID }) {
   const res = await POST(
     new Request('http://localhost/api/payment/verify', {
       method: 'POST',
-      body: JSON.stringify({ orderId: 'order-1' }),
+      body: JSON.stringify(body),
     }) as NextRequest
   );
   return { status: res.status, body: await res.json() };
 }
 
 beforeEach(() => {
-  deferred.tasks = [];
-  db.status = 'PENDING';
-  db.itemsFail = false;
-  convert.fn.mockClear();
-  convert.fn.mockResolvedValue(0);
+  state.itemsFail = false;
+  state.allowed = true;
+  state.confirmation = { kind: 'confirmed', receipt: 'invrec:1042' };
+  state.confirmCalls = [];
+  state.paidEvents = [];
 });
 
 describe('POST /api/payment/verify', () => {
-  it('returns the order summary for the purchase event once the payment is confirmed', async () => {
+  it('returns the order summary once iCount confirms the payment', async () => {
     const { status, body } = await verify();
+
     expect(status).toBe(200);
-    expect(body).toMatchObject({ success: true, order: ORDER });
+    expect(body).toMatchObject({ success: true, orderId: ORDER_ID, status: 'PAID', order: SUMMARY });
+    expect(state.confirmCalls).toEqual([ORDER_ID]);
+    expect(state.paidEvents).toEqual([ORDER_ID]);
   });
 
-  it('returns the summary when the IPN already marked the order paid', async () => {
-    db.status = 'PAID';
-    const { body } = await verify();
-    expect(body).toMatchObject({ success: true, alreadyPaid: true, order: ORDER });
+  // The hole this route used to have: an order id alone marked it paid.
+  it('does not report payment when iCount has no receipt for the order', async () => {
+    state.confirmation = { kind: 'unconfirmed' };
+
+    const { status, body } = await verify();
+
+    expect(status).toBe(202);
+    expect(body).toEqual({ success: false, pending: true });
+    expect(state.paidEvents).toEqual([]);
+  });
+
+  it('ignores payment references sent by the browser', async () => {
+    state.confirmation = { kind: 'unconfirmed' };
+
+    const { body } = await verify({ orderId: ORDER_ID, paymentId: 'from-browser', docId: 'from-browser' });
+
+    expect(body).toEqual({ success: false, pending: true });
+  });
+
+  it('returns the summary when the order was already confirmed', async () => {
+    state.confirmation = { kind: 'already_paid' };
+
+    const { status, body } = await verify();
+
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ success: true, alreadyPaid: true, order: SUMMARY });
+    expect(state.paidEvents).toEqual([]);
   });
 
   it('still confirms the payment when the summary cannot be loaded', async () => {
-    db.itemsFail = true;
+    state.itemsFail = true;
+
     const { status, body } = await verify();
+
     expect(status).toBe(200);
     expect(body).toMatchObject({ success: true, order: null });
   });
 
-  it('stops the cart reminders after the response when it wins the transition', async () => {
-    await verify();
-    expect(convert.fn).not.toHaveBeenCalled();
-    await runAfterTasks();
-    expect(convert.fn).toHaveBeenCalledWith('order-1');
+  it('answers 404 for an unknown order', async () => {
+    state.confirmation = { kind: 'not_found' };
+
+    const { status } = await verify();
+
+    expect(status).toBe(404);
   });
 
-  it('still answers success when stopping the reminders fails', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-    convert.fn.mockRejectedValue(new Error('db down'));
+  it('refuses an order that is no longer pending', async () => {
+    state.confirmation = { kind: 'not_pending', status: 'CANCELLED' };
+
     const { status, body } = await verify();
-    expect(status).toBe(200);
-    expect(body).toMatchObject({ success: true });
-    await runAfterTasks();
-    expect(logged).toHaveBeenCalledWith('WhatsApp reminder stop failed (verify):', 'db down');
-    logged.mockRestore();
+
+    expect(status).toBe(400);
+    expect(body.success).not.toBe(true);
   });
 
-  it('does not touch the reminders when the IPN already won the transition', async () => {
-    db.status = 'PAID';
-    await verify();
-    await runAfterTasks();
-    expect(convert.fn).not.toHaveBeenCalled();
+  it('asks the page to try again when iCount cannot be reached', async () => {
+    state.confirmation = new Error('iCount API error: 502');
+
+    const { status, body } = await verify();
+
+    expect(status).toBe(503);
+    expect(body).toMatchObject({ success: false, pending: true });
+  });
+
+  it('rejects an order id that is not a uuid without asking iCount', async () => {
+    const { status } = await verify({ orderId: "1' OR '1'='1" });
+
+    expect(status).toBe(400);
+    expect(state.confirmCalls).toEqual([]);
+  });
+
+  it('rejects a missing order id', async () => {
+    const { status } = await verify({});
+
+    expect(status).toBe(400);
+  });
+
+  it('limits how often one address can ask, without asking iCount', async () => {
+    state.allowed = false;
+
+    const { status } = await verify();
+
+    expect(status).toBe(429);
+    expect(state.confirmCalls).toEqual([]);
   });
 });
