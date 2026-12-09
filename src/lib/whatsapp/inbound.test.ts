@@ -45,7 +45,9 @@ describe('handleInboundMessage', () => {
   });
 
   it('exposes the exact confirmation text', () => {
-    expect(OPT_OUT_CONFIRMATION).toBe('הוסרת מרשימת התפוצה של KidCode ולא יישלחו אליך יותר הודעות שיווקיות.');
+    expect(OPT_OUT_CONFIRMATION).toBe(
+      'הסרנו אותך מהרשימה. לא יישלחו אליך יותר הודעות שיווקיות מ-KidCode, לא בוואטסאפ ולא במייל.',
+    );
   });
 
   it('ignores a message sent to another number', async () => {

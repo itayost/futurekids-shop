@@ -1,1 +1,1 @@
-export const CHECKOUT_CONSENT_TEXT = 'שלחו לי תזכורת בוואטסאפ אם לא אסיים את ההזמנה';
+export const CHECKOUT_CONSENT_TEXT = 'שלחו לי תזכורות בוואטסאפ על ההזמנה שלי';

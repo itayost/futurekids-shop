@@ -7,7 +7,7 @@ import type { InboundMessage } from './meta-payload';
 // Marketing only: support replies still come from this number, and Stage 1
 // has no way to join WhatsApp again.
 export const OPT_OUT_CONFIRMATION =
-  'הוסרת מרשימת התפוצה של KidCode ולא יישלחו אליך יותר הודעות שיווקיות.';
+  'הסרנו אותך מהרשימה. לא יישלחו אליך יותר הודעות שיווקיות מ-KidCode, לא בוואטסאפ ולא במייל.';
 
 export type InboundOutcome =
   | 'other-number'

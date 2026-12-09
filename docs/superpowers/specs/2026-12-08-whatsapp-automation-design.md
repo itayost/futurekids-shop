@@ -108,7 +108,10 @@ The user picked 1.
 
 A checkbox under the phone field, ticked by default:
 
-> שלחו לי תזכורת בוואטסאפ אם לא אסיים את ההזמנה
+> שלחו לי תזכורות בוואטסאפ על ההזמנה שלי
+
+The phone field's label is "טלפון נייד", since only a mobile gets reminders, and
+the email field has the hint "אישור ההזמנה יישלח לכתובת הזאת".
 
 The checkout request carries `waReminderConsent: boolean`. The order row stores
 it in a new `orders.wa_reminder_consent` column. When it is true and the phone
@@ -121,13 +124,19 @@ list.
 
 ### Club popup (`src/components/ClubPopup.tsx`, `src/app/api/club/subscribe/route.ts`)
 
-An optional phone field under the email field, with a line under it in the
-style of the existing email consent line:
+An optional phone field under the email field, with the placeholder
+"נייד לוואטסאפ (לא חובה)" and a line under it:
 
-> מוסיפים טלפון? נשלח לכם מבצעים וספרים חדשים בוואטסאפ. אפשר להסיר בכל עת.
+> מבצעים וספרים חדשים ישירות לוואטסאפ. אפשר להסיר בכל עת.
+
+The email placeholder becomes "כתובת מייל" (right-aligned; the typed address
+stays left to right). The consent line under the button becomes:
+
+> ההצטרפות כוללת קבלת דיוור מ-KidCode במייל, וגם בוואטסאפ אם הוספתם מספר. אפשר להסיר בכל עת.
 
 Email stays required; the phone is optional. If a phone is given it must be an
-Israeli mobile, and the popup shows a Hebrew error otherwise. A valid phone
+Israeli mobile, and the popup shows "זה לא נראה כמו מספר נייד. אפשר לתקן, או
+להשאיר ריק." otherwise. A valid phone
 upserts a `wa_subscribers` row with the consent text shown and the time. A new
 sign-up with a phone that is on the do-not-message list clears it, because the
 person has just agreed again, as the email club already does for email.
@@ -201,6 +210,17 @@ button to the restore link, and a "הסרה מרשימה" quick reply. The step 
 is required; steps 2 and 3 are optional, and a missing one ends the sequence.
 The template names live in environment variables, as in the reference project's project.
 
+Template wording, drafted on the mockups on 9.12.2026 and waiting for the shop's
+approval, then Meta's. `{{1}}` is the first name; Meta rejects a body that starts
+or ends with a parameter, so the name always sits inside the text:
+
+- Step 1: "היי {{1}}, נראה שההזמנה שלך ב-KidCode נעצרה רגע לפני התשלום. הסל שמור בדיוק כמו שהשארת אותו, ואפשר להמשיך מאותה נקודה."
+- Step 2: "רק מוודאים שהכול בסדר, {{1}}. אם משהו נתקע בתשלום או שיש שאלה על הספרים, אפשר לענות להודעה הזאת ונחזור אליך. הסל שלך עדיין שמור."
+- Step 3: "תזכורת אחרונה מ-KidCode, {{1}}: הסל שלך עדיין מחכה, ואפשר להשלים את ההזמנה בלחיצה. אחרי ההודעה הזאת לא נשלח עוד תזכורות על ההזמנה."
+- URL button: "להשלמת ההזמנה". Quick reply: "הסרה מרשימה".
+
+Step 2 invites a reply, so the shop answers replies from the WhatsApp Business app.
+
 ### Payment confirmation (`src/app/api/payment/ipn/route.ts`, `src/app/api/payment/verify/route.ts`)
 
 Where each route sets an order to PAID, it also sets every `active` sequence
@@ -237,7 +257,8 @@ back to back.
   direction marks, emoji and polite words), or a tap on the "הסרה מרשימה"
   button, adds the phone to `wa_opt_outs`, stops its active sequence, and sends
   a short Hebrew confirmation as free text (allowed, because the customer has
-  just written).
+  just written): "הסרנו אותך מהרשימה. לא יישלחו אליך יותר הודעות שיווקיות
+  מ-KidCode, לא בוואטסאפ ולא במייל."
 - Delivery and read statuses are ignored at launch.
 
 **One refusal covers both channels.** A WhatsApp opt-out also unsubscribes the
