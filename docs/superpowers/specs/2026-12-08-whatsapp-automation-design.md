@@ -29,8 +29,10 @@ Success looks like this:
 
 ## Goals
 
-1. Up to three WhatsApp reminders to a person who submitted checkout, agreed to
-   reminders there, and has not paid.
+1. One WhatsApp reminder, 15 minutes after checkout, to a person who submitted
+   checkout, agreed to reminders there, and has not paid. The existing email
+   follows after 24 hours if they still have not paid. (Changed from up to three
+   reminders on 13.12.2026.)
 2. A phone field in the club popup that collects WhatsApp marketing consent.
 3. An admin area where the client writes a message, submits it to Meta, waits
    for approval, and sends it as a campaign to the WhatsApp list.
@@ -208,18 +210,25 @@ cron. A send that went out but whose recording failed is not retried (the refere
 Templates: one per step, Hebrew, MARKETING, body parameter the first name, a URL
 button to the restore link, and a "הסרה מרשימה" quick reply. The step 1 template
 is required; steps 2 and 3 are optional, and a missing one ends the sequence.
+Since 13.12.2026 only step 1 is used: `WHATSAPP_CART_TEMPLATE_STEP2` and `_STEP3`
+stay unset. The code for the later steps remains.
 The template names live in environment variables, as in the reference project's project.
 
-Template wording, drafted on the mockups on 9.12.2026 and waiting for the shop's
-approval, then Meta's. `{{1}}` is the first name; Meta rejects a body that starts
-or ends with a parameter, so the name always sits inside the text:
+Template wording, decided by the user on 13.12.2026 and waiting for the shop's
+approval, then Meta's. `{{1}}` is the first name. Meta rejects a body that starts
+or ends with a parameter, and the restore link is personal, so the link is the
+button and not part of the text. The first line ends with a smiling-face emoji
+(U+1F60A), left out here:
 
-- Step 1: "היי {{1}}, נראה שההזמנה שלך ב-KidCode נעצרה רגע לפני התשלום. הסל שמור בדיוק כמו שהשארת אותו, ואפשר להמשיך מאותה נקודה."
-- Step 2: "רק מוודאים שהכול בסדר, {{1}}. אם משהו נתקע בתשלום או שיש שאלה על הספרים, אפשר לענות להודעה הזאת ונחזור אליך. הסל שלך עדיין שמור."
-- Step 3: "תזכורת אחרונה מ-KidCode, {{1}}: הסל שלך עדיין מחכה, ואפשר להשלים את ההזמנה בלחיצה. אחרי ההודעה הזאת לא נשלח עוד תזכורות על ההזמנה."
-- URL button: "להשלמת ההזמנה". Quick reply: "הסרה מרשימה".
+> היי {{1}}, ראינו שהסל שלך ב-KidCode עדיין מחכה לך
+>
+> אם משהו נתקע בתשלום, או שיש לך שאלה על הספרים לפני שממשיכים – אפשר פשוט לענות להודעה הזאת ונעזור בשמחה.
+>
+> להשלמת ההזמנה בכל רגע שנוח לך, לוחצים על הכפתור:
 
-Step 2 invites a reply, so the shop answers replies from the WhatsApp Business app.
+URL button: "להשלמת ההזמנה". Quick reply: "הסרה מרשימה".
+
+The message invites a reply, so the shop answers replies from the WhatsApp Business app.
 
 ### Payment confirmation (`src/app/api/payment/ipn/route.ts`, `src/app/api/payment/verify/route.ts`)
 
@@ -305,9 +314,12 @@ New pages, linked from the admin header next to the members and coupons links:
 
 ### The existing email reminders
 
-- Phase 1 (unpaid orders): skip any order that has a WhatsApp sequence.
+- Phase 1 (unpaid orders, 24 hours after checkout): goes to everyone who has not
+  paid, including people who got the WhatsApp reminder. It skips anyone who
+  bought since, by the same email or phone and in any paid status, and sends one
+  email a week per customer, because every checkout attempt saves its own order.
 - Phase 2 (club members' saved carts): skip the email if a WhatsApp cart step
-  went to the same email in the last 7 days.
+  went to the same email in the last 7 days, so nobody gets a third reminder.
 
 ### Environment variables (names only)
 
@@ -387,11 +399,14 @@ phone in any log line.
 - Marketing consent is collected in the club popup.
 - Both features are built.
 - The client writes her own marketing messages, using a copy of the reference project's editor.
+- One WhatsApp reminder after 15 minutes, then the email after 24 hours, both to
+  the same person if they have not paid (13.12.2026).
 - Everything lives inside KidCode.
 
 ## My calls (correct any of these)
 
-- The reference project's timing: 15 minutes, 1 hour, 3 hours, 48-hour expiry, 24-hour cooldown.
+- The reference project's timing: 48-hour expiry, 24-hour cooldown. Its later steps
+  (1 hour, 3 hours) are not used.
 - Night quiet hours (21:00 to 08:00) for WhatsApp, on top of Shabbat, for
   reminders and campaigns alike.
 - One marketing audience at launch, no tags.

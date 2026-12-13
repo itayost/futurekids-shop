@@ -22,8 +22,8 @@ export const maxDuration = 300;
 // (deferred by Shabbat quiet hours or by a failed signup-time send), then
 // emails a one-time reminder for checkouts that were started but never paid.
 // A checkout attempt = an order stuck in PENDING/FAILED; the reminder goes
-// out once it is 24h-7d old, unless the customer completed a later purchase
-// or unsubscribed. All phases share the MAX_SENDS_PER_RUN email budget.
+// out once it is 24h-7d old, unless the customer has bought since, was already
+// reminded this week, or unsubscribed. All phases share the MAX_SENDS_PER_RUN email budget.
 export async function GET(request: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
   if (!cronSecret || request.headers.get('authorization') !== `Bearer ${cronSecret}`) {
@@ -74,12 +74,15 @@ export async function GET(request: NextRequest) {
     // volume the maxDuration window was sized for.
     const reminderBudget = MAX_SENDS_PER_RUN - welcomeSent - welcomeFailed;
 
-    // Latest abandoned order per email; skip emails that purchased afterwards
-    // and emails on the suppression list. orders.email is stored as typed by
-    // the customer, while club_members.email is always lowercase, so every
-    // email comparison here must go through LOWER(). Orders whose WhatsApp
-    // reminders are still running, or already reached the customer, get no
-    // reminder email; a series that ended without sending still gets one.
+    // Latest abandoned order per email, whether or not the customer also got
+    // the WhatsApp reminder. Skipped: emails on the suppression list (a "remove
+    // me" on WhatsApp lands there too); customers who bought since, matched by
+    // email or phone as the WhatsApp reminders do; and customers already
+    // reminded in the last 7 days, because every checkout attempt saves its own
+    // order. orders.email is stored as typed by the customer, while
+    // club_members.email is always lowercase, so every email comparison here
+    // must go through LOWER(). Phones are stored as typed too, so they are
+    // compared as digits without the 972 or 0 prefix; a blank one matches nobody.
     const candidates =
       reminderBudget > 0
         ? await sql`
@@ -92,23 +95,22 @@ export async function GET(request: NextRequest) {
               AND o.created_at BETWEEN NOW() - interval '7 days' AND NOW() - interval '24 hours'
               AND NOT EXISTS (
                 SELECT 1 FROM orders paid
-                WHERE LOWER(paid.email) = LOWER(o.email) AND paid.status = 'PAID'
-                  AND paid.created_at >= o.created_at
+                WHERE paid.status IN ('PAID', 'SHIPPED', 'DELIVERED')
+                  AND (paid.created_at >= o.created_at OR paid.paid_at >= o.created_at)
+                  AND (
+                    LOWER(paid.email) = LOWER(o.email)
+                    OR NULLIF(regexp_replace(regexp_replace(paid.phone, '[^0-9]', '', 'g'), '^(972)?0?', ''), '')
+                      = regexp_replace(regexp_replace(o.phone, '[^0-9]', '', 'g'), '^(972)?0?', '')
+                  )
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM orders reminded
+                WHERE LOWER(reminded.email) = LOWER(o.email)
+                  AND reminded.reminder_sent_at >= NOW() - interval '7 days'
               )
               AND NOT EXISTS (
                 SELECT 1 FROM club_members m
                 WHERE m.email = LOWER(o.email) AND m.unsubscribed_at IS NOT NULL
-              )
-              AND NOT EXISTS (
-                SELECT 1 FROM wa_cart_sequences s
-                WHERE s.order_id = o.id::text
-                  AND (
-                    s.status = 'active'
-                    OR EXISTS (
-                      SELECT 1 FROM wa_cart_sequence_messages msg
-                      WHERE msg.sequence_id = s.id AND msg.status = 'sent'
-                    )
-                  )
               )
             ORDER BY LOWER(o.email), o.created_at DESC
             LIMIT ${reminderBudget}
@@ -178,7 +180,8 @@ export async function GET(request: NextRequest) {
     // anyone who progressed into checkout after the cart's last change is
     // owned by the order path above; hard cap of one reminder per 7 days.
     // A cart whose email already got a sent WhatsApp step in the last 7 days
-    // is skipped (dry_run steps do not count).
+    // is skipped (dry_run steps do not count): that customer also gets the
+    // order email above, and a third reminder would be too many.
     let cartSent = 0;
     let cartSkipped = 0;
     const remaining = reminderBudget - sent;
