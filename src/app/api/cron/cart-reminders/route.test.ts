@@ -38,22 +38,32 @@ describe('cart reminders cron and WhatsApp', () => {
     );
   }
 
-  it('skips orders with a running or delivered WhatsApp series in the order reminder query', async () => {
+  async function orderReminderQuery() {
     const response = await run();
-    const body = await response.json();
-
-    const phase1 = db.statements.find(
+    expect(response.status).toBe(200);
+    const query = db.statements.find(
       (s) => s.text.includes('FROM orders o') && s.text.includes('DISTINCT ON')
     );
-    expect(response.status).toBe(200);
-    expect(body).toMatchObject({ sent: 0, cartSent: 0 });
-    expect(phase1).toBeDefined();
-    expect(phase1!.text).toContain('NOT EXISTS');
-    expect(phase1!.text).toContain('FROM wa_cart_sequences s');
-    expect(phase1!.text).toContain('s.order_id = o.id::text');
-    expect(phase1!.text).toContain("s.status = 'active'");
-    expect(phase1!.text).toContain('FROM wa_cart_sequence_messages msg');
-    expect(phase1!.text).toContain("msg.status = 'sent'");
+    expect(query).toBeDefined();
+    return query!.text;
+  }
+
+  it('emails unpaid orders whether or not the customer got a WhatsApp reminder', async () => {
+    expect(await orderReminderQuery()).not.toContain('wa_cart_sequence');
+  });
+
+  it('skips a customer who bought since, by email or phone, even once the order has shipped', async () => {
+    const query = await orderReminderQuery();
+    expect(query).toContain("paid.status IN ('PAID', 'SHIPPED', 'DELIVERED')");
+    expect(query).toContain('paid.created_at >= o.created_at OR paid.paid_at >= o.created_at');
+    expect(query).toContain('LOWER(paid.email) = LOWER(o.email)');
+    expect(query).toContain('regexp_replace(paid.phone');
+  });
+
+  it('sends one reminder to a customer with several unpaid orders', async () => {
+    const query = await orderReminderQuery();
+    expect(query).toContain('LOWER(reminded.email) = LOWER(o.email)');
+    expect(query).toContain("reminded.reminder_sent_at >= NOW() - interval '7 days'");
   });
 
   it('skips member carts whose email got a sent WhatsApp step in the last 7 days', async () => {
