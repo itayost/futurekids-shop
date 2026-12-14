@@ -49,6 +49,15 @@ export function fakeAdminServer(initial: AdminOrder[] = []) {
     calls: [] as Call[],
     // Answers this status once for the next matching request.
     failNext: null as { path: string; method: string; status: number } | null,
+    // Answers the next load of the orders late, with the orders as they are now.
+    held: null as Promise<void> | null,
+    holdNextLoad: () => {
+      let release = () => {};
+      server.held = new Promise((done) => {
+        release = done;
+      });
+      return () => release();
+    },
     changes: () => server.calls.filter((call) => call.method !== 'GET' && call.path !== '/api/admin/auth'),
   };
 
@@ -103,7 +112,13 @@ export function fakeAdminServer(initial: AdminOrder[] = []) {
       body: init.body ? JSON.parse(String(init.body)) : {},
     };
     server.calls.push(call);
-    return handle(call, url);
+    const response = handle(call, url);
+    if (server.held && call.method === 'GET' && call.path === '/api/orders') {
+      const held = server.held;
+      server.held = null;
+      await held;
+    }
+    return response;
   });
 
   return server;

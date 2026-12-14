@@ -29,7 +29,7 @@ export function OrderNextStep({ order, now, busy, onChange }: Props) {
         <OrderStatus order={order} now={now} />
       </div>
       <p className="text-[28px] font-black leading-tight text-ink-strong">{formatMoney(order.total)}</p>
-      <div>
+      <div className="empty:hidden">
         <PreorderTag order={order} />
       </div>
       {note && <p className="text-[15px] leading-normal">{note}</p>}

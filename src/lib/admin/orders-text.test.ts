@@ -71,7 +71,7 @@ test('itemsText lists titles and counts copies', () => {
       { productName: 'חידה! לכל המשפחה', quantity: 2 },
       { productName: 'סודות ההצפנה', quantity: 1 },
     ])
-  ).toBe('חידה! לכל המשפחה, 2 עותקים, סודות ההצפנה');
+  ).toBe('חידה! לכל המשפחה, 2\u00a0עותקים, סודות ההצפנה');
   expect(itemsText([])).toBe('אין פריטים רשומים');
 });
 

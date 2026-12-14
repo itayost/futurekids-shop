@@ -98,6 +98,35 @@ describe('the orders list', () => {
     expect(server.orders.find((o) => o.id === 'dana')?.status).toBe('PAID');
   });
 
+  it('notices an order that came in while another was being marked', async () => {
+    const server = open([dana]);
+    await screen.findByRole('heading', { name: 'הזמנה אחת לשליחה' });
+    server.orders = [yoav, ...server.orders];
+    fireEvent.click(screen.getByRole('button', { name: 'לסמן את ההזמנה של דנה כהן כנשלחה' }));
+    await waitFor(() => expect(names()).toHaveLength(1));
+    await waitFor(() => expect(names()[0]).toContain('יואב לוי'));
+    expect(screen.getByRole('heading', { name: 'הזמנה אחת לשליחה' })).toBeTruthy();
+  });
+
+  it('explains how to put back a single order after the last one was marked', async () => {
+    open([dana]);
+    fireEvent.click(await screen.findByRole('button', { name: 'לסמן את ההזמנה של דנה כהן כנשלחה' }));
+    expect(await screen.findByText('סימון בטעות? נכנסים להזמנה ומחזירים רק אותה.')).toBeTruthy();
+  });
+
+  it('does not let a slow load bring back an older state', async () => {
+    const server = open([dana, yoav]);
+    await screen.findByRole('heading', { name: '2 הזמנות לשליחה' });
+    const release = server.holdNextLoad();
+    fireEvent.click(screen.getByRole('button', { name: 'לסמן את ההזמנה של דנה כהן כנשלחה' }));
+    await waitFor(() => expect(names()).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: 'לסמן את ההזמנה של יואב לוי כנשלחה' }));
+    expect(await screen.findByText('אין הזמנות שמחכות לשליחה')).toBeTruthy();
+    release();
+    await new Promise((done) => setTimeout(done, 20));
+    expect(screen.getByText('אין הזמנות שמחכות לשליחה')).toBeTruthy();
+  });
+
   it('says when marking did not work and leaves the order waiting', async () => {
     const server = open([dana]);
     server.failNext = { path: '/api/orders', method: 'PATCH', status: 500 };

@@ -18,8 +18,14 @@ function Held({ count }: { count: number }) {
   );
 }
 
+interface Props {
+  queue: ShippingQueue;
+  // Orders were marked as sent a moment ago.
+  justSent: boolean;
+}
+
 // The day's first question: is there anything to send?
-export function ReadyCard({ queue }: { queue: ShippingQueue }) {
+export function ReadyCard({ queue, justSent }: Props) {
   const { readyCount, held } = queue;
 
   if (readyCount === 0) {
@@ -29,6 +35,7 @@ export function ReadyCard({ queue }: { queue: ShippingQueue }) {
           <CircleCheck aria-hidden className="h-6 w-6 shrink-0 text-done" />
           אין הזמנות שמחכות לשליחה
         </h2>
+        {justSent && <p className="text-[15px] leading-normal">סימון בטעות? נכנסים להזמנה ומחזירים רק אותה.</p>}
         <Held count={held.length} />
         {held.length > 0 && (
           <Link href="/admin/ship" className={`${TEXT} self-start`}>

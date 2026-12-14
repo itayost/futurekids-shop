@@ -63,6 +63,9 @@ export function OrdersProvider({ onSignedOut, children }: { onSignedOut: () => v
   const [notice, setNotice] = useState<Notice | null>(null);
   const [now, setNow] = useState(() => new Date());
   const loadedAt = useRef(0);
+  // Counts loads and changes. A load whose number is no longer the last one
+  // was read before something changed, so its answer is dropped.
+  const latest = useRef(0);
   const signedOut = useRef(onSignedOut);
   useEffect(() => {
     signedOut.current = onSignedOut;
@@ -78,13 +81,17 @@ export function OrdersProvider({ onSignedOut, children }: { onSignedOut: () => v
   }, []);
 
   const reload = useCallback(async () => {
+    latest.current += 1;
+    const mine = latest.current;
     try {
       const loaded = await guarded(fetchOrders());
+      if (mine !== latest.current) return;
       loadedAt.current = Date.now();
       setOrders(loaded);
       setNow(new Date());
       setLoadFailed(false);
     } catch (error) {
+      if (mine !== latest.current) return;
       console.error('Orders did not load:', error);
       setLoadFailed(true);
     }
@@ -100,23 +107,33 @@ export function OrdersProvider({ onSignedOut, children }: { onSignedOut: () => v
     return () => document.removeEventListener('visibilitychange', refresh);
   }, [reload]);
 
+  // Shows a saved change at once, then loads the list again: an order may have
+  // come in, or been changed elsewhere, since the last load.
+  const show = useCallback(
+    (update: (orders: AdminOrder[]) => AdminOrder[]) => {
+      setOrders((current) => current && update(current));
+      return reload();
+    },
+    [reload]
+  );
+
   const changeStatus = useCallback(
     async (ids: string[], status: OrderStatus, from?: OrderStatus) => {
       const changed = new Map((await guarded(patchOrders(ids, status, from))).map((order) => [order.id, order]));
-      setOrders((current) => current && current.map((order) => ({ ...order, ...changed.get(order.id) })));
-      // Someone else moved an order first: show where things really stand.
-      if (changed.size < ids.length) await reload();
+      const loaded = show((current) => current.map((order) => ({ ...order, ...changed.get(order.id) })));
+      // Someone else moved an order first: wait, to show where things really stand.
+      if (changed.size < ids.length) await loaded;
       return [...changed.keys()];
     },
-    [guarded, reload]
+    [guarded, show]
   );
 
   const removeOrder = useCallback(
     async (id: string) => {
       await guarded(deleteOrder(id));
-      setOrders((current) => current && current.filter((order) => order.id !== id));
+      void show((current) => current.filter((order) => order.id !== id));
     },
-    [guarded]
+    [guarded, show]
   );
 
   const downloadFile = useCallback(

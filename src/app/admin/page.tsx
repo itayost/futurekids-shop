@@ -37,7 +37,7 @@ function Found({ orders, onClear }: { orders: AdminOrder[]; onClear: () => void 
 }
 
 export default function OrdersPage() {
-  const { orders, queue, view, setView } = useOrders();
+  const { orders, queue, view, setView, notice } = useOrders();
 
   const content = () => {
     if (!orders || !queue) return null;
@@ -48,7 +48,7 @@ export default function OrdersPage() {
 
     return (
       <>
-        <ReadyCard queue={queue} />
+        <ReadyCard queue={queue} justSent={Boolean(notice?.undoIds?.length)} />
         <div className="flex flex-col gap-[18px] md:flex-row md:items-end">
           <div className="md:w-[440px]">
             <OrderSearch value={view.query} onChange={(query) => setView({ ...view, query })} />

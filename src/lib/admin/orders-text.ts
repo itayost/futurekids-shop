@@ -59,7 +59,8 @@ export function queueText(counts: Record<'delivery' | 'pickup-point' | 'other', 
   return `${kinds.map(({ count, one, many }) => some(count, one, many)).join(', ')}.`;
 }
 
-export const copiesText = (quantity: number) => (quantity === 1 ? 'עותק אחד' : `${quantity} עותקים`);
+// The number keeps to its word when the line breaks.
+export const copiesText = (quantity: number) => (quantity === 1 ? 'עותק אחד' : `${quantity}\u00a0עותקים`);
 
 export function itemsText(items: { productName: string; quantity: number }[]): string {
   if (items.length === 0) return 'אין פריטים רשומים';
