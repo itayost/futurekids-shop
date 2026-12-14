@@ -93,4 +93,4 @@ Each step ends with its tests green and a commit.
 - [x] The old screens and their addresses go.
 - [x] Club list, Excel file and popup.
 - [x] A walk through every screen in Chrome at 320, 390 and 1280 px with made-up data.
-- [ ] Review, then the pull request.
+- [x] Review, then the pull request.
