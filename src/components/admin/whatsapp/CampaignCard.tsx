@@ -6,6 +6,8 @@ interface CampaignCardProps {
   serverDryRun: boolean;
   /** The server holds sends back right now. */
   quiet: boolean;
+  /** The daily cap is used up, so the server sends nothing for now. */
+  capReached: boolean;
   /** A pause or resume of this campaign is running. */
   busy: boolean;
   onAction: (id: number, action: 'pause' | 'resume') => void;
@@ -15,6 +17,7 @@ const CARD = 'bg-white border-4 border-[#545454] rounded-xl p-4 hard-shadow spac
 const PILL = 'text-sm font-bold rounded-full px-3 py-0.5 border-2 border-[#545454]';
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#545454]';
 const UNKNOWN_EXPLANATION = 'לא התקבלה תשובה מ-Meta. לא נשלח שוב, כדי שאף אחד לא יקבל פעמיים.';
+const FAILED_EXPLANATION = 'שליחה נוספת של אותה הודעה תנסה שוב את מי שנכשל, חוץ ממי שהוסר מהרשימה.';
 
 const STATUS_PILL: Record<CampaignStatus, { text: string; tone: string }> = {
   sending: { text: 'בשליחה', tone: 'bg-green-100' },
@@ -39,17 +42,24 @@ function formatCreated(iso: string): string {
 }
 
 /** Why a sending campaign is not moving, most specific reason first; null when it is. */
-function waitingReason(campaign: CampaignRow, serverDryRun: boolean, quiet: boolean): string | null {
+function waitingReason({
+  campaign,
+  serverDryRun,
+  quiet,
+  capReached,
+}: Pick<CampaignCardProps, 'campaign' | 'serverDryRun' | 'quiet' | 'capReached'>): string | null {
   if (campaign.status !== 'sending') return null;
   if (!campaign.dryRun && serverDryRun) return 'מחכה: האתר במצב ניסיון.';
   if (campaign.dryRun && !serverDryRun) return 'קמפיין ניסיון שלא הסתיים. הוא לא ישלח ללקוחות.';
-  return quiet ? 'השליחה תמשיך אחרי שעות השקט.' : null;
+  if (quiet) return 'השליחה תמשיך אחרי שעות השקט.';
+  return capReached ? 'הגענו למכסה היומית. השליחה תמשיך אוטומטית כשיתפנה מקום.' : null;
 }
 
-export function CampaignCard({ campaign, serverDryRun, quiet, busy, onAction }: CampaignCardProps) {
+export function CampaignCard({ campaign, serverDryRun, quiet, capReached, busy, onAction }: CampaignCardProps) {
   const pill = STATUS_PILL[campaign.status];
   const { counts } = campaign;
-  const reason = waitingReason(campaign, serverDryRun, quiet);
+  const reason = waitingReason({ campaign, serverDryRun, quiet, capReached });
+  const canRetryFailed = campaign.status === 'done' && !campaign.dryRun && counts.failed > 0;
   const rows: Array<[string, number]> = [
     ['ממתינים', counts.waiting],
     campaign.dryRun ? ['ניסיון', counts.trial] : ['נשלחו', counts.sent],
@@ -92,6 +102,7 @@ export function CampaignCard({ campaign, serverDryRun, quiet, busy, onAction }: 
       <p className="text-xs text-gray-500">{`נוצר ב-${formatCreated(campaign.createdAt)}`}</p>
 
       {counts.unknown > 0 && <p className="text-sm text-gray-600">{UNKNOWN_EXPLANATION}</p>}
+      {canRetryFailed && <p className="text-sm text-gray-600">{FAILED_EXPLANATION}</p>}
       {campaign.note !== '' && <p className="text-sm font-bold text-gray-700">{campaign.note}</p>}
       {reason && <p className="text-sm font-bold text-amber-800">{reason}</p>}
     </article>

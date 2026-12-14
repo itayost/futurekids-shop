@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { CAMPAIGN_ERROR } from '@/lib/wa-marketing/campaign-api';
 import type { CampaignsPayload } from '@/lib/wa-marketing/types';
 
 const LIST_URL = '/api/admin/whatsapp/campaigns';
@@ -8,11 +9,18 @@ const REFRESH_MS = 15_000;
 export const LOAD_ERROR = 'שגיאה בטעינת הקמפיינים';
 export const LOGIN_HINT = 'יש להתחבר דרך עמוד האדמין';
 
+/** What a first load that failed says, by the status of the answer. */
+const FIRST_LOAD_ERROR: Readonly<Record<number, string>> = {
+  401: LOGIN_HINT,
+  503: CAMPAIGN_ERROR.notConfigured,
+};
+
 /**
- * The campaigns and the server's mode. While a campaign is sending it refreshes
- * itself. A refresh never overlaps the one before it, and a failed refresh keeps
- * the last list. A failed reload that the page asked for (after a change) is
- * shown as `stale`, and then the list is retried every 15 seconds until it works.
+ * The campaigns and the server's mode. While a campaign is sending, or finished
+ * minutes ago and may still get failure reports, it refreshes itself. A refresh
+ * never overlaps the one before it, and a failed refresh keeps the last list. A
+ * failed reload that the page asked for (after a change) is shown as `stale`,
+ * and then the list is retried every 15 seconds until it works.
  */
 export function useCampaignList() {
   const [payload, setPayload] = useState<CampaignsPayload | null>(null);
@@ -48,8 +56,8 @@ export function useCampaignList() {
     } catch (failure) {
       if (!alive.current) return;
       if (!hasPayload.current) {
-        const unauthorized = failure instanceof Error && failure.cause === 401;
-        setError(unauthorized ? LOGIN_HINT : LOAD_ERROR);
+        const status = failure instanceof Error && typeof failure.cause === 'number' ? failure.cause : 0;
+        setError(FIRST_LOAD_ERROR[status] ?? LOAD_ERROR);
       } else if (asked) {
         setStale(true);
       }
@@ -73,8 +81,8 @@ export function useCampaignList() {
     };
   }, [load]);
 
-  const hasSending = payload?.campaigns.some((campaign) => campaign.status === 'sending') ?? false;
-  const refreshing = hasSending || stale;
+  const hasChanging = payload?.campaigns.some((c) => c.status === 'sending' || c.settling) ?? false;
+  const refreshing = hasChanging || stale;
   useEffect(() => {
     if (!refreshing) return;
     const timer = setInterval(() => void load(false), REFRESH_MS);

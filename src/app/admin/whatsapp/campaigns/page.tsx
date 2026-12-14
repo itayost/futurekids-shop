@@ -119,6 +119,7 @@ function CampaignsContent() {
                   campaign={campaign}
                   serverDryRun={payload.dryRun}
                   quiet={payload.quiet}
+                  capReached={payload.capReached}
                   busy={busyIds.has(campaign.id)}
                   onAction={changeCampaign}
                 />

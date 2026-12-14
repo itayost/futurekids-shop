@@ -15,18 +15,23 @@ function campaign(overrides: Partial<CampaignRow> = {}): CampaignRow {
     dryRun: false,
     note: '',
     createdAt: '2026-12-10T10:00:00.000Z',
+    settling: false,
     counts: { waiting: 5, sent: 7, trial: 0, failed: 0, unknown: 0, skipped: 2 },
     ...overrides,
   };
 }
 
-function setup(row: CampaignRow, extra: { serverDryRun?: boolean; quiet?: boolean; busy?: boolean } = {}) {
+function setup(
+  row: CampaignRow,
+  extra: { serverDryRun?: boolean; quiet?: boolean; capReached?: boolean; busy?: boolean } = {},
+) {
   const onAction = vi.fn();
   render(
     <CampaignCard
       campaign={row}
       serverDryRun={extra.serverDryRun ?? false}
       quiet={extra.quiet ?? false}
+      capReached={extra.capReached ?? false}
       busy={extra.busy ?? false}
       onAction={onAction}
     />,
@@ -118,6 +123,58 @@ describe('CampaignCard', () => {
     cleanup();
     setup(campaign({ status: 'paused', dryRun: false }), { serverDryRun: true, quiet: true });
     expect(screen.queryByText(/מחכה|השליחה תמשיך/)).toBeNull();
+  });
+
+  describe('when the daily cap is reached', () => {
+    const CAP = 'הגענו למכסה היומית. השליחה תמשיך אוטומטית כשיתפנה מקום.';
+
+    it('says why a sending campaign waits, in a real run and in a trial', () => {
+      setup(campaign(), { capReached: true });
+      expect(screen.getByText(CAP)).toBeTruthy();
+      cleanup();
+      setup(campaign({ dryRun: true }), { capReached: true, serverDryRun: true });
+      expect(screen.getByText(CAP)).toBeTruthy();
+    });
+
+    it('gives the more specific reason when there is one, and says nothing on a campaign that is not sending', () => {
+      setup(campaign(), { capReached: true, quiet: true });
+      expect(screen.getByText('השליחה תמשיך אחרי שעות השקט.')).toBeTruthy();
+      expect(screen.queryByText(CAP)).toBeNull();
+      cleanup();
+      setup(campaign(), { capReached: true, serverDryRun: true });
+      expect(screen.getByText('מחכה: האתר במצב ניסיון.')).toBeTruthy();
+      expect(screen.queryByText(CAP)).toBeNull();
+      cleanup();
+      for (const status of ['paused', 'done'] as const) {
+        setup(campaign({ status }), { capReached: true });
+        expect(screen.queryByText(CAP)).toBeNull();
+        cleanup();
+      }
+    });
+  });
+
+  describe('what another send does for the people who failed', () => {
+    const AGAIN = 'שליחה נוספת של אותה הודעה תנסה שוב את מי שנכשל, חוץ ממי שהוסר מהרשימה.';
+    const counts = { waiting: 0, sent: 7, trial: 0, failed: 2, unknown: 0, skipped: 0 };
+
+    it('is said once on a finished real campaign with failures', () => {
+      setup(campaign({ status: 'done', counts }));
+      expect(screen.getAllByText(AGAIN)).toHaveLength(1);
+    });
+
+    it('is not said without failures, on a trial, or before the campaign is finished', () => {
+      const rows = [
+        campaign({ status: 'done', counts: { ...counts, failed: 0 } }),
+        campaign({ status: 'done', dryRun: true, counts }),
+        campaign({ status: 'sending', counts }),
+        campaign({ status: 'paused', counts }),
+      ];
+      for (const row of rows) {
+        setup(row);
+        expect(screen.queryByText(AGAIN)).toBeNull();
+        cleanup();
+      }
+    });
   });
 
   it('shows when the campaign was created, in Israel time', () => {

@@ -3,7 +3,13 @@ import { isAdmin, unauthorized } from '@/lib/admin-auth';
 import { describeError } from '@/lib/cart-sequence/redact';
 import { isWhatsAppQuietHours } from '@/lib/quiet-hours';
 import { CAMPAIGN_ERROR, isPositiveSafeInteger } from '@/lib/wa-marketing/campaign-api';
-import { countAudience, createCampaign, hasOpenCampaign, listCampaigns } from '@/lib/wa-marketing/campaigns';
+import {
+  countAudience,
+  createCampaign,
+  hasOpenCampaign,
+  listCampaigns,
+  usedInLastDay,
+} from '@/lib/wa-marketing/campaigns';
 import { listMessages, syncMessages } from '@/lib/wa-marketing/messages';
 import type { CampaignsPayload } from '@/lib/wa-marketing/types';
 import { loadMarketingConfig } from '@/lib/whatsapp/config';
@@ -31,10 +37,12 @@ export async function GET() {
   if (!config) return error(CAMPAIGN_ERROR.notConfigured, 503);
 
   try {
+    const [campaigns, used] = await Promise.all([listCampaigns(), usedInLastDay(config.dryRun)]);
     const payload: CampaignsPayload = {
-      campaigns: await listCampaigns(),
+      campaigns,
       dryRun: config.dryRun,
       dailyCap: config.dailyCap,
+      capReached: used >= config.dailyCap,
       quiet: isWhatsAppQuietHours(new Date()),
     };
     return NextResponse.json(payload);

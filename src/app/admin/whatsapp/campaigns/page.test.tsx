@@ -34,6 +34,7 @@ function campaign(overrides: Partial<CampaignRow> = {}): CampaignRow {
     dryRun: false,
     note: '',
     createdAt: '2026-12-10T10:00:00.000Z',
+    settling: false,
     counts: { waiting: 0, sent: 7, trial: 0, failed: 0, unknown: 0, skipped: 0 },
     ...overrides,
   };
@@ -55,7 +56,7 @@ function message(overrides: Partial<MarketingMessage> = {}): MarketingMessage {
 }
 
 function campaigns(rows: CampaignRow[], extra: Partial<CampaignsPayload> = {}): Answer {
-  return answer(200, { campaigns: rows, dryRun: false, dailyCap: 200, quiet: false, ...extra });
+  return answer(200, { campaigns: rows, dryRun: false, dailyCap: 200, quiet: false, capReached: false, ...extra });
 }
 
 let calls: Array<{ url: string; method: string; body: unknown }>;
@@ -132,6 +133,19 @@ describe('admin WhatsApp campaigns page, the list', () => {
     list = answer(500, {});
     render(<WhatsappCampaignsPage />);
     expect(await screen.findByText('שגיאה בטעינת הקמפיינים')).toBeTruthy();
+  });
+
+  it('says WhatsApp is not set up when the first load is answered with 503', async () => {
+    list = answer(503, { error: 'הוואטסאפ עוד לא מוגדר באתר.' });
+    render(<WhatsappCampaignsPage />);
+    expect((await screen.findByRole('alert')).textContent).toBe('הוואטסאפ עוד לא מוגדר באתר.');
+    expect(screen.queryByText('שגיאה בטעינת הקמפיינים')).toBeNull();
+  });
+
+  it('tells a campaign that waits for the daily cap', async () => {
+    list = campaigns([campaign({ status: 'sending' })], { capReached: true });
+    render(<WhatsappCampaignsPage />);
+    expect(await screen.findByText('הגענו למכסה היומית. השליחה תמשיך אוטומטית כשיתפנה מקום.')).toBeTruthy();
   });
 
   it('pauses a sending campaign, and reloads the list', async () => {
@@ -212,6 +226,28 @@ describe('admin WhatsApp campaigns page, polling', () => {
       await vi.advanceTimersByTimeAsync(60_000);
     });
     expect(listCalls().length).toBe(2);
+  });
+
+  it('keeps refreshing while a finished campaign is settling, so late failures show, then stops', async () => {
+    await renderWithTimers([campaign({ status: 'done', settling: true })]);
+    list = campaigns([
+      campaign({ settling: true, counts: { waiting: 0, sent: 5, trial: 0, failed: 2, unknown: 0, skipped: 0 } }),
+    ]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(listCalls().length).toBe(2);
+    expect(screen.getByText('נכשלו').closest('div')!.textContent).toContain('2');
+
+    list = campaigns([campaign({ settling: false })]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(listCalls().length).toBe(3);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(listCalls().length).toBe(3);
   });
 
   it('keeps the last list when a refresh fails', async () => {

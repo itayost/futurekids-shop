@@ -50,6 +50,8 @@ export interface CampaignRow {
   dryRun: boolean;
   note: string;
   createdAt: string;
+  /** Finished less than 10 minutes ago: Meta may still report messages it could not deliver. */
+  settling: boolean;
   counts: { waiting: number; sent: number; trial: number; failed: number; unknown: number; skipped: number };
 }
 
@@ -58,6 +60,8 @@ export interface CampaignsPayload {
   /** The server's mode: a trial campaign reaches nobody. */
   dryRun: boolean;
   dailyCap: number;
+  /** The sends of the last 24 hours used up the daily cap, so nothing goes out until some of them are older. */
+  capReached: boolean;
   /** True while the server holds messages back for quiet hours. */
   quiet: boolean;
 }

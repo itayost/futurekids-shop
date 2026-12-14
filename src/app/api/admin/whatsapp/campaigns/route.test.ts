@@ -122,8 +122,33 @@ describe('admin WhatsApp campaigns route', () => {
         dryRun: true,
         dailyCap: 150,
         quiet: true,
-        campaigns: [{ title: 'ספר חדש', status: 'sending', dryRun: true }],
+        capReached: false,
+        campaigns: [{ title: 'ספר חדש', status: 'sending', dryRun: true, settling: false }],
       });
+    });
+
+    it('says the daily cap is reached from the last person it allows, counted in the server mode only', async () => {
+      const id = await seedMessage();
+      const addSends = async (dryRun: boolean, count: number) => {
+        const [campaign] = await sql`
+          INSERT INTO campaigns (template_id, status, dry_run) VALUES (${id}, 'sending', ${dryRun}) RETURNING id`;
+        for (let i = 0; i < count; i++) {
+          await sql`INSERT INTO campaign_recipients (campaign_id, phone, status, claimed_at)
+            VALUES (${campaign.id}, ${`+97250000000${i}`}, ${dryRun ? 'dry_run' : 'sent'}, now())`;
+        }
+      };
+      const capReached = async () => (await (await GET()).json()).capReached;
+      await addSends(true, 3);
+      await addSends(false, 2);
+
+      setEnv({ ...ENV, CAMPAIGN_DAILY_CAP: '3' });
+      expect(await capReached()).toBe(true);
+      setEnv({ ...ENV, CAMPAIGN_DAILY_CAP: '4' });
+      expect(await capReached()).toBe(false);
+      setEnv({ ...ENV, CAMPAIGN_DAILY_CAP: '3', WHATSAPP_DRY_RUN: 'false' });
+      expect(await capReached()).toBe(false);
+      setEnv({ ...ENV, CAMPAIGN_DAILY_CAP: '2', WHATSAPP_DRY_RUN: 'false' });
+      expect(await capReached()).toBe(true);
     });
 
     it('reports a real mode only for the exact value false', async () => {

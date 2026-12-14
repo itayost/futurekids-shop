@@ -207,6 +207,7 @@ interface CampaignSqlRow {
   dry_run: boolean;
   note: string;
   created_at: string | Date;
+  settling: boolean;
   waiting: string | number;
   sent: string | number;
   trial: string | number;
@@ -218,6 +219,8 @@ interface CampaignSqlRow {
 export async function listCampaigns(): Promise<CampaignRow[]> {
   const rows = (await sql`
     SELECT c.id, c.template_id, t.title, c.status, c.dry_run, c.note, c.created_at,
+      (c.status = 'done' AND c.finished_at IS NOT NULL
+        AND c.finished_at > now() - interval '10 minutes') AS settling,
       count(*) FILTER (WHERE r.status IN ('queued','sending')) AS waiting,
       count(*) FILTER (WHERE r.status = 'sent') AS sent,
       count(*) FILTER (WHERE r.status = 'dry_run') AS trial,
@@ -238,6 +241,7 @@ export async function listCampaigns(): Promise<CampaignRow[]> {
     dryRun: row.dry_run,
     note: row.note,
     createdAt: new Date(row.created_at).toISOString(),
+    settling: row.settling,
     counts: {
       waiting: Number(row.waiting),
       sent: Number(row.sent),

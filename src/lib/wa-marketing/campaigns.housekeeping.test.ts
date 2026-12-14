@@ -212,6 +212,7 @@ describe('campaign housekeeping and list', () => {
       dryRun: false,
       note: '',
       createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+      settling: false,
       counts: { waiting: 0, sent: 1, trial: 0, failed: 1, unknown: 0, skipped: 1 },
     });
     expect(list[0]).toMatchObject({
@@ -220,6 +221,26 @@ describe('campaign housekeeping and list', () => {
       note: 'stopped',
       counts: { waiting: 2, sent: 0, trial: 0, failed: 0, unknown: 1, skipped: 0 },
     });
+  });
+
+  it('a campaign is settling for the 10 minutes after it finished, while late reports can still come', async () => {
+    const m = await addMessage('wa_1');
+    await addPeople(A);
+    const id = await start(m, 1);
+    const settling = async () => (await listCampaigns())[0].settling;
+    expect(await settling()).toBe(false);
+
+    await markSent((await claimNext(false))!, 'wamid.A');
+    await finishDrained(false);
+    expect(await settling()).toBe(true);
+    await sql`UPDATE campaigns SET finished_at = now() - interval '9 minutes' WHERE id = ${id}`;
+    expect(await settling()).toBe(true);
+    await sql`UPDATE campaigns SET finished_at = now() - interval '10 minutes' WHERE id = ${id}`;
+    expect(await settling()).toBe(false);
+    await sql`UPDATE campaigns SET finished_at = NULL WHERE id = ${id}`;
+    expect(await settling()).toBe(false);
+    await sql`UPDATE campaigns SET status = 'paused', finished_at = now() WHERE id = ${id}`;
+    expect(await settling()).toBe(false);
   });
 
   it('counts queued and sending people as waiting, and trial people as trial', async () => {
