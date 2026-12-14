@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ChevronRight, MessageCircle, Plus } from 'lucide-react';
 import { ConnectionStrip } from '@/components/admin/whatsapp/ConnectionStrip';
+import { TestSend } from '@/components/admin/whatsapp/TestSend';
 import { WhatsappNav } from '@/components/admin/whatsapp/WhatsappNav';
 import { statusNoteText } from '@/components/admin/whatsapp/statusNote';
 import { toPreviewBody } from '@/lib/wa-marketing/compose';
@@ -50,6 +51,7 @@ function MessageCard({ message }: { message: MarketingMessage }) {
         {toPreviewBody(message.body)}
       </p>
       {note !== '' && <p className="text-sm text-gray-500">{note}</p>}
+      {message.status === 'approved' && <TestSend messageId={message.id} />}
     </div>
   );
 }
