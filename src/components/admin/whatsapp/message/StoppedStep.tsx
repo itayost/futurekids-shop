@@ -6,7 +6,7 @@ import { alreadyGotText, finishEarlyText, peopleStillWait, stoppedReason } from 
 import { MANUAL_PAUSE_NOTE, PAYMENT_NOTE } from '@/lib/wa-marketing/message-notes';
 import type { CampaignRow } from '@/lib/wa-marketing/types';
 import { ConfirmStep } from '../../ConfirmStep';
-import { ERROR, PRIMARY, SECOND } from '../../styles';
+import { ERROR, LIVE, PRIMARY, SECOND } from '../../styles';
 import { Progress } from '../Progress';
 import { Row, Sheet } from '../Row';
 import { Steps } from '../Steps';
@@ -81,7 +81,7 @@ export function StoppedStep({ send }: { send: CampaignRow }) {
         onConfirm={() => void change('finish')}
         onKeep={() => setEnding(false)}
       >
-        <div role="alert">{error}</div>
+        <div role="alert" className={LIVE}>{error}</div>
         <p className="leading-normal">מי שעוד לא קיבל לא יקבל את ההודעה מהשליחה הזאת. {alreadyGotText(send)}</p>
       </ConfirmStep>
     );
@@ -94,7 +94,7 @@ export function StoppedStep({ send }: { send: CampaignRow }) {
         send={send}
         goOn={(label, isMain = true) => (
           <>
-            <div role="alert">{error}</div>
+            <div role="alert" className={LIVE}>{error}</div>
             <button type="button" disabled={busy} onClick={() => void change('resume')} className={isMain ? PRIMARY : SECOND}>
               <Play aria-hidden className="h-5 w-5" />
               {label}

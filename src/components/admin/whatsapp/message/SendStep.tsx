@@ -7,7 +7,7 @@ import { messagePath } from '@/lib/admin/path';
 import { currentSend } from '@/lib/admin/whatsapp';
 import { startSend } from '@/lib/admin/whatsapp-api';
 import { LoadNotice } from '../../LoadNotice';
-import { ERROR, NOTE, SECOND } from '../../styles';
+import { ERROR, LIVE, NOTE, SECOND } from '../../styles';
 import { useAction } from '../../useAction';
 import type { MessageView } from '../MessageScreen';
 import { useWhatsapp } from '../WhatsappProvider';
@@ -76,7 +76,7 @@ export function SendStep({ message, state, server }: MessageView) {
 
   return (
     <>
-      <div role="alert">{problem && <p className={ERROR}>{problem.text}</p>}</div>
+      <div role="alert" className={LIVE}>{problem && <p className={ERROR}>{problem.text}</p>}</div>
       {problem?.kind === 'unclear' ? (
         <ToMessage id={message.id} />
       ) : (

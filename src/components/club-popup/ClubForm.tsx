@@ -151,7 +151,7 @@ export function ClubForm({ offer, onJoined, onDismiss }: Props) {
       </div>
 
       {/* The empty box stays, so that a screen reader hears the text when it comes. */}
-      <div role="alert" className="text-sm font-bold text-brick empty:hidden">
+      <div role="alert" className="text-sm font-bold text-brick empty:absolute">
         {errorMsg}
       </div>
 

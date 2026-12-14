@@ -12,8 +12,8 @@ interface Props {
 // header; on a computer it sits under it.
 export function PageHeader({ title, back, isWide = false }: Props) {
   return (
-    <div className="border-b-4 border-ink bg-white px-4 pb-3.5 pt-1 md:border-0 md:bg-transparent md:pb-0 md:pt-5">
-      <div className={`mx-auto ${isWide ? 'max-w-[1180px] md:px-2' : 'max-w-2xl'}`}>
+    <div className="border-b-4 border-ink bg-white pb-3.5 pt-1 md:border-0 md:bg-transparent md:pb-0 md:pt-5">
+      <div className={`mx-auto px-4 ${isWide ? 'max-w-[1180px] md:px-6' : 'max-w-2xl md:px-0'}`}>
         <Link
           href={back.href}
           className="inline-flex min-h-11 items-center gap-0.5 text-[15px] font-bold underline underline-offset-4 hover:text-ink-strong"

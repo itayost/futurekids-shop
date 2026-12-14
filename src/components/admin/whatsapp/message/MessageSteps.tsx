@@ -63,9 +63,9 @@ export function MessageSteps(view: MessageView) {
       <Section title={stage === 'rejected' ? 'מה נשלח' : 'ההודעה'}>
         <MessagePreview {...previewOf(message)} />
       </Section>
-      <div className="flex flex-col items-center gap-2">
+      <div className="flex flex-col gap-2">
         {(stage === 'checking' || stage === 'sent') && (
-          <Link href={editMessagePath(message.id)} className={TEXT}>
+          <Link href={editMessagePath(message.id)} className={`${TEXT} self-center`}>
             <Copy aria-hidden className="h-[18px] w-[18px]" />
             לשכפל להודעה חדשה
           </Link>

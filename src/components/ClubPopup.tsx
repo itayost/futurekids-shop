@@ -137,7 +137,10 @@ export default function ClubPopup() {
           >
             <X aria-hidden className="h-6 w-6" />
           </button>
-          <Image src="/logo.png" alt="KidCode" width={112} height={28} className="mx-auto mb-2 h-auto w-28" />
+          {/* Its pale letters are lost on the yellow of a sale. */}
+          <span className={`mb-2 inline-block ${offer.kind === 'sale' ? 'rounded-full border-2 border-ink bg-white px-4 py-1.5' : ''}`}>
+            <Image src="/logo.png" alt="KidCode" width={112} height={28} className="h-auto w-28" />
+          </span>
           {step === 'form' && offer.kind === 'sale' ? (
             <SaleHeadline />
           ) : (

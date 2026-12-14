@@ -7,7 +7,7 @@ import { editMessagePath, sendMessagePath } from '@/lib/admin/path';
 import { sendTest, type TestResult } from '@/lib/admin/whatsapp-api';
 import type { MarketingMessage } from '@/lib/wa-marketing/types';
 import { FormField } from '../../FormField';
-import { PRIMARY, SECOND, TEXT } from '../../styles';
+import { LIVE, PRIMARY, SECOND, TEXT } from '../../styles';
 import { useAction } from '../../useAction';
 import { Row, Sheet } from '../Row';
 import { Steps } from '../Steps';
@@ -94,7 +94,7 @@ export function TestStep({ message }: { message: MarketingMessage }) {
               error={fieldError}
             />
             {/* The empty box stays, so that a screen reader hears the text when it comes. */}
-            <div role="alert">
+            <div role="alert" className={LIVE}>
               {problem && (
                 <p className="flex items-start gap-2 font-bold leading-normal text-brick">
                   <CircleAlert aria-hidden className="mt-0.5 h-5 w-5 shrink-0" />

@@ -59,11 +59,11 @@ export function PeopleTable({ people, now }: { people: Person[]; now: Date }) {
           <tr>
             <th scope="col" className={`${CELL} py-3`}>שם</th>
             <th scope="col" className={CELL}>מייל</th>
-            <th scope="col" className={`${CELL} w-[13%]`}>נייד</th>
-            <th scope="col" className={`${CELL} w-[13%]`}>מקבלים</th>
-            <th scope="col" className={`${CELL} w-[13%]`}>הזמנות</th>
+            <th scope="col" className={`${CELL} w-[12%]`}>נייד</th>
+            <th scope="col" className={`${CELL} w-[12%]`}>מקבלים</th>
+            <th scope="col" className={`${CELL} w-[16%]`}>הזמנות</th>
             <th scope="col" className={`${CELL} w-[10%]`}>הצטרפות</th>
-            <th scope="col" className={`${CELL} w-[16%]`}>דיוור</th>
+            <th scope="col" className={`${CELL} w-[15%]`}>דיוור</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-rule">

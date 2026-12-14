@@ -14,5 +14,8 @@ export const CARD = `${CARD_SHAPE} border-ink shadow-[6px_6px_0_0_#545454]`;
 export const ALARM_CARD = `${CARD_SHAPE} border-brick shadow-[6px_6px_0_0_#b83c3a]`;
 export const SHEET = 'overflow-hidden rounded-[14px] border-2 border-ink bg-white divide-y divide-rule';
 export const ERROR = 'rounded-xl border-2 border-brick bg-brick-wash px-4 py-3 font-bold text-ink-strong';
+// The box of an error is there before the error is, so that a screen reader
+// hears it come. While it is empty it takes no place among the others.
+export const LIVE = 'empty:absolute';
 // Worth knowing, and nothing went wrong.
 export const NOTE = 'rounded-xl border-2 border-ink bg-pink-wash px-4 py-3 leading-normal text-ink-strong';

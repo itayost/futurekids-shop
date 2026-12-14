@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { CircleAlert } from 'lucide-react';
 import { problemsTitle } from '@/lib/admin/message-editor';
 import { MESSAGES_PATH } from '@/lib/admin/path';
-import { SECOND } from '../../styles';
+import { LIVE, SECOND } from '../../styles';
 import type { SaveState } from './useDraft';
 
 // What came of the last try to send it to Meta.
@@ -56,7 +56,7 @@ export function EditorAlert({ saveState, outcome, problemCount, onKeep, onKeepAs
 
   const shown = content();
   return (
-    <div role="alert">
+    <div role="alert" className={LIVE}>
       {shown && (
         <div className="flex flex-col items-start gap-3 rounded-xl border-2 border-brick bg-brick-wash px-3.5 py-3">
           <p className="flex items-start gap-2.5 font-bold leading-normal text-ink-strong">
