@@ -1,5 +1,7 @@
-import type { GraphClient } from './graph';
+import type { MarketingConfig } from './config';
+import { GraphClient } from './graph';
 import { OPT_OUT_BUTTON_LABEL } from './opt-out-text';
+import { accessTokenFor } from './token';
 
 export interface MetaTemplate {
   name: string;
@@ -154,4 +156,10 @@ export class TemplateApi {
     if (!uploaded.h) throw new Error('Meta did not return an image handle');
     return uploaded.h;
   }
+}
+
+/** The template API for the configured account. */
+export function templateApiFor(config: MarketingConfig): TemplateApi {
+  const graph = new GraphClient({ accessToken: accessTokenFor(config.token, config.phoneNumberId) });
+  return new TemplateApi({ graph, wabaId: config.wabaId, appId: config.appId });
 }

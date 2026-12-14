@@ -62,6 +62,15 @@ describe('admin WhatsApp messages page', () => {
     expect(copy.getAttribute('href')).toBe('/admin/whatsapp/messages/new?from=7');
   });
 
+  it('offers a send to the list only on approved messages', async () => {
+    const messages = [message({ id: 3, status: 'approved' }), message({ id: 4, title: 'ממתינה', status: 'pending' })];
+    vi.stubGlobal('fetch', stubFetch({ ok: true, status: 200, json: async () => payload(messages) }));
+    render(<WhatsappMessagesPage />);
+    const send = await screen.findAllByText('שליחה לרשימה');
+    expect(send.length).toBe(1);
+    expect(send[0].getAttribute('href')).toBe('/admin/whatsapp/campaigns?message=3');
+  });
+
   it('links to a new message and marks its own tab as open', async () => {
     vi.stubGlobal('fetch', stubFetch({ ok: true, status: 200, json: async () => payload([]) }));
     render(<WhatsappMessagesPage />);

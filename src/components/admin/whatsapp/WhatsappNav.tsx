@@ -4,6 +4,7 @@ const TABS = [
   { href: '/admin/whatsapp', label: 'תזכורות' },
   { href: '/admin/whatsapp/subscribers', label: 'רשימת תפוצה' },
   { href: '/admin/whatsapp/messages', label: 'הודעות' },
+  { href: '/admin/whatsapp/campaigns', label: 'קמפיינים' },
 ] as const;
 
 /** The pages under the admin "וואטסאפ" link. `current` is the open tab's href. */

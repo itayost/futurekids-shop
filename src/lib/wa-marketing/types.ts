@@ -52,3 +52,12 @@ export interface CampaignRow {
   createdAt: string;
   counts: { waiting: number; sent: number; trial: number; failed: number; unknown: number; skipped: number };
 }
+
+export interface CampaignsPayload {
+  campaigns: CampaignRow[];
+  /** The server's mode: a trial campaign reaches nobody. */
+  dryRun: boolean;
+  dailyCap: number;
+  /** True while the server holds messages back for quiet hours. */
+  quiet: boolean;
+}

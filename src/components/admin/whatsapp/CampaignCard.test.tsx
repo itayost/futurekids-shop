@@ -1,0 +1,122 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CampaignRow } from '@/lib/wa-marketing/types';
+import { CampaignCard } from './CampaignCard';
+
+afterEach(cleanup);
+
+function campaign(overrides: Partial<CampaignRow> = {}): CampaignRow {
+  return {
+    id: 4,
+    messageId: 2,
+    title: 'ספר חדש',
+    status: 'sending',
+    dryRun: false,
+    note: '',
+    createdAt: '2026-12-10T10:00:00.000Z',
+    counts: { waiting: 5, sent: 7, trial: 0, failed: 0, unknown: 0, skipped: 2 },
+    ...overrides,
+  };
+}
+
+function setup(row: CampaignRow, extra: { serverDryRun?: boolean; quiet?: boolean; busy?: boolean } = {}) {
+  const onAction = vi.fn();
+  render(
+    <CampaignCard
+      campaign={row}
+      serverDryRun={extra.serverDryRun ?? false}
+      quiet={extra.quiet ?? false}
+      busy={extra.busy ?? false}
+      onAction={onAction}
+    />,
+  );
+  return { onAction };
+}
+
+describe('CampaignCard', () => {
+  it('shows every count, zero included', () => {
+    setup(campaign());
+    for (const label of ['ממתינים', 'נשלחו', 'נכשלו', 'לא ידוע', 'הוסרו לפני השליחה']) {
+      expect(screen.getByText(label)).toBeTruthy();
+    }
+    expect(screen.queryByText('ניסיון', { selector: 'dt' })).toBeNull();
+    const failed = screen.getByText('נכשלו').closest('div')!;
+    expect(failed.textContent).toContain('0');
+    expect(screen.getByText('נשלחו').closest('div')!.textContent).toContain('7');
+  });
+
+  it('labels the sent count "ניסיון" for a trial campaign, and adds the pill', () => {
+    setup(campaign({ dryRun: true, counts: { waiting: 0, sent: 0, trial: 9, failed: 0, unknown: 0, skipped: 0 } }), {
+      serverDryRun: true,
+    });
+    expect(screen.getByText('ניסיון', { selector: 'dt' }).closest('div')!.textContent).toContain('9');
+    expect(screen.queryByText('נשלחו')).toBeNull();
+    expect(screen.getByText('ניסיון', { selector: 'span' })).toBeTruthy();
+  });
+
+  it('shows the status pills', () => {
+    setup(campaign({ status: 'sending' }));
+    expect(screen.getByText('בשליחה')).toBeTruthy();
+    cleanup();
+    setup(campaign({ status: 'paused' }));
+    expect(screen.getByText('נעצר')).toBeTruthy();
+    cleanup();
+    setup(campaign({ status: 'done' }));
+    expect(screen.getByText('הסתיים')).toBeTruthy();
+  });
+
+  it('offers "עצירה" on a sending campaign and "המשך" with the note on a paused one', () => {
+    const { onAction } = setup(campaign({ status: 'sending' }));
+    fireEvent.click(screen.getByRole('button', { name: 'עצירה' }));
+    expect(onAction).toHaveBeenCalledWith(4, 'pause');
+    cleanup();
+    const second = setup(campaign({ status: 'paused', note: 'נעצר ידנית.' }));
+    expect(screen.getByText('נעצר ידנית.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'המשך' }));
+    expect(second.onAction).toHaveBeenCalledWith(4, 'resume');
+  });
+
+  it('offers nothing on a finished campaign', () => {
+    setup(campaign({ status: 'done' }));
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('disables its button while busy', () => {
+    setup(campaign(), { busy: true });
+    expect((screen.getByRole('button', { name: 'עצירה' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('explains unknown results as text when there are some', () => {
+    setup(campaign({ counts: { waiting: 0, sent: 0, trial: 0, failed: 0, unknown: 3, skipped: 0 } }));
+    expect(screen.getByText('לא התקבלה תשובה מ-Meta. לא נשלח שוב, כדי שאף אחד לא יקבל פעמיים.')).toBeTruthy();
+    cleanup();
+    setup(campaign());
+    expect(screen.queryByText(/לא התקבלה תשובה מ-Meta/)).toBeNull();
+  });
+
+  it('says a real sending campaign waits while the server is in dry run', () => {
+    setup(campaign({ dryRun: false }), { serverDryRun: true, quiet: true });
+    expect(screen.getByText('מחכה: האתר במצב ניסיון.')).toBeTruthy();
+    expect(screen.queryByText('השליחה תמשיך אחרי שעות השקט.')).toBeNull();
+  });
+
+  it('says an unfinished trial campaign will not reach anybody once the server sends for real', () => {
+    setup(campaign({ dryRun: true }), { serverDryRun: false, quiet: true });
+    expect(screen.getByText('קמפיין ניסיון שלא הסתיים. הוא לא ישלח ללקוחות.')).toBeTruthy();
+    expect(screen.queryByText('השליחה תמשיך אחרי שעות השקט.')).toBeNull();
+  });
+
+  it('says a sending campaign continues after quiet hours', () => {
+    setup(campaign(), { quiet: true });
+    expect(screen.getByText('השליחה תמשיך אחרי שעות השקט.')).toBeTruthy();
+  });
+
+  it('shows no waiting line for a campaign in the server mode outside quiet hours, or a paused one', () => {
+    setup(campaign());
+    expect(screen.queryByText(/מחכה|השליחה תמשיך|לא ישלח/)).toBeNull();
+    cleanup();
+    setup(campaign({ status: 'paused', dryRun: false }), { serverDryRun: true, quiet: true });
+    expect(screen.queryByText(/מחכה|השליחה תמשיך/)).toBeNull();
+  });
+});

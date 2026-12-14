@@ -1,10 +1,8 @@
 import { NextResponse } from 'next/server';
 import { isAdmin, unauthorized } from '@/lib/admin-auth';
 import { describeError } from '@/lib/cart-sequence/redact';
-import { loadMarketingConfig, type MarketingConfig } from '@/lib/whatsapp/config';
-import { GraphClient } from '@/lib/whatsapp/graph';
-import { TemplateApi, type MessageImage } from '@/lib/whatsapp/template-api';
-import { accessTokenFor } from '@/lib/whatsapp/token';
+import { loadMarketingConfig } from '@/lib/whatsapp/config';
+import { templateApiFor, type MessageImage } from '@/lib/whatsapp/template-api';
 import { MAX_IMAGE_BYTES, type DraftProblem, type MessageDraft } from '@/lib/wa-marketing/compose';
 import { imagesEnabled, readImage, storeImage } from '@/lib/wa-marketing/images';
 import { listMessages, syncMessages } from '@/lib/wa-marketing/messages';
@@ -27,11 +25,6 @@ const PROBLEM = {
   imageTooBig: { field: 'image', text: 'התמונה גדולה מדי: עד 4MB.' },
   imageType: { field: 'image', text: 'התמונה צריכה להיות JPG או PNG.' },
 } as const satisfies Record<string, DraftProblem>;
-
-function templateApiFor(config: MarketingConfig): TemplateApi {
-  const graph = new GraphClient({ accessToken: accessTokenFor(config.token, config.phoneNumberId) });
-  return new TemplateApi({ graph, wabaId: config.wabaId, appId: config.appId });
-}
 
 function field(form: FormData, key: string): string {
   const value = form.get(key);

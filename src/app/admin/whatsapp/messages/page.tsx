@@ -29,12 +29,22 @@ function MessageCard({ message }: { message: MarketingMessage }) {
       <div className="flex flex-wrap items-center gap-3">
         <span className="font-black">{message.title}</span>
         <span className={`${PILL} ${pill.tone}`}>{pill.text}</span>
-        <Link
-          href={`/admin/whatsapp/messages/new?from=${message.id}`}
-          className="text-sm font-bold text-gray-600 hover:text-[#545454] underline ms-auto"
-        >
-          שכפול לעריכה
-        </Link>
+        <div className="flex items-center gap-4 ms-auto">
+          {message.status === 'approved' && (
+            <Link
+              href={`/admin/whatsapp/campaigns?message=${message.id}`}
+              className="text-sm font-bold text-[#545454] hover:text-black underline"
+            >
+              שליחה לרשימה
+            </Link>
+          )}
+          <Link
+            href={`/admin/whatsapp/messages/new?from=${message.id}`}
+            className="text-sm font-bold text-gray-600 hover:text-[#545454] underline"
+          >
+            שכפול לעריכה
+          </Link>
+        </div>
       </div>
       <p dir="auto" className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-gray-700 line-clamp-4">
         {toPreviewBody(message.body)}
