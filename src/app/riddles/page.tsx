@@ -1,19 +1,11 @@
 import type { Metadata } from 'next';
-import { Karantina } from 'next/font/google';
 import { RiddlesHero } from '@/components/riddles/RiddlesHero';
 import { RiddlesGallery } from '@/components/riddles/RiddlesGallery';
 import { PreorderTerms, RiddleCategories, RiddlesAbout, RiddlesClose } from '@/components/riddles/RiddlesDetails';
 import { book, promo, promoPrice, promoPriceEndsAt, shipsBy } from '@/components/riddles/content';
 import styles from '@/components/riddles/riddles.module.css';
 import { TrackViewItem } from '@/components/tracking/TrackViewItem';
-
-// Hand-lettered display face echoing the book's cover titles.
-const hand = Karantina({
-  variable: '--font-hand',
-  subsets: ['hebrew', 'latin'],
-  weight: '700',
-  display: 'swap',
-});
+import { handVariables } from '@/fonts/karantina';
 
 const BASE_URL = 'https://www.kidcode.org.il';
 const TITLE = shipsBy ? 'חידה! לכל המשפחה | רכישה מוקדמת' : 'חידה! לכל המשפחה';
@@ -73,7 +65,7 @@ function productJsonLd() {
 
 export default function RiddlesPage() {
   return (
-    <div className={`${styles.root} ${hand.variable} text-(--r-ink)`}>
+    <div className={`${styles.root} ${handVariables} text-(--r-ink)`}>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd()) }}

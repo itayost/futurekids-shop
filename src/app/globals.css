@@ -1,7 +1,19 @@
 @import "tailwindcss";
 
+/* Arial stretched to Rubik's size: shown while Rubik loads, and for the few
+   signs Rubik lacks, such as arrows. Google's numbers for Rubik; the ones
+   next/font works out from our file move the page more. */
+@font-face {
+  font-family: "Rubik Fallback";
+  src: local("Arial");
+  ascent-override: 89.06%;
+  descent-override: 23.81%;
+  line-gap-override: 0%;
+  size-adjust: 104.98%;
+}
+
 @theme inline {
-  --font-sans: var(--font-rubik), system-ui, sans-serif;
+  --font-sans: var(--font-rubik-hebrew), var(--font-rubik-latin), "Rubik Fallback", system-ui, sans-serif;
 
   /* Palette, named as in DESIGN.md */
   --color-ink: #545454;
