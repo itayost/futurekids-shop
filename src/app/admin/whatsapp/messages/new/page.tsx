@@ -10,6 +10,10 @@ import { WhatsappNav } from '@/components/admin/whatsapp/WhatsappNav';
 import { toMetaBody } from '@/lib/wa-marketing/compose';
 import type { MessagesPayload } from '@/lib/wa-marketing/types';
 
+const LOGIN_HINT = 'יש להתחבר דרך עמוד האדמין';
+const NO_LIST = 'לא הצלחנו לטעון את ההודעות הקיימות. אפשר לכתוב הודעה, אבל בלי תמונה.';
+const NO_SOURCE = 'לא הצלחנו לטעון את ההודעה המקורית. רעננו את הדף ונסו שוב.';
+
 const BLANK: EditorStart = {
   draft: { title: '', body: '', buttonLabel: '', buttonUrl: '' },
   replacesId: null,
@@ -37,25 +41,35 @@ function EditorLoader() {
   const fromId = fromParam !== null && /^[1-9]\d*$/.test(fromParam) ? Number(fromParam) : null;
   const [payload, setPayload] = useState<MessagesPayload | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [loadNote, setLoadNote] = useState<string | null>(null);
 
   useEffect(() => {
     const load = async () => {
       try {
         const res = await fetch('/api/admin/whatsapp/messages');
         if (res.ok) setPayload((await res.json()) as MessagesPayload);
+        else setLoadNote(res.status === 401 ? LOGIN_HINT : fromParam !== null ? NO_SOURCE : NO_LIST);
       } catch {
         // The editor works without the list: the server checks the draft too.
+        setLoadNote(fromParam !== null ? NO_SOURCE : NO_LIST);
       }
       setLoaded(true);
     };
     load();
-  }, []);
+  }, [fromParam]);
 
   if (!loaded) return <p className="text-center text-gray-500 font-bold">טוען...</p>;
 
   const existingBodies = (payload?.messages ?? []).filter((m) => m.status !== 'draft').map((m) => toMetaBody(m.body));
   return (
-    <MessageEditor start={startFrom(payload, fromId)} imagesEnabled={payload?.imagesEnabled ?? false} existingBodies={existingBodies} />
+    <>
+      {loadNote && (
+        <p role="status" className="mb-4 rounded-xl border-4 border-[#545454] bg-amber-50 p-3 font-bold">
+          {loadNote}
+        </p>
+      )}
+      <MessageEditor start={startFrom(payload, fromId)} imagesEnabled={payload?.imagesEnabled ?? false} existingBodies={existingBodies} />
+    </>
   );
 }
 

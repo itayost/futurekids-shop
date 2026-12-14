@@ -40,7 +40,7 @@ describe('admin WhatsApp messages page', () => {
       message({ id: 1, status: 'draft' }),
       message({ id: 2, title: 'שנייה', status: 'pending' }),
       message({ id: 3, title: 'שלישית', status: 'approved' }),
-      message({ id: 4, title: 'רביעית', status: 'rejected', statusNote: 'הטקסט לא התאים' }),
+      message({ id: 4, title: 'רביעית', status: 'rejected', statusNote: 'INVALID_FORMAT' }),
       message({ id: 5, title: 'חמישית', status: 'unavailable' }),
     ];
     vi.stubGlobal('fetch', stubFetch({ ok: true, status: 200, json: async () => payload(messages) }));
@@ -51,7 +51,8 @@ describe('admin WhatsApp messages page', () => {
       expect(screen.getByText(pill)).toBeTruthy();
     }
     expect(screen.getAllByText('היי דנה, יש ספר חדש').length).toBe(5);
-    expect(screen.getByText('הטקסט לא התאים')).toBeTruthy();
+    expect(screen.getByText('Meta דחתה: מבנה ההודעה לא תקין.')).toBeTruthy();
+    expect(screen.queryByText('INVALID_FORMAT')).toBeNull();
   });
 
   it('copies a message to the editor with its id in the address', async () => {

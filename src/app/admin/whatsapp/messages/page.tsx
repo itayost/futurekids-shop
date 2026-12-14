@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ChevronRight, MessageCircle, Plus } from 'lucide-react';
 import { ConnectionStrip } from '@/components/admin/whatsapp/ConnectionStrip';
 import { WhatsappNav } from '@/components/admin/whatsapp/WhatsappNav';
+import { statusNoteText } from '@/components/admin/whatsapp/statusNote';
 import { toPreviewBody } from '@/lib/wa-marketing/compose';
 import type { MarketingMessage, MessageStatus, MessagesPayload } from '@/lib/wa-marketing/types';
 
@@ -22,6 +23,7 @@ const STATUS_PILL: Record<MessageStatus, { text: string; tone: string }> = {
 
 function MessageCard({ message }: { message: MarketingMessage }) {
   const pill = STATUS_PILL[message.status];
+  const note = statusNoteText(message.status, message.statusNote);
   return (
     <div className={`${CARD} space-y-2`}>
       <div className="flex flex-wrap items-center gap-3">
@@ -37,7 +39,7 @@ function MessageCard({ message }: { message: MarketingMessage }) {
       <p dir="auto" className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-gray-700 line-clamp-4">
         {toPreviewBody(message.body)}
       </p>
-      {message.statusNote !== '' && <p className="text-sm text-gray-500">{message.statusNote}</p>}
+      {note !== '' && <p className="text-sm text-gray-500">{note}</p>}
     </div>
   );
 }

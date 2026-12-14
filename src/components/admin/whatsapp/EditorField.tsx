@@ -5,7 +5,7 @@ interface EditorFieldProps {
   controlId: string;
   label: string;
   /** Id that the control points to with aria-describedby when there are problems. */
-  problemsId: string;
+  problemsId?: string;
   problems: string[];
   hint?: ReactNode;
   children: ReactNode;
@@ -20,7 +20,7 @@ export function EditorField({ controlId, label, problemsId, problems, hint, chil
       </label>
       {children}
       {hint}
-      {problems.length > 0 && (
+      {problems.length > 0 && problemsId && (
         <div id={problemsId} className="space-y-0.5">
           {problems.map((text) => (
             <p key={text} className="text-sm font-bold text-red-600">

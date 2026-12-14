@@ -160,7 +160,8 @@ describe('admin WhatsApp message editor', () => {
     fireEvent.click(send());
 
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('Template is invalid');
+    expect(alert.textContent).toBe('Template is invalid');
+    expect(alert.getAttribute('dir')).toBe('auto');
     expect(nav.push).not.toHaveBeenCalled();
     expect(title().value).toBe('ספר חדש');
     expect(body().value).toBe('היי, יש ספר חדש בחנות');
@@ -197,6 +198,100 @@ describe('admin WhatsApp message editor', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('שגיאה בשליחת ההודעה. נסו שוב.');
     expect(send().disabled).toBe(false);
+  });
+
+  it.each(['הודעה לא נשלחה: אין אמצעי תשלום.', 'לא ברור אם Meta קיבלה את ההודעה. בדקו ברשימה.'])(
+    'shows the server wording %s unchanged and alone',
+    async (metaError) => {
+      post = { ok: false, status: 502, json: async () => ({ metaError }) };
+      await ready();
+      fillValid();
+      fireEvent.click(send());
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe(metaError);
+    },
+  );
+
+  it('says it is unclear when the network drops after sending', async () => {
+    await ready();
+    fillValid();
+    vi.mocked(fetch).mockImplementationOnce(async () => {
+      throw new TypeError('network');
+    });
+    // The first call was the list load, so the POST is the next one.
+    fireEvent.click(send());
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('לא ברור אם ההודעה נשלחה. כדאי לבדוק ברשימת ההודעות לפני ששולחים שוב.');
+    expect(send().disabled).toBe(false);
+  });
+
+  it('says it is unclear on an unreadable answer with status 500 or above', async () => {
+    post = {
+      ok: false,
+      status: 504,
+      json: async () => {
+        throw new SyntaxError('Unexpected token <');
+      },
+    };
+    await ready();
+    fillValid();
+    fireEvent.click(send());
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('לא ברור אם ההודעה נשלחה. כדאי לבדוק ברשימת ההודעות לפני ששולחים שוב.');
+  });
+
+  it('shows a JSON error as it came', async () => {
+    post = { ok: false, status: 500, json: async () => ({ error: 'שגיאה מהשרת' }) };
+    await ready();
+    fillValid();
+    fireEvent.click(send());
+    expect((await screen.findByRole('alert')).textContent).toBe('שגיאה מהשרת');
+  });
+
+  it('puts the preview between the fields and the send button', async () => {
+    await ready();
+    expect(screen.getAllByTestId('message-preview').length).toBe(1);
+    expect(screen.getByText('כך ההודעה תיראה ב-WhatsApp').tagName).toMatch(/^H[1-6]$/);
+    const before = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(before(body(), preview())).toBe(true);
+    expect(before(url(), preview())).toBe(true);
+    expect(before(preview(), send())).toBe(true);
+  });
+
+  it('clears the server problems of a field when it is edited', async () => {
+    post = {
+      ok: false,
+      status: 400,
+      json: async () => ({ problems: [{ field: 'body', text: 'בעיה מהשרת' }, { field: 'title', text: 'בעיית שם' }] }),
+    };
+    await ready();
+    fillValid();
+    fireEvent.click(send());
+    await screen.findByText('בעיה מהשרת');
+    type(body(), 'נוסח אחר לגמרי');
+    expect(screen.queryByText('בעיה מהשרת')).toBeNull();
+    expect(screen.getByText('בעיית שם')).toBeTruthy();
+    expect(body().getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('says the list could not be loaded, and that a new message has no image', async () => {
+    list = { ok: false, status: 500, json: async () => ({}) };
+    await ready();
+    expect(screen.getByText('לא הצלחנו לטעון את ההודעות הקיימות. אפשר לכתוב הודעה, אבל בלי תמונה.').getAttribute('role')).toBe('status');
+  });
+
+  it('says the original message could not be loaded when a copy was asked for', async () => {
+    nav.query = 'from=5';
+    list = { ok: false, status: 500, json: async () => ({}) };
+    await ready();
+    expect(screen.getByText('לא הצלחנו לטעון את ההודעה המקורית. רעננו את הדף ונסו שוב.').getAttribute('role')).toBe('status');
+    expect(screen.queryByText(/בלי תמונה/)).toBeNull();
+  });
+
+  it('shows the login hint when the list answers 401', async () => {
+    list = { ok: false, status: 401, json: async () => ({}) };
+    await ready();
+    expect(screen.getByText('יש להתחבר דרך עמוד האדמין').getAttribute('role')).toBe('status');
   });
 
   it('stops a body that repeats an approved message before sending', async () => {

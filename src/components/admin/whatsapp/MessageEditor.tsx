@@ -25,8 +25,9 @@ const API_ADDRESS = '/api/admin/whatsapp/messages';
 
 const TEXT = {
   sendFailed: 'שגיאה בשליחת ההודעה. נסו שוב.',
+  unclear: 'לא ברור אם ההודעה נשלחה. כדאי לבדוק ברשימת ההודעות לפני ששולחים שוב.',
   login: 'יש להתחבר דרך עמוד האדמין',
-  metaRefused: 'Meta לא קיבלה את ההודעה:',
+  previewHeading: 'כך ההודעה תיראה ב-WhatsApp',
 } as const;
 
 export interface EditorStart {
@@ -44,14 +45,22 @@ interface MessageEditorProps {
   existingBodies: string[];
 }
 
-async function readAnswer(res: Response): Promise<Record<string, unknown>> {
+/** The JSON the server answered with, or null when the answer is not JSON. */
+async function readAnswer(res: Response): Promise<Record<string, unknown> | null> {
   try {
     const body: unknown = await res.json();
     return typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
   } catch {
-    return {};
+    return null;
   }
 }
+
+const FIELD_OF_CHANGE: Record<keyof MessageDraft, Field> = {
+  title: 'title',
+  body: 'body',
+  buttonLabel: 'button',
+  buttonUrl: 'button',
+};
 
 export function MessageEditor({ start, imagesEnabled, existingBodies }: MessageEditorProps) {
   const router = useRouter();
@@ -93,7 +102,13 @@ export function MessageEditor({ start, imagesEnabled, existingBodies }: MessageE
     };
   };
 
-  const edit = (changes: Partial<MessageDraft>) => setDraft((current) => ({ ...current, ...changes }));
+  const clearServerProblems = (field: Field) =>
+    setServerProblems((current) => (current.some((p) => p.field === field) ? current.filter((p) => p.field !== field) : current));
+
+  const edit = (changes: Partial<MessageDraft>) => {
+    setDraft((current) => ({ ...current, ...changes }));
+    for (const key of Object.keys(changes) as (keyof MessageDraft)[]) clearServerProblems(FIELD_OF_CHANGE[key]);
+  };
 
   const insertName = () => {
     const area = bodyRef.current;
@@ -111,15 +126,14 @@ export function MessageEditor({ start, imagesEnabled, existingBodies }: MessageE
 
   const showFailure = async (res: Response) => {
     const answer = await readAnswer(res);
+    if (answer === null) return setFormError(res.status >= 500 ? TEXT.unclear : TEXT.sendFailed);
     if (res.status === 401) return setFormError(TEXT.login);
     if (res.status === 400 && Array.isArray(answer.problems)) {
       const list = answer.problems as DraftProblem[];
       setServerProblems(list);
       return focusFirst(list);
     }
-    if (res.status === 502 && typeof answer.metaError === 'string') {
-      return setFormError(`${TEXT.metaRefused} ${answer.metaError}`);
-    }
+    if (res.status === 502 && typeof answer.metaError === 'string') return setFormError(answer.metaError);
     setFormError(typeof answer.error === 'string' ? answer.error : TEXT.sendFailed);
   };
 
@@ -146,7 +160,8 @@ export function MessageEditor({ start, imagesEnabled, existingBodies }: MessageE
       if (res.ok) return router.push(LIST_ADDRESS);
       await showFailure(res);
     } catch {
-      setFormError(TEXT.sendFailed);
+      // The request may have reached the server before the connection dropped.
+      setFormError(TEXT.unclear);
     }
     sendingRef.current = false;
     setSending(false);
@@ -156,8 +171,8 @@ export function MessageEditor({ start, imagesEnabled, existingBodies }: MessageE
   const used = toMetaBody(draft.body).length;
 
   return (
-    <div className="grid gap-8 lg:grid-cols-2 items-start">
-      <form onSubmit={submit} noValidate className="space-y-5 min-w-0">
+    <form onSubmit={submit} noValidate className="grid gap-6 lg:grid-cols-2 lg:gap-x-8 items-start">
+      <div className="space-y-5 min-w-0 lg:col-start-1 lg:row-start-1">
         <EditorField controlId="title" label="שם ההודעה" problemsId="problems-title" problems={problemsFor('title')}>
           <input
             id="title"
@@ -185,6 +200,7 @@ export function MessageEditor({ start, imagesEnabled, existingBodies }: MessageE
               accept="image/jpeg,image/png"
               onChange={(e) => {
                 chooseImage(e.target.files?.[0] ?? null);
+                clearServerProblems('image');
                 setTouched((current) => new Set(current).add('image'));
               }}
               className={INPUT}
@@ -235,7 +251,7 @@ export function MessageEditor({ start, imagesEnabled, existingBodies }: MessageE
               {...fieldProps('button')}
             />
           </EditorField>
-          <EditorField controlId="button-url" label="קישור של הכפתור" problemsId="problems-button-url" problems={[]}>
+          <EditorField controlId="button-url" label="קישור של הכפתור" problems={[]}>
             <input
               id="button-url"
               type="url"
@@ -249,9 +265,19 @@ export function MessageEditor({ start, imagesEnabled, existingBodies }: MessageE
         </div>
 
         <p className="text-sm font-bold text-gray-600">{`כפתור "${OPT_OUT_BUTTON_LABEL}" מצורף לכל הודעה.`}</p>
+      </div>
 
+      {/* Below lg the preview sits between the fields and the send button; from lg it sits beside them. */}
+      <section aria-labelledby="preview-heading" className="min-w-0 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-6">
+        <h2 id="preview-heading" className="font-black mb-2">
+          {TEXT.previewHeading}
+        </h2>
+        <MessagePreview body={draft.body} imageUrl={imageUrl} buttonLabel={draft.buttonLabel} />
+      </section>
+
+      <div className="space-y-3 min-w-0 lg:col-start-1 lg:row-start-2">
         {formError && (
-          <p role="alert" className="font-bold text-red-600">
+          <p role="alert" dir="auto" className="font-bold text-red-600">
             {formError}
           </p>
         )}
@@ -262,11 +288,7 @@ export function MessageEditor({ start, imagesEnabled, existingBodies }: MessageE
         >
           {sending ? 'שולחים...' : 'שליחה לאישור של Meta'}
         </button>
-      </form>
-
-      <div className="min-w-0 lg:sticky lg:top-6">
-        <MessagePreview body={draft.body} imageUrl={imageUrl} buttonLabel={draft.buttonLabel} />
       </div>
-    </div>
+    </form>
   );
 }
