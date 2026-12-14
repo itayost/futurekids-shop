@@ -7,6 +7,12 @@ import { getConsent } from '@/lib/consent';
 import { trackLead } from '@/lib/pixel';
 import { forceCartSync } from '@/lib/cart-sync';
 import { SALE } from '@/lib/sale';
+import { normalizeIsraeliMobile } from '@/lib/whatsapp/phone';
+import {
+  POPUP_CONSENT_TEXT,
+  POPUP_PHONE_ERROR,
+  POPUP_PHONE_HINT,
+} from '@/lib/whatsapp/consent-text';
 import {
   CLUB_POPUP_STORAGE_KEY,
   POPUP_DELAY_MS,
@@ -57,6 +63,7 @@ export default function ClubPopup() {
   const [step, setStep] = useState<'form' | 'success'>('form');
   const [email, setEmail] = useState('');
   const [firstName, setFirstName] = useState('');
+  const [phone, setPhone] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -127,12 +134,19 @@ export default function ClubPopup() {
     e.preventDefault();
     const honeypot = new FormData(e.currentTarget).get('website');
     setErrorMsg(null);
+    // The phone is optional, but one that is typed must be a mobile number.
+    // Nothing is sent and nothing typed is cleared when it is not.
+    const phoneText = phone.trim();
+    if (phoneText && !normalizeIsraeliMobile(phoneText).ok) {
+      setErrorMsg(POPUP_PHONE_ERROR);
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch('/api/club/subscribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, firstName, website: honeypot }),
+        body: JSON.stringify({ email, firstName, phone: phoneText, website: honeypot }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
@@ -240,20 +254,46 @@ export default function ClubPopup() {
                 onChange={(e) => setFirstName(e.target.value)}
                 maxLength={100}
                 placeholder="שם פרטי (לא חובה)"
+                aria-label="שם פרטי (לא חובה)"
                 className="input-brutal w-full rounded-xl p-3 bg-gray-50"
               />
+              {/* Typed emails and numbers read left to right; an empty field
+                  keeps the right-to-left placeholder. */}
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 maxLength={254}
-                placeholder="email@example.com"
-                dir="ltr"
-                className="input-brutal w-full rounded-xl p-3 bg-gray-50 text-left"
+                placeholder="כתובת מייל"
+                aria-label="כתובת מייל"
+                dir={email ? 'ltr' : 'rtl'}
+                className="input-brutal w-full rounded-xl p-3 bg-gray-50 text-right"
               />
+              <div>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  maxLength={20}
+                  placeholder="נייד לוואטסאפ (לא חובה)"
+                  aria-label="נייד לוואטסאפ (לא חובה)"
+                  aria-describedby="club-popup-phone-hint"
+                  dir={phone ? 'ltr' : 'rtl'}
+                  className="input-brutal w-full rounded-xl p-3 bg-gray-50 text-right"
+                />
+                <p id="club-popup-phone-hint" className="mt-1 text-xs text-gray-500">
+                  {POPUP_PHONE_HINT}
+                </p>
+              </div>
 
-              {errorMsg && <p className="text-red-600 font-bold text-sm">{errorMsg}</p>}
+              {errorMsg && (
+                <p role="alert" className="text-red-600 font-bold text-sm">
+                  {errorMsg}
+                </p>
+              )}
 
               <button
                 type="submit"
@@ -275,8 +315,7 @@ export default function ClubPopup() {
               </button>
 
               <p className="text-xs text-gray-400 text-center leading-relaxed">
-                בהצטרפות למועדון אני מאשר/ת קבלת דיוור מ-KidCode. אפשר להסיר את
-                ההרשמה בכל עת.
+                {POPUP_CONSENT_TEXT}
               </p>
             </form>
           ) : (

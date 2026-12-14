@@ -4,6 +4,10 @@ import { sendWelcomeEmail } from '@/lib/send-welcome-email';
 import { signMemberToken } from '@/lib/member-token';
 import { clientIp, rateLimitAllows } from '@/lib/rate-limit';
 import { isQuietHours } from '@/lib/quiet-hours';
+import { describeError } from '@/lib/cart-sequence/redact';
+import { maskPhone, normalizeIsraeliMobile } from '@/lib/whatsapp/phone';
+import { POPUP_PHONE_ERROR } from '@/lib/whatsapp/consent-text';
+import { saveSubscriber } from '@/lib/wa-marketing/subscribers';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_EMAIL_LENGTH = 254;
@@ -33,6 +37,13 @@ export async function POST(request: NextRequest) {
         { success: false, message: 'כתובת אימייל לא תקינה' },
         { status: 400 }
       );
+    }
+    // The phone is optional; one that is given must be an Israeli mobile.
+    const rawPhone = body.phone ?? '';
+    const phoneText = typeof rawPhone === 'string' ? rawPhone.trim() : null;
+    const phone = phoneText ? normalizeIsraeliMobile(phoneText) : null;
+    if (phoneText === null || (phone && !phone.ok)) {
+      return NextResponse.json({ success: false, message: POPUP_PHONE_ERROR }, { status: 400 });
     }
     if (firstName.length > MAX_NAME_LENGTH) {
       return NextResponse.json(
@@ -65,6 +76,19 @@ export async function POST(request: NextRequest) {
       SET unsubscribed_at = NULL,
           first_name = COALESCE(EXCLUDED.first_name, club_members.first_name)
     `;
+
+    // WhatsApp never fails a sign-up: a lost number is logged and the
+    // member and coupon still work.
+    if (phone?.ok) {
+      try {
+        await saveSubscriber({ phone: phone.e164, firstName, email });
+      } catch (error) {
+        console.error(
+          `Club subscribe: saving WhatsApp number ${maskPhone(phone.e164)} failed:`,
+          describeError(error)
+        );
+      }
+    }
 
     // The welcome email is (re)sent on every signup - a member joining again
     // on a new device expects it - but at most once per 24h per address, so
