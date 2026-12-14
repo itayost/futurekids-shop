@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ChevronRight, MessageCircle } from 'lucide-react';
+import { ConnectionStrip } from '@/components/admin/whatsapp/ConnectionStrip';
+import { WhatsappNav } from '@/components/admin/whatsapp/WhatsappNav';
 import type { SequenceStatus } from '@/lib/cart-sequence/store';
 import type { AdminWhatsappPayload } from '@/lib/cart-sequence/admin-types';
 
@@ -77,6 +79,9 @@ export default function WhatsappAdminPage() {
             חזרה להזמנות
           </Link>
         </div>
+
+        <WhatsappNav current="/admin/whatsapp" />
+        <ConnectionStrip />
 
         {error ? (
           <p className="text-center text-red-600 font-bold">{error}</p>
