@@ -22,7 +22,7 @@ export function EditorAlert({ saveState, outcome, problemCount, onKeep, onKeepAs
   const content = () => {
     if (saveState === 'gone') {
       return {
-        text: 'ההודעה הזאת כבר נשלחה לאישור, או שנמחקה. מה שכתבת עכשיו לא נשמר בה.',
+        text: 'ההודעה הזאת כבר נשלחה לאישור, נמחקה, או השתנתה במסך אחר. מה שכתבת כאן לא נשמר בה.',
         way: (
           <button type="button" onClick={onKeepAsNew} className={SECOND}>
             לשמור כהודעה חדשה

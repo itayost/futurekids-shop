@@ -9,6 +9,7 @@ import { startSend } from '@/lib/admin/whatsapp-api';
 import { LoadNotice } from '../../LoadNotice';
 import { ERROR, LIVE, NOTE, SECOND } from '../../styles';
 import { useAction } from '../../useAction';
+import { useIsHere } from '../../useIsHere';
 import type { MessageView } from '../MessageScreen';
 import { useWhatsapp } from '../WhatsappProvider';
 import { SendConfirm } from './SendConfirm';
@@ -28,13 +29,14 @@ const ToMessage = ({ id }: { id: number }) => (
   </Link>
 );
 
-export function SendStep({ message, state, server }: MessageView) {
+export function SendStep({ message, state, server, now }: MessageView) {
   const { guarded, reload } = useWhatsapp();
   const { busy, run } = useAction();
   const audience = useAudience(message.id);
   const [problem, setProblem] = useState<Problem>(null);
   // Every try asks for the number again.
   const [tries, setTries] = useState(0);
+  const isHere = useIsHere();
   const router = useRouter();
 
   const open = currentSend(message.id, state);
@@ -68,6 +70,7 @@ export function SendStep({ message, state, server }: MessageView) {
       }
       // Loaded before she gets there: the message's page must already know.
       await reload();
+      if (!isHere.current) return;
       if (result.kind === 'started') return router.replace(messagePath(message.id));
       setProblem(
         result.kind === 'refused' ? { kind: 'told', text: result.text } : { kind: 'unclear', text: TEXT.unclear }
@@ -94,6 +97,7 @@ export function SendStep({ message, state, server }: MessageView) {
               message={message}
               state={state}
               server={server}
+              now={now}
               count={count}
               busy={busy}
               onSend={() => void start(count)}

@@ -11,6 +11,7 @@ describe('editorStart', () => {
   test('an empty message', () => {
     expect(editorStart(null, state())).toEqual({
       id: null,
+      revision: null,
       fixesId: null,
       draft: { title: '', body: '', buttonLabel: '', buttonUrl: '' },
       picture: null,
@@ -22,6 +23,7 @@ describe('editorStart', () => {
     const draft = aMessage(4, { status: 'draft', statusNote: 'לא טוב', imageUrl: picture, fixesId: 2, button: null });
     expect(editorStart(draft, state({ messages: [draft] }))).toEqual({
       id: 4,
+      revision: 1,
       fixesId: 2,
       draft: { title: draft.title, body: draft.body, buttonLabel: '', buttonUrl: '' },
       picture: { url: picture, from: 4 },
@@ -71,9 +73,10 @@ describe('where the button leads', () => {
   });
 
   test('knows a place by its address', () => {
-    expect(placeOf('')).toBe('none');
-    expect(placeOf('https://www.kidcode.org.il/riddles')).toBe('https://www.kidcode.org.il/riddles');
-    expect(placeOf('https://example.com')).toBe('other');
+    expect(placeOf({ buttonLabel: '', buttonUrl: '' })).toBe('none');
+    expect(placeOf({ buttonLabel: 'לספר', buttonUrl: 'https://www.kidcode.org.il/riddles' })).toBe('https://www.kidcode.org.il/riddles');
+    expect(placeOf({ buttonLabel: '', buttonUrl: 'https://example.com' })).toBe('other');
+    expect(placeOf({ buttonLabel: 'לספר', buttonUrl: '' })).toBe('other');
   });
 });
 

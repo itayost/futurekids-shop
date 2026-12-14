@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { isFocusedPath } from '@/lib/admin/path';
+import { isFocusedPath, isWhatsappPath } from '@/lib/admin/path';
 import { AdminHeader } from './AdminHeader';
 import { AdminLogin } from './AdminLogin';
 import { AdminMenu } from './AdminMenu';
 import { AttentionProvider } from './AttentionProvider';
 import { OrdersProvider } from './orders/OrdersProvider';
 import { ERROR } from './styles';
+import { UnsavedNotes, UnsavedProvider } from './UnsavedProvider';
 import { SignedOutContext } from './useLoaded';
 
 type Session = 'checking' | 'out' | 'in';
@@ -31,7 +32,8 @@ async function signOut(): Promise<boolean> {
 }
 
 function Frame({ onSignedOut, children }: { onSignedOut: () => void; children: React.ReactNode }) {
-  const focused = isFocusedPath(usePathname());
+  const pathname = usePathname();
+  const focused = isFocusedPath(pathname);
   const [signOutFailed, setSignOutFailed] = useState(false);
 
   const leave = async () => {
@@ -48,6 +50,8 @@ function Frame({ onSignedOut, children }: { onSignedOut: () => void; children: R
           היציאה לא הצליחה, החשבון עדיין פתוח במכשיר הזה. כדאי לנסות שוב.
         </p>
       )}
+      {/* The WhatsApp screens say it themselves, under their tabs. */}
+      {!isWhatsappPath(pathname) && <UnsavedNotes />}
       <div className={focused ? 'pb-10' : 'pb-28 md:pb-12'}>{children}</div>
       {!focused && <AdminMenu place="bottom" />}
     </>
@@ -74,21 +78,23 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="admin-frame min-h-screen bg-cream-paper text-ink">
-      {session === 'checking' && (
-        <p role="status" className="py-24 text-center font-bold">
-          טוען...
-        </p>
-      )}
-      {session === 'out' && <AdminLogin onSignedIn={() => setSession('in')} />}
-      {session === 'in' && (
-        <SignedOutContext value={signedOut}>
-          <OrdersProvider>
-            <AttentionProvider>
-              <Frame onSignedOut={signedOut}>{children}</Frame>
-            </AttentionProvider>
-          </OrdersProvider>
-        </SignedOutContext>
-      )}
+      <UnsavedProvider>
+        {session === 'checking' && (
+          <p role="status" className="py-24 text-center font-bold">
+            טוען...
+          </p>
+        )}
+        {session === 'out' && <AdminLogin onSignedIn={() => setSession('in')} />}
+        {session === 'in' && (
+          <SignedOutContext value={signedOut}>
+            <OrdersProvider>
+              <AttentionProvider>
+                <Frame onSignedOut={signedOut}>{children}</Frame>
+              </AttentionProvider>
+            </OrdersProvider>
+          </SignedOutContext>
+        )}
+      </UnsavedProvider>
     </div>
   );
 }

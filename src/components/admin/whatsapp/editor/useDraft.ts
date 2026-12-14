@@ -1,116 +1,114 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { EditorStart } from '@/lib/admin/message-editor';
 import { editMessagePath } from '@/lib/admin/path';
 import { saveDraft } from '@/lib/admin/whatsapp-api';
 import type { DraftProblem, MessageDraft } from '@/lib/wa-marketing/compose';
-import type { MarketingMessage } from '@/lib/wa-marketing/types';
+import { useUnsaved, type Unsaved } from '../../UnsavedProvider';
 import { useWhatsapp } from '../WhatsappProvider';
+import { asMessage, newEditor, type Picture, type Work } from './work';
 
 const SAVE_AFTER_MS = 1500;
-
-// The picture as it is shown, and where the server finds it: a file that has
-// not gone up yet, or the message that holds it.
-export interface Picture {
-  url: string;
-  source: { file: File } | { from: number };
-}
 
 export type SaveState =
   | 'untouched'
   | 'saving'
   | 'saved'
   | 'failed'
-  // Sent to Meta or deleted meanwhile, on another screen.
+  // Sent to Meta, deleted or changed meanwhile, on another screen.
   | 'gone';
 
-interface Form {
-  draft: MessageDraft;
-  picture: Picture | null;
-}
+// The words are kept without the picture when the server did not take it.
+type SaveEnd = { kind: 'kept' } | { kind: 'withoutPicture'; problem: string } | { kind: 'failed' };
 
-export const asMessage = (id: number, fixesId: number | null, { draft, picture }: Form): MarketingMessage => {
-  const now = new Date().toISOString();
-  const { title, body, buttonLabel: label, buttonUrl: url } = draft;
-  return {
-    id,
-    name: '',
-    title,
-    body,
-    imageUrl: picture && 'from' in picture.source ? picture.url : null,
-    button: label || url ? { label, url } : null,
-    status: 'draft',
-    statusNote: '',
-    fixesId,
-    createdAt: now,
-    updatedAt: now,
-  };
-};
+const KEPT: SaveEnd = { kind: 'kept' };
+const FAILED: SaveEnd = { kind: 'failed' };
+
+type Form = Pick<Work, 'draft' | 'picture'>;
+
+export interface DraftStart {
+  // Where it is written.
+  path: string;
+  work: Work;
+  // It comes back from an earlier screen, which could not keep it.
+  isUnsaved: boolean;
+}
 
 // A message that is being written. It keeps itself on the server a moment after
 // the last change, and on the way out.
-export function useDraft(start: EditorStart) {
-  const { guarded, showMessage } = useWhatsapp();
-  const [form, setForm] = useState<Form>({
-    draft: start.draft,
-    picture: start.picture && { url: start.picture.url, source: { from: start.picture.from } },
-  });
+export function useDraft({ path, work: start, isUnsaved }: DraftStart) {
+  const { guarded, showMessage, setNotice } = useWhatsapp();
+  const { keepUnsaved, forgetUnsaved } = useUnsaved();
+  const [{ draft, picture }, setForm] = useState<Form>(start);
   const [id, setId] = useState(start.id);
-  const [saveState, setSaveState] = useState<SaveState>(start.id === null ? 'untouched' : 'saved');
+  const [saveState, setSaveState] = useState<SaveState>(start.id === null || isUnsaved ? 'untouched' : 'saved');
   const [pictureProblem, setPictureProblem] = useState<string | null>(null);
 
-  // What the saving reads: always the latest, whatever was drawn.
-  const live = useRef({ ...form, id: start.id, version: 0, saved: 0, isOver: false });
-  const running = useRef<Promise<boolean> | null>(null);
+  // What the saving reads: always the latest, whatever was drawn. Everything is
+  // kept when the saved version is the last one.
+  const live = useRef({ work: start, version: isUnsaved ? 1 : 0, saved: 0, isOver: false, isLeft: false });
+  const running = useRef<Promise<SaveEnd> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  const change = useCallback((update: (form: Form) => Form) => {
-    const { draft, picture } = update(live.current);
-    live.current = { ...live.current, draft, picture, version: live.current.version + 1 };
-    setForm({ draft, picture });
+  const setWork = useCallback((changes: Partial<Work>) => {
+    live.current = { ...live.current, work: { ...live.current.work, ...changes } };
+    setForm(live.current.work);
+    setId(live.current.work.id);
   }, []);
 
-  // true once everything is kept. Saves one at a time, and again when
-  // something changed meanwhile.
-  const saveAll = useCallback(async (): Promise<boolean> => {
+  const change = useCallback(
+    (changes: Partial<Form>) => {
+      live.current = { ...live.current, version: live.current.version + 1 };
+      setWork(changes);
+    },
+    [setWork]
+  );
+
+  // Saves one at a time, and again when something changed meanwhile.
+  const saveAll = useCallback(async (): Promise<SaveEnd> => {
+    let refused: string | null = null;
     while (!live.current.isOver && live.current.saved !== live.current.version) {
-      const { draft, picture, version, id: savedId } = live.current;
+      const { work, version } = live.current;
       setSaveState('saving');
-      const result = await guarded(saveDraft({ id: savedId, fixesId: start.fixesId, draft, picture: picture && picture.source }));
+      const result = await guarded(saveDraft({ ...work, picture: work.picture && work.picture.source }));
       if (result.kind === 'gone') {
         setSaveState('gone');
-        return false;
+        return FAILED;
       }
       if (result.kind === 'problems') {
         // Only a picture is refused here, and the words must not be lost with
         // it.
-        if (!picture) throw new Error('The draft was refused');
-        setPictureProblem(result.problems.map(({ text }: DraftProblem) => text).join(' '));
-        change((current) => (current.picture === picture ? { ...current, picture: null } : current));
+        if (!work.picture) throw new Error('The draft was refused');
+        refused = result.problems.map(({ text }: DraftProblem) => text).join(' ');
+        setPictureProblem(refused);
+        if (live.current.work.picture === work.picture) change({ picture: null });
         continue;
       }
-      live.current = { ...live.current, id: result.id, saved: version };
-      setId(result.id);
-      if (picture && live.current.picture === picture) {
-        const kept = { url: result.imageUrl ?? picture.url, source: { from: result.id } };
-        live.current = { ...live.current, picture: kept };
-        setForm(({ draft: shown }) => ({ draft: shown, picture: kept }));
+
+      const { id: savedId, revision, imageUrl } = result;
+      live.current = { ...live.current, saved: version };
+      setWork({ id: savedId, revision });
+      if (work.picture) refused = null;
+      if (work.picture && live.current.work.picture === work.picture) {
+        setWork({ picture: { url: imageUrl ?? work.picture.url, source: { from: savedId } } });
       }
+      if (live.current.isLeft) continue;
+      forgetUnsaved(path);
       // The phone may drop the page in the background: it comes back to this
       // draft, and not to an empty one.
-      if (savedId === null) window.history.replaceState(null, '', editMessagePath(result.id));
+      if (work.id === null) window.history.replaceState(null, '', editMessagePath(savedId));
     }
+    if (live.current.isOver) return KEPT;
     setSaveState('saved');
-    return true;
-  }, [change, guarded, start.fixesId]);
+    return refused === null ? KEPT : { kind: 'withoutPicture', problem: refused };
+  }, [change, forgetUnsaved, guarded, path, setWork]);
 
-  const saveNow = useCallback((): Promise<boolean> => {
+  const saveNow = useCallback((): Promise<SaveEnd> => {
     clearTimeout(timer.current);
-    if (live.current.saved === live.current.version) return Promise.resolve(true);
+    if (live.current.saved === live.current.version) return Promise.resolve(KEPT);
     running.current ??= saveAll()
       .catch((error) => {
         console.error('The draft was not saved:', error);
         setSaveState('failed');
-        return false;
+        return FAILED;
       })
       .finally(() => {
         running.current = null;
@@ -123,7 +121,26 @@ export function useDraft(start: EditorStart) {
     timer.current = setTimeout(() => void saveNow(), SAVE_AFTER_MS);
   }, [saveNow]);
 
+  // The last try, after the screen is gone. Until it ends the draft stays
+  // closed, and what could not be kept is told on the next screen.
+  const leave = useCallback(async () => {
+    const asUnsaved = (isSaving: boolean): Unsaved => {
+      const { work } = live.current;
+      return { path: work.id === null ? path : editMessagePath(work.id), work, isSaving };
+    };
+    const leaving = asUnsaved(true);
+    if (live.current.saved !== live.current.version) keepUnsaved(leaving);
+    const end = await saveNow();
+    forgetUnsaved(leaving.path);
+    const { work } = live.current;
+    if (end.kind === 'failed' || work.id === null) return keepUnsaved(asUnsaved(false));
+    showMessage(asMessage(work.id, work));
+    if (end.kind === 'withoutPicture') setNotice(`ההודעה נשמרה בלי התמונה. ${end.problem}`);
+  }, [forgetUnsaved, keepUnsaved, path, saveNow, setNotice, showMessage]);
+
   useEffect(() => {
+    live.current = { ...live.current, isLeft: false };
+    if (live.current.saved !== live.current.version) saveSoon();
     const onHide = () => {
       if (document.visibilityState === 'hidden') void saveNow();
     };
@@ -131,50 +148,55 @@ export function useDraft(start: EditorStart) {
     return () => {
       document.removeEventListener('visibilitychange', onHide);
       clearTimeout(timer.current);
-      if (live.current.isOver || live.current.version === 0) return;
-      void saveNow().then((isKept) => {
-        const { id: keptId } = live.current;
-        if (isKept && keptId !== null) showMessage(asMessage(keptId, start.fixesId, live.current));
-      });
+      live.current = { ...live.current, isLeft: true };
+      if (!live.current.isOver && live.current.version > 0) void leave();
     };
-  }, [saveNow, showMessage, start.fixesId]);
+  }, [leave, saveNow, saveSoon]);
 
   const edit = useCallback(
     (changes: Partial<MessageDraft>) => {
-      change((current) => ({ ...current, draft: { ...current.draft, ...changes } }));
+      change({ draft: { ...live.current.work.draft, ...changes } });
       saveSoon();
     },
     [change, saveSoon]
   );
 
   const setPicture = useCallback(
-    (picture: Picture | null, problem: string | null = null) => {
+    (next: Picture | null, problem: string | null = null) => {
       setPictureProblem(problem);
-      change((current) => ({ ...current, picture }));
+      change({ picture: next });
       saveSoon();
     },
     [change, saveSoon]
   );
 
-  // The id of the draft once all of it is kept, also when it is a copy nobody
-  // touched yet. null when it could not be kept.
-  const keep = useCallback(async (): Promise<number | null> => {
-    const { id: savedId, version } = live.current;
-    if (savedId === null) live.current = { ...live.current, version: version + 1 };
-    return (await saveNow()) ? live.current.id : null;
-  }, [saveNow]);
+  // Everything that is on the screen, on the server: also a copy nobody touched
+  // yet.
+  const keep = useCallback((): Promise<SaveEnd> => {
+    if (live.current.work.id === null) change({});
+    return saveNow();
+  }, [change, saveNow]);
 
   // Writes it as a message of its own.
   const keepAsNew = useCallback(() => {
-    live.current = { ...live.current, id: null };
+    setWork({ id: null, revision: null, editor: newEditor() });
     return keep();
-  }, [keep]);
+  }, [keep, setWork]);
+
+  // The draft on the server is not this one any more.
+  const loseIt = useCallback(() => {
+    change({});
+    setSaveState('gone');
+  }, [change]);
 
   // From here on nothing more is kept: the draft was sent, or deleted.
   const letGo = useCallback(() => {
     clearTimeout(timer.current);
     live.current = { ...live.current, isOver: true };
-  }, []);
+    forgetUnsaved(path);
+  }, [forgetUnsaved, path]);
 
-  return { ...form, id, saveState, pictureProblem, edit, setPicture, keep, keepAsNew, letGo };
+  const latest = useCallback(() => live.current.work, []);
+
+  return { draft, picture, id, saveState, pictureProblem, edit, setPicture, keep, keepAsNew, loseIt, letGo, latest };
 }

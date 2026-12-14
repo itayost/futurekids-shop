@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Send } from 'lucide-react';
 import { MESSAGES_PATH } from '@/lib/admin/path';
 import { reachedBy, sendDays } from '@/lib/admin/whatsapp';
+import { isWhatsAppQuietHours } from '@/lib/quiet-hours';
 import { durationText, firstLine, messageName, toPeople } from '@/lib/admin/whatsapp-text';
 import { Facts, type Fact } from '../../Facts';
 import { FormField } from '../../FormField';
@@ -13,7 +14,7 @@ import type { MessageView } from '../MessageScreen';
 import { Steps } from '../Steps';
 import { Thumb } from '../Thumb';
 
-interface Props extends Omit<MessageView, 'now'> {
+interface Props extends MessageView {
   // How many people it reaches.
   count: number;
   busy: boolean;
@@ -30,9 +31,19 @@ function whenFact({ quiet, capLeft }: MessageView['server']): Fact {
   return { name: 'מתי', value: start(), more: QUIET_TEXT };
 }
 
-function factsOf({ message, state, server, count }: Props): Fact[] {
+const MINUTE_MS = 60 * 1000;
+
+// Everyone gets it today: it is a real send, the day has room for all of them,
+// and it ends before the quiet hours begin.
+function isAllToday({ server, count, now }: Props): boolean {
+  if (server.dryRun || server.quiet || sendDays(count, server) > 1) return false;
+  const end = now.getTime() + Math.ceil(count / server.sendsPerMinute) * MINUTE_MS;
+  return !isWhatsAppQuietHours(new Date(end));
+}
+
+function factsOf(props: Props): Fact[] {
+  const { message, state, server, count } = props;
   const reached = reachedBy(message.id, state);
-  const isOneDay = sendDays(count, server) === 1 && !server.quiet;
   const reachedText = reached === 1 ? 'מי שכבר קיבל לא יקבל שוב' : `${reached} האנשים שכבר קיבלו לא יקבלו שוב`;
   return [
     reached > 0
@@ -42,7 +53,7 @@ function factsOf({ message, state, server, count }: Props): Fact[] {
     {
       name: 'כמה זמן',
       value: durationText(count, server),
-      more: `עד ${server.dailyCap} הודעות ביממה${isOneDay ? ', אז כולם יקבלו היום' : ''}`,
+      more: `עד ${server.dailyCap} הודעות ביממה${isAllToday(props) ? ', אז כולם יקבלו היום' : ''}`,
     },
   ];
 }

@@ -5,8 +5,9 @@ import { stageOf, type SendingState } from './whatsapp';
 
 /** What the editor opens with. */
 export interface EditorStart {
-  /** The draft that is being written, once it was kept. */
+  /** The draft that is being written, once it was kept, and which text of it. */
   id: number | null;
+  revision: number | null;
   /** The message this one comes instead of. */
   fixesId: number | null;
   draft: MessageDraft;
@@ -29,6 +30,7 @@ const pictureOf = ({ id, imageUrl }: MarketingMessage) => (imageUrl ? { url: ima
 
 const goOnWith = (draft: MarketingMessage): EditorStart => ({
   id: draft.id,
+  revision: draft.revision,
   fixesId: draft.fixesId,
   draft: draftOf(draft),
   picture: pictureOf(draft),
@@ -41,7 +43,7 @@ const goOnWith = (draft: MarketingMessage): EditorStart => ({
  * draft that Meta may already have.
  */
 export function editorStart(message: MarketingMessage | null, state: SendingState): EditorStart | null {
-  if (!message) return { id: null, fixesId: null, draft: EMPTY, picture: null, note: '' };
+  if (!message) return { id: null, revision: null, fixesId: null, draft: EMPTY, picture: null, note: '' };
   const stage = stageOf(message, state);
   if (stage === 'unclear') return null;
   if (stage === 'draft') return goOnWith(message);
@@ -49,7 +51,14 @@ export function editorStart(message: MarketingMessage | null, state: SendingStat
   const isFix = stage === 'rejected' || stage === 'unavailable' || stage === 'ready';
   const started = isFix ? state.messages.find((other) => other.fixesId === message.id && isOpenDraft(other)) : undefined;
   if (started) return goOnWith(started);
-  return { id: null, fixesId: isFix ? message.id : null, draft: draftOf(message), picture: pictureOf(message), note: '' };
+  return {
+    id: null,
+    revision: null,
+    fixesId: isFix ? message.id : null,
+    draft: draftOf(message),
+    picture: pictureOf(message),
+    note: '',
+  };
 }
 
 const SITE = 'https://www.kidcode.org.il';
@@ -60,9 +69,9 @@ export const BUTTON_PLACES: readonly { label: string; url: string }[] = [
   ...[riddlesBook, ...books].map((book) => ({ label: book.name, url: `${SITE}${productHref(book)}` })),
 ];
 
-/** 'none' without a button, 'other' for an address that is not one of the places. */
-export function placeOf(url: string): string {
-  if (url === '') return 'none';
+/** 'none' without a button, 'other' for an address that is not one of the places, or is still missing. */
+export function placeOf({ buttonLabel, buttonUrl: url }: Pick<MessageDraft, 'buttonLabel' | 'buttonUrl'>): string {
+  if (url === '' && buttonLabel === '') return 'none';
   return BUTTON_PLACES.some((place) => place.url === url) ? url : 'other';
 }
 

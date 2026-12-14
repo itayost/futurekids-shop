@@ -74,6 +74,30 @@ describe('the last question before everyone gets it', () => {
     expect(text).toContain('בערך 3 ימים');
   });
 
+  it('does not promise it for today when the night would cut it short', async () => {
+    // 20:58 in Israel, and it takes about 5 minutes.
+    vi.setSystemTime(new Date('2026-12-14T18:58:00.000Z'));
+    await open();
+    expect(document.body.textContent).toContain('עד 200 הודעות ביממה');
+    expect(document.body.textContent).not.toContain('כולם יקבלו היום');
+  });
+
+  it('does not move her from the screen she went to when the answer is late', async () => {
+    const { whatsapp } = await open();
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+      if (init?.method === 'POST') await new Promise((done) => setTimeout(done, 3000));
+      return real(path, init);
+    });
+    typeNumber('128');
+    press('לשלוח ל-128 אנשים');
+    await flush();
+    act(() => nav.go('/admin/whatsapp/reminders'));
+    await flush(5000);
+    expect(whatsapp.campaigns).toHaveLength(1);
+    expect(nav.path()).toBe('/admin/whatsapp/reminders');
+  });
+
   it('asks again when the list changed meanwhile', async () => {
     const { whatsapp, starts } = await open();
     whatsapp.audience = 130;
@@ -120,6 +144,7 @@ describe('the last question before everyone gets it', () => {
     expect(screen.getByRole('heading', { name: 'לתרגל שליחה ל-128 אנשים?' })).toBeTruthy();
     expect(screen.getByText('זה תרגול. אף אחד לא יקבל כלום.')).toBeTruthy();
     expect(screen.queryByText(/שליחה אמיתית\./)).toBeNull();
+    expect(document.body.textContent).not.toContain('כולם יקבלו היום');
     typeNumber('128');
     press('להתחיל את התרגול');
     await flush();

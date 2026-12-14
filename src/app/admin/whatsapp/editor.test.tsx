@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', async () => (await import('@/components/admin/testing-nav')).navigation);
 
@@ -9,45 +9,9 @@ import { aMessage, fakeWhatsapp } from '@/components/admin/whatsapp/testing';
 import { UNKNOWN_OUTCOME_NOTE } from '@/lib/wa-marketing/message-notes';
 import NewMessagePage from './messages/new/page';
 import { openWhatsapp, press, section } from './testing';
+import { choose, field, NEW, noteOf, open, pass, png, SAVE_AFTER_MS, SUBMIT, type, withEditorClock, write } from './testing-editor';
 
-const NEW = '/admin/whatsapp/messages/new';
-const SAVE_AFTER_MS = 1500;
-
-const pass = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
-const field = (label: string | RegExp) => screen.getByLabelText<HTMLInputElement>(label);
-const type = (label: string | RegExp, text: string) => fireEvent.change(field(label), { target: { value: text } });
-const noteOf = (label: string | RegExp) =>
-  document.getElementById(field(label).getAttribute('aria-describedby') ?? '')?.textContent ?? '';
-const SUBMIT = 'לשלוח לאישור של Meta';
-
-async function open(whatsapp = fakeWhatsapp(), path = NEW) {
-  const server = openWhatsapp(whatsapp, path);
-  await pass();
-  await pass();
-  const saves = () => server.changes().filter(({ path: address }) => address.endsWith('/drafts'));
-  const submits = () => server.changes().filter(({ method, path: address }) => method === 'POST' && address.endsWith('/messages'));
-  return { whatsapp, server, saves, submits };
-}
-
-const write = () => {
-  type('שם ההודעה', 'ספר החידות');
-  type('מה כותבים ללקוחות', 'שלום, יש ספר חדש');
-};
-
-beforeEach(() => {
-  vi.useFakeTimers({ now: new Date('2026-12-14T10:00:00.000Z') });
-  vi.spyOn(console, 'error').mockImplementation(() => {});
-  URL.createObjectURL = vi.fn(() => 'blob:picture');
-  URL.revokeObjectURL = vi.fn();
-});
-afterEach(async () => {
-  cleanup();
-  // What was written is kept on the way out, before the server is gone.
-  await pass();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-  vi.useRealTimers();
-});
+withEditorClock();
 
 describe('keeping what is written', () => {
   it('keeps a new message by itself, once, a moment after the last change', async () => {
@@ -112,10 +76,23 @@ describe('keeping what is written', () => {
     whatsapp.messages = [aMessage(4, { status: 'pending' })];
     type('מה כותבים ללקוחות', 'שלום, יש ספר חדש');
     await pass(SAVE_AFTER_MS);
-    expect(screen.getByRole('alert').textContent).toContain('כבר נשלחה לאישור, או שנמחקה');
+    expect(screen.getByRole('alert').textContent).toContain('כבר נשלחה לאישור, נמחקה, או השתנתה במסך אחר');
     press('לשמור כהודעה חדשה');
     await pass();
     expect(whatsapp.messages.map(({ id, status }) => [id, status])).toEqual([[5, 'draft'], [4, 'pending']]);
+  });
+
+  it('never writes over what was written on another screen after this one opened', async () => {
+    const whatsapp = fakeWhatsapp({ messages: [aMessage(4, { status: 'draft' })] });
+    await open(whatsapp, '/admin/whatsapp/messages/4/edit');
+    whatsapp.messages = [aMessage(4, { status: 'draft', body: 'נכתב במחשב', revision: 2 })];
+    type('מה כותבים ללקוחות', 'נכתב בטלפון');
+    await pass(SAVE_AFTER_MS);
+    expect(screen.getByRole('alert').textContent).toContain('השתנתה במסך אחר');
+    expect(whatsapp.messages[0].body).toBe('נכתב במחשב');
+    press('לשמור כהודעה חדשה');
+    await pass();
+    expect(whatsapp.messages.map(({ id, body }) => [id, body])).toEqual([[5, 'נכתב בטלפון'], [4, 'נכתב במחשב']]);
   });
 });
 
@@ -213,12 +190,20 @@ describe('writing', () => {
     await pass(SAVE_AFTER_MS);
     expect(whatsapp.messages[0].button).toBeNull();
   });
+
+  it('shows the link that is still missing in a draft she comes back to', async () => {
+    const draft = aMessage(4, { status: 'draft', button: { label: 'לקנייה', url: '' } });
+    await open(fakeWhatsapp({ messages: [draft] }), '/admin/whatsapp/messages/4/edit');
+    expect(field('לאן הכפתור מוביל').value).toBe('other');
+    expect(field('מה כתוב על הכפתור').value).toBe('לקנייה');
+    press(SUBMIT);
+    await pass();
+    expect(field('הקישור').getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(field('הקישור'));
+  });
 });
 
 describe('the picture', () => {
-  const choose = (file: File) => fireEvent.change(screen.getByLabelText(/^תמונה/), { target: { files: [file] } });
-  const png = (size = 10, kind = 'image/png') => new File([new Uint8Array(size)], 'cover.png', { type: kind });
-
   it('goes up once, and stays with the message', async () => {
     const { whatsapp, saves } = await open();
     write();
@@ -257,6 +242,47 @@ describe('the picture', () => {
     expect(whatsapp.messages[0]).toMatchObject({ title: 'ספר החידות', imageUrl: null });
   });
 
+  const REFUSED = 'לא הצלחנו לשמור את התמונה. נסו שוב.';
+  const refusePicture = { status: 400, body: { problems: [{ field: 'image', text: REFUSED }] } };
+
+  it('is never left out of a message without a word: the first press stops for it', async () => {
+    const { whatsapp, submits } = await open();
+    whatsapp.next['PUT /messages/drafts'] = refusePicture;
+    write();
+    choose(png());
+    await pass();
+    press(SUBMIT);
+    await pass();
+    expect(submits()).toHaveLength(0);
+    expect(noteOf(/^תמונה/)).toBe(REFUSED);
+    expect(screen.getByRole('alert').textContent).toContain('דבר אחד לתקן');
+    expect(document.activeElement).toBe(field(/^תמונה/));
+    expect(whatsapp.messages[0]).toMatchObject({ title: 'ספר החידות', status: 'draft' });
+
+    // She knows now, so the next press sends it as it is.
+    press(SUBMIT);
+    await pass();
+    expect(submits()).toHaveLength(1);
+  });
+
+  it('stops for it also when it was refused before she pressed', async () => {
+    const { whatsapp, submits } = await open();
+    whatsapp.next['PUT /messages/drafts'] = refusePicture;
+    write();
+    choose(png());
+    await pass(SAVE_AFTER_MS);
+    press(SUBMIT);
+    await pass();
+    expect(submits()).toHaveLength(0);
+    expect(document.activeElement).toBe(field(/^תמונה/));
+
+    choose(png());
+    await pass();
+    press(SUBMIT);
+    await pass();
+    expect(whatsapp.messages[0]).toMatchObject({ status: 'pending', imageUrl: 'https://pictures.example/new.png' });
+  });
+
   it('is not offered while pictures cannot be kept', async () => {
     const whatsapp = fakeWhatsapp();
     whatsapp.imagesEnabled = false;
@@ -273,7 +299,7 @@ describe('sending to Meta for approval', () => {
     press(/^(שולח|לשלוח) לאישור/);
     await pass();
     expect(saves()).toHaveLength(1);
-    expect(submits().map(({ body }) => body)).toEqual([{ draftId: 1 }]);
+    expect(submits().map(({ body }) => body)).toEqual([{ draftId: 1, revision: 1 }]);
     expect(whatsapp.messages[0].status).toBe('pending');
     expect(nav.path()).toBe('/admin/whatsapp/messages/1');
     expect(screen.getByRole('heading', { name: 'עכשיו מחכים לאישור' })).toBeTruthy();
@@ -328,6 +354,7 @@ describe('sending to Meta for approval', () => {
   it.each([
     ['the line drops', 'network'],
     ['something else answers', { status: 504, body: 'gateway' }],
+    ['the server failed after it asked Meta', { status: 500, body: { error: 'לא ברור' } }],
     ['Meta did not answer the server', { status: 502, body: { metaError: UNKNOWN_OUTCOME_NOTE } }],
   ] as const)('never says to try again when %s', async (_, planned) => {
     const { whatsapp } = await open();
@@ -339,6 +366,23 @@ describe('sending to Meta for approval', () => {
     expect(screen.getByRole('alert').textContent).not.toContain('לנסות שוב');
     expect(screen.queryByRole('button', { name: SUBMIT })).toBeNull();
     expect(within(screen.getByRole('alert')).getByRole('link', { name: 'לרשימת ההודעות' })).toBeTruthy();
+    // Nothing more is kept in it, so nothing more can be written.
+    expect(field('מה כותבים ללקוחות').matches(':disabled')).toBe(true);
+    expect(screen.queryByText('נשמר כטיוטה, אפשר לצאת ולחזור')).toBeNull();
+  });
+
+  it('is not sent when it changed on another screen, and can be kept as a new one', async () => {
+    const whatsapp = fakeWhatsapp({ messages: [aMessage(4, { status: 'draft', body: 'נכתב בטלפון' })] });
+    const { submits } = await open(whatsapp, '/admin/whatsapp/messages/4/edit');
+    whatsapp.messages = [aMessage(4, { status: 'draft', body: 'נכתב במחשב', revision: 2 })];
+    press(SUBMIT);
+    await pass();
+    expect(submits()).toHaveLength(1);
+    expect(whatsapp.messages[0].status).toBe('draft');
+    expect(screen.getByRole('alert').textContent).toContain('השתנתה במסך אחר');
+    press('לשמור כהודעה חדשה');
+    await pass();
+    expect(whatsapp.messages.map(({ id, body }) => [id, body])).toEqual([[5, 'נכתב בטלפון'], [4, 'נכתב במחשב']]);
   });
 
   it('does not send what was not kept', async () => {

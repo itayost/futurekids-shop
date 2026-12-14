@@ -17,7 +17,7 @@ interface Props {
 // Where the button leads is picked by name, so that nobody has to copy an
 // address from the browser.
 export function ButtonFields({ draft, errors, onChange, refs }: Props) {
-  const [place, setPlace] = useState(placeOf(draft.buttonUrl));
+  const [place, setPlace] = useState(() => placeOf(draft));
   const hasButton = place !== 'none';
 
   const pick = (next: string) => {

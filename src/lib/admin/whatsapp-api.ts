@@ -51,8 +51,11 @@ const refusal = ({ body }: NonNullable<Reply>) =>
   typeof body.error === 'string' ? ({ kind: 'refused', text: body.error } as const) : ({ kind: 'unclear' } as const);
 
 export interface DraftToSave {
-  // null for a message that was not kept yet.
+  // Both null for a message that was not kept yet.
   id: number | null;
+  revision: number | null;
+  // What the server knows this screen by.
+  editor: string;
   fixesId: number | null;
   draft: MessageDraft;
   // A new picture, or the message that already holds the picture.
@@ -60,24 +63,26 @@ export interface DraftToSave {
 }
 
 export type SaveResult =
-  | { kind: 'saved'; id: number; imageUrl: string | null }
+  | { kind: 'saved'; id: number; revision: number; imageUrl: string | null }
   | { kind: 'problems'; problems: DraftProblem[] }
-  // It is not a draft any more.
+  // It is not a draft any more, or another screen changed it.
   | { kind: 'gone' };
 
 // Throws when it was not kept.
-export async function saveDraft({ id, fixesId, draft, picture }: DraftToSave): Promise<SaveResult> {
+export async function saveDraft({ id, revision, editor, fixesId, draft, picture }: DraftToSave): Promise<SaveResult> {
   const form = new FormData();
   for (const [name, value] of Object.entries(draft)) form.set(name, value);
   form.set('id', String(id ?? ''));
+  form.set('revision', String(revision ?? ''));
+  form.set('editor', editor);
   form.set('fixesId', String(fixesId ?? ''));
   form.set('imageFrom', picture && 'from' in picture ? String(picture.from) : '');
   if (picture && 'file' in picture) form.set('image', picture.file);
 
   const response = await request(`${ROOT}/messages/drafts`, { method: 'PUT', body: form }, [400, 409]);
   if (response.status === 409) return { kind: 'gone' };
-  const body = (await response.json()) as { id: number; imageUrl: string | null; problems?: DraftProblem[] };
-  if (response.ok) return { kind: 'saved', id: body.id, imageUrl: body.imageUrl };
+  const body = (await response.json()) as { id: number; revision: number; imageUrl: string | null; problems?: DraftProblem[] };
+  if (response.ok) return { kind: 'saved', id: body.id, revision: body.revision, imageUrl: body.imageUrl };
   if (!body.problems) throw new Error('The draft was not understood');
   return { kind: 'problems', problems: body.problems };
 }
@@ -86,19 +91,26 @@ export type SubmitResult =
   | { kind: 'sent' }
   | { kind: 'problems'; problems: DraftProblem[] }
   | { kind: 'refused'; text: string }
+  // It is not a draft any more, or another screen changed it.
+  | { kind: 'gone' }
   | { kind: 'unclear' };
 
-export async function submitDraft(draftId: number): Promise<SubmitResult> {
-  const reply = await ask('/messages', json('POST', { draftId }));
-  if (!reply) return { kind: 'unclear' };
+// After this answer the request may have been carried out.
+const SERVER_FAILED = 500;
+
+// Sends the text of this revision, the one that is on the screen.
+export async function submitDraft({ id, revision }: { id: number; revision: number }): Promise<SubmitResult> {
+  const reply = await ask('/messages', json('POST', { draftId: id, revision }));
+  if (!reply || reply.status === SERVER_FAILED) return { kind: 'unclear' };
   if (isFine(reply)) return { kind: 'sent' };
+  if (reply.status === 409) return { kind: 'gone' };
   const { problems, metaError } = reply.body;
   if (Array.isArray(problems)) return { kind: 'problems', problems: problems as DraftProblem[] };
   if (metaError === UNKNOWN_OUTCOME_NOTE) return { kind: 'unclear' };
   return typeof metaError === 'string' ? { kind: 'refused', text: metaError } : refusal(reply);
 }
 
-// false when the message went out meanwhile, so it stays.
+// false when it cannot be deleted: it went out, is on its way, or is gone already.
 export async function removeMessage(id: number): Promise<boolean> {
   return (await request(`${ROOT}/messages/${id}`, { method: 'DELETE' }, [409])).ok;
 }
@@ -130,9 +142,6 @@ export type StartResult =
   | { kind: 'recount'; count: number }
   | { kind: 'refused'; text: string }
   | { kind: 'unclear' };
-
-// After this answer the send may exist.
-const SERVER_FAILED = 500;
 
 export async function startSend(send: SendToStart): Promise<StartResult> {
   const reply = await ask('/campaigns', json('POST', send));

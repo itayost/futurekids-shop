@@ -2,7 +2,7 @@ import { useEffect, useId } from 'react';
 import { ImagePlus } from 'lucide-react';
 import { SECOND, TEXT } from '../../styles';
 import { PICTURE_TYPES, readyPicture } from './picture';
-import type { Picture } from './useDraft';
+import type { Picture } from './work';
 
 interface Props {
   picture: Picture | null;

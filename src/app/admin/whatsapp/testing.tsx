@@ -3,6 +3,7 @@ import { AdminShell } from '@/components/admin/AdminShell';
 import { fakeAdminServer } from '@/components/admin/testing';
 import { nav, usePath } from '@/components/admin/testing-nav';
 import type { FakeWhatsapp } from '@/components/admin/whatsapp/testing';
+import { isWhatsappPath } from '@/lib/admin/path';
 import WhatsappLayout from './layout';
 import EditMessagePage from './messages/[id]/edit/page';
 import MessagePage from './messages/[id]/page';
@@ -14,6 +15,12 @@ import RemindersPage from './reminders/page';
 
 // Test helpers only: the WhatsApp screens inside the admin frame, walking
 // between them by the address. The test file itself mocks next/navigation.
+
+// Outside the WhatsApp screens their frame is gone too.
+function Area({ children }: { children: React.ReactNode }) {
+  const path = usePath();
+  return isWhatsappPath(path) ? <WhatsappLayout>{children}</WhatsappLayout> : <p>{path}</p>;
+}
 
 function Screens() {
   const path = usePath();
@@ -32,9 +39,7 @@ export function openWhatsapp(whatsapp: FakeWhatsapp, path = '/admin/whatsapp', s
   nav.go(path);
   render(
     <AdminShell>
-      <WhatsappLayout>
-        {screens}
-      </WhatsappLayout>
+      <Area>{screens}</Area>
     </AdminShell>
   );
   return server;

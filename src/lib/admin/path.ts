@@ -10,6 +10,7 @@ export const COUPONS_PATH = '/admin/coupons';
 export const NEW_COUPON_PATH = `${COUPONS_PATH}/new`;
 
 export const WHATSAPP_PATH = '/admin/whatsapp';
+export const isWhatsappPath = (pathname: string) => pathname === WHATSAPP_PATH || pathname.startsWith(`${WHATSAPP_PATH}/`);
 export const MESSAGES_PATH = `${WHATSAPP_PATH}/messages`;
 export const NEW_MESSAGE_PATH = `${MESSAGES_PATH}/new`;
 export const REMINDERS_PATH = `${WHATSAPP_PATH}/reminders`;

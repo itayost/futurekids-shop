@@ -110,7 +110,8 @@ describe('a message Meta has', () => {
     press('למחוק את ההודעה');
     press('למחוק');
     await flush();
-    expect(screen.getByText('ההודעה כבר נשלחה, אז אי אפשר למחוק אותה.')).toBeTruthy();
+    const why = screen.getByText('אי אפשר למחוק את ההודעה עכשיו. אולי היא כבר נשלחה, או שנמחקה במסך אחר.');
+    expect(why.getAttribute('role')).toBe('alert');
     expect(nav.path()).toBe(PAGE);
   });
 });

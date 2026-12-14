@@ -1,7 +1,13 @@
 import { attention } from '@/lib/admin/whatsapp';
 import type { RemindersPayload } from '@/lib/cart-sequence/admin-types';
 import type { DraftProblem } from '@/lib/wa-marketing/compose';
-import type { CampaignRow, CampaignsPayload, ConnectionPayload, MarketingMessage } from '@/lib/wa-marketing/types';
+import {
+  isOpenDraft,
+  type CampaignRow,
+  type CampaignsPayload,
+  type ConnectionPayload,
+  type MarketingMessage,
+} from '@/lib/wa-marketing/types';
 import { answer, type Call } from '../testing';
 
 // Test helpers only: one message, one send, and a stand-in for the WhatsApp
@@ -18,6 +24,7 @@ export function aMessage(id: number, over: Partial<MarketingMessage> = {}): Mark
     status: 'approved',
     statusNote: '',
     fixesId: null,
+    revision: 1,
     createdAt: '2026-12-13T08:00:00.000Z',
     updatedAt: '2026-12-14T08:20:00.000Z',
     ...over,
@@ -105,12 +112,23 @@ export function fakeWhatsapp(start: Start = {}) {
   };
   const newId = () => Math.max(0, ...fake.messages.map(({ id }) => id), ...fake.campaigns.map(({ id }) => id)) + 1;
 
+  // Which screen saved a draft last.
+  const editors = new Map<number, string>();
+
   const saveDraft = ({ body }: Call) => {
-    const id = Number(body.id) || newId();
+    const editor = String(body.editor);
+    const ownId = [...editors.keys()].find((saved) => editors.get(saved) === editor);
+    const id = Number(body.id) || ownId || newId();
     const known = fake.messages.find((message) => message.id === id);
-    if (body.id && known?.status !== 'draft') return answer(409, { error: 'notADraft' });
+    const isSeen = known && (known.revision === Number(body.revision) || editors.get(id) === editor);
+    if ((body.id || known) && !(known && isOpenDraft(known) && isSeen)) return answer(409, { error: 'notADraft' });
     const from = fake.messages.find((message) => message.id === Number(body.imageFrom));
     const imageUrl = body.image instanceof File ? 'https://pictures.example/new.png' : (from?.imageUrl ?? null);
+    if (body.imageFrom && !imageUrl) {
+      return answer(400, { problems: [{ field: 'image', text: 'התמונה כבר לא שמורה. אפשר לבחור אותה שוב.' }] });
+    }
+    editors.set(id, editor);
+    const revision = (known?.revision ?? 0) + 1;
     const { buttonLabel: label, buttonUrl: link } = body as Record<string, string>;
     const draft = aMessage(id, {
       title: String(body.title),
@@ -119,15 +137,18 @@ export function fakeWhatsapp(start: Start = {}) {
       imageUrl,
       status: 'draft',
       fixesId: Number(body.fixesId) || known?.fixesId || null,
+      revision,
       updatedAt: new Date().toISOString(),
     });
     fake.messages = known ? fake.messages.map((message) => (message.id === id ? draft : message)) : [draft, ...fake.messages];
-    return answer(200, { id, imageUrl });
+    return answer(200, { id, revision, imageUrl });
   };
 
   const submit = ({ body }: Call) => {
     const problems = fake.problems;
     if (problems.length > 0) return answer(400, { problems });
+    const draft = fake.messages.find((message) => message.id === Number(body.draftId));
+    if (!draft || !isOpenDraft(draft) || draft.revision !== body.revision) return answer(409, { error: 'notADraft' });
     change(Number(body.draftId), { status: 'pending', updatedAt: new Date().toISOString() });
     return answer(200, { ok: true });
   };
