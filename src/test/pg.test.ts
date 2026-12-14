@@ -1,11 +1,27 @@
-import { describe, expect, it } from 'vitest';
+import { existsSync } from 'node:fs';
+import { beforeAll, beforeEach, describe, expect, it, inject } from 'vitest';
 import { MARKETING_SCHEMA } from '../../scripts/whatsapp-marketing-schema.mjs';
-import { createTestDb } from '@/test/pg';
+import { createTestDb, type TestDb } from '@/test/pg';
 
 describe('createTestDb', () => {
+  // The first start in a worker is the slow one (the WASM engine); it belongs in
+  // a hook, like the other database suites, not in the first test's own time.
+  let db: TestDb;
+  beforeAll(async () => {
+    db = await createTestDb();
+  });
+  beforeEach(async () => {
+    await db.clear();
+  });
+
+  it('starts from the snapshot the global setup made, a file that exists', () => {
+    const path = inject('pgSnapshot');
+    expect(path).toMatch(/snapshot/);
+    expect(existsSync(path)).toBe(true);
+  });
+
   it('creates the tables, twice without an error, and runs the tagged sql', async () => {
-    const db = await createTestDb();
-    // createTestDb already ran the schema once; running it again must not fail.
+    // The snapshot already holds the schema; running it again must not fail.
     for (const statement of MARKETING_SCHEMA) await db.exec(statement);
     await db.sql`INSERT INTO wa_subscribers (phone, email, consent_text) VALUES (${'+972501234567'}, ${'a@b.test'}, ${'x'})`;
     expect(await db.sql`SELECT phone, source FROM wa_subscribers`).toEqual([
@@ -14,7 +30,6 @@ describe('createTestDb', () => {
   });
 
   it('refuses a second open campaign for the same message in the same mode', async () => {
-    const db = await createTestDb();
     await db.sql`INSERT INTO wa_templates (name, title, body, uses_name, status) VALUES (${'t1'}, ${'T'}, ${'b'}, ${false}, ${'approved'})`;
     const [{ id }] = await db.sql`SELECT id FROM wa_templates WHERE name = ${'t1'}`;
     const insertCampaign = (dryRun: boolean) =>
@@ -27,7 +42,6 @@ describe('createTestDb', () => {
   });
 
   it('composes a nested fragment with parameters inside and outside it', async () => {
-    const db = await createTestDb();
     await db.sql`INSERT INTO wa_subscribers (phone, email, consent_text) VALUES
       (${'+972501111111'}, ${'one@b.test'}, ${'x'}),
       (${'+972502222222'}, ${'two@b.test'}, ${'x'}),
@@ -38,7 +52,6 @@ describe('createTestDb', () => {
   });
 
   it('runs nothing until the query is awaited', async () => {
-    const db = await createTestDb();
     const pending = db.sql`INSERT INTO wa_subscribers (phone, email, consent_text) VALUES (${'+972504444444'}, ${'a@b.test'}, ${'x'})`;
     expect(await db.sql`SELECT phone FROM wa_subscribers`).toEqual([]);
     await pending;
@@ -46,7 +59,6 @@ describe('createTestDb', () => {
   });
 
   it('clear() empties every table, including the minimal copies', async () => {
-    const db = await createTestDb();
     await db.sql`INSERT INTO wa_opt_outs (phone, reason) VALUES (${'+972501111111'}, ${'stop'})`;
     await db.sql`INSERT INTO club_members (email) VALUES (${'a@b.test'})`;
     await db.sql`INSERT INTO member_carts (email, items, total) VALUES (${'a@b.test'}, ${'[]'}::jsonb, ${0})`;

@@ -1,6 +1,7 @@
+import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
+import { inject } from 'vitest';
 import { NeonQueryPromise, SqlTemplate } from '@neondatabase/serverless';
-import { MARKETING_SCHEMA } from '../../scripts/whatsapp-marketing-schema.mjs';
 
 type Row = Record<string, unknown>;
 
@@ -20,7 +21,7 @@ export interface TestDb {
 // Minimal copies of tables that other scripts create, with the same types and
 // constraints as scripts/create-whatsapp-tables.mjs, create-club-members-table.mjs
 // and create-member-carts-table.mjs (the columns the marketing code touches).
-const EXISTING_TABLES: string[] = [
+export const EXISTING_TABLES: string[] = [
   `CREATE TABLE IF NOT EXISTS wa_opt_outs (
     phone        text PRIMARY KEY,
     reason       text NOT NULL,
@@ -74,10 +75,13 @@ const TABLES = [
   'member_carts',
 ];
 
-// An in-memory Postgres (PGlite) with the stage 2 tables and the minimal copies.
-// Does not import '@/lib/db', which throws without DATABASE_URL.
+// An in-memory Postgres (PGlite) with the stage 2 tables and the minimal copies,
+// loaded from the snapshot that src/test/global-setup.ts built once for the run
+// (about 90 ms, against about 700 ms to run the schema). Does not import
+// '@/lib/db', which throws without DATABASE_URL.
 export async function createTestDb(): Promise<TestDb> {
-  const pg = new PGlite();
+  const dump = await readFile(inject('pgSnapshot'));
+  const pg = new PGlite({ loadDataDir: new Blob([dump]) });
   await pg.waitReady;
 
   const execute = async (queryData: unknown): Promise<Row[]> => {
@@ -105,7 +109,5 @@ export async function createTestDb(): Promise<TestDb> {
     },
   };
 
-  for (const statement of EXISTING_TABLES) await db.exec(statement);
-  for (const statement of MARKETING_SCHEMA) await db.exec(statement);
   return db;
 }
