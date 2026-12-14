@@ -65,10 +65,10 @@ function CampaignsContent() {
   return (
     <>
       <WhatsappNav current={CAMPAIGNS_PATH} />
-      <ConnectionStrip />
+      <ConnectionStrip dryRun={payload?.dryRun} />
       {/* On the page before it has text, so that a screen reader announces the text. */}
       <div role="status" data-testid="page-notice" className="mb-4 font-bold">
-        {startedNotice}
+        {messageParam === null ? startedNotice : ''}
       </div>
 
       {error ? (

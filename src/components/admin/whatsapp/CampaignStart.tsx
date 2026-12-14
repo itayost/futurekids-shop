@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { MessagePreview } from '@/components/admin/whatsapp/MessagePreview';
 import { SendConfirm } from '@/components/admin/whatsapp/SendConfirm';
@@ -57,9 +57,16 @@ export function CampaignStart({ messageParam, dryRun, dailyCap, hasOpenCampaign,
   }, [messageId]);
 
   /** After this the number has to be typed again, which makes another send a deliberate act. */
+  const clearFocusRequest = useCallback(() => setFocusNumber(false), []);
   const askAgain = () => {
     setFormVersion((version) => version + 1);
     setFocusNumber(true);
+  };
+
+  /** The message may have lost its approval: when it did, the form goes and the server's text stays. */
+  const recheckMessage = async (id: number) => {
+    const result = await loadCampaignStart(id);
+    if (result.state === 'refused') setLoaded(result);
   };
 
   const send = async () => {
@@ -92,6 +99,7 @@ export function CampaignStart({ messageParam, dryRun, dailyCap, hasOpenCampaign,
         // The state may have changed (mode, message, open campaign), or a campaign may exist.
         if (res.status === 409 || res.status >= 500) {
           onReload();
+          if (res.status === 409 && messageId !== null) void recheckMessage(messageId);
           askAgain();
         }
       } else if (res.ok || res.status >= 500) {
@@ -125,6 +133,11 @@ export function CampaignStart({ messageParam, dryRun, dailyCap, hasOpenCampaign,
     return (
       <div className="space-y-2">
         <p className="font-bold">{REFUSED}</p>
+        {error && (
+          <p role="alert" className="font-bold text-red-600">
+            {error}
+          </p>
+        )}
         <Link href="/admin/whatsapp/messages" className={LINK}>
           חזרה להודעות
         </Link>
@@ -154,6 +167,7 @@ export function CampaignStart({ messageParam, dryRun, dailyCap, hasOpenCampaign,
               sending={sending}
               error={error}
               focusOnMount={focusNumber}
+              onFocused={clearFocusRequest}
               onSend={send}
             />
           )}

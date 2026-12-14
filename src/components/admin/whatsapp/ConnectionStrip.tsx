@@ -37,9 +37,10 @@ function describe(payload: ConnectionPayload): string {
 /**
  * Shows whether the number is connected. It never breaks the page around it:
  * while loading, after a failed request and on an answer it does not know, it
- * renders nothing.
+ * renders nothing. A mode given by the page wins over the one in its own
+ * answer, because the page asks again and this strip asks once.
  */
-export function ConnectionStrip() {
+export function ConnectionStrip({ dryRun: shownDryRun }: { dryRun?: boolean } = {}) {
   const [payload, setPayload] = useState<ConnectionPayload | null>(null);
 
   useEffect(() => {
@@ -63,7 +64,7 @@ export function ConnectionStrip() {
   if (!payload) return null;
 
   const failed = payload.state !== 'connected';
-  const dryRun = payload.state !== 'not-configured' && payload.dryRun;
+  const dryRun = payload.state !== 'not-configured' && (shownDryRun ?? payload.dryRun);
 
   return (
     <div

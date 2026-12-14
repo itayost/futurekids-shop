@@ -8,7 +8,7 @@ afterEach(cleanup);
 function setup(overrides: Partial<Parameters<typeof SendConfirm>[0]> = {}) {
   const onSend = vi.fn();
   render(
-    <SendConfirm count={120} dailyCap={200} dryRun={false} sending={false} error={null} focusOnMount={false} onSend={onSend} {...overrides} />,
+    <SendConfirm count={120} dailyCap={200} dryRun={false} sending={false} error={null} focusOnMount={false} onFocused={() => {}} onSend={onSend} {...overrides} />,
   );
   return { onSend };
 }
@@ -71,9 +71,15 @@ describe('SendConfirm', () => {
     expect(screen.getByRole('button', { name: 'התחלת ניסיון' })).toBeTruthy();
   });
 
-  it('does not mention dry run outside it', () => {
+  it('says in words that a real send reaches customers, and does not mention dry run', () => {
     setup();
+    expect(screen.getByText('שליחה אמיתית: ההודעה תגיע ללקוחות.')).toBeTruthy();
     expect(screen.queryByText(/מצב ניסיון/)).toBeNull();
+  });
+
+  it('does not say a real send in dry run', () => {
+    setup({ dryRun: true });
+    expect(screen.queryByText(/שליחה אמיתית/)).toBeNull();
   });
 
   it('with a count of zero shows the empty explanation instead of the input and the button', () => {
@@ -103,6 +109,12 @@ describe('SendConfirm', () => {
   it('announces an error', () => {
     setup({ error: 'שגיאה' });
     expect(screen.getByText('שגיאה').closest('[role="alert"]')).toBeTruthy();
+  });
+
+  it('tells the page once it has put the focus on the number', () => {
+    const onFocused = vi.fn();
+    setup({ focusOnMount: true, onFocused });
+    expect(onFocused).toHaveBeenCalledTimes(1);
   });
 
   it('puts the focus on the number only when asked to', () => {

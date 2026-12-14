@@ -12,6 +12,8 @@ interface SendConfirmProps {
   error: string | null;
   /** Put the cursor in the number when the form appears: set after a reset, not on the first load. */
   focusOnMount: boolean;
+  /** Called once the focus was put on the number, so a later mount does not take it again. */
+  onFocused: () => void;
   onSend: () => void;
 }
 
@@ -28,14 +30,16 @@ function sendingLine(count: number): string {
  * people. The number is never filled in, so a send is a deliberate act. A new
  * count remounts this component (key), which clears what was typed.
  */
-export function SendConfirm({ count, dailyCap, dryRun, sending, error, focusOnMount, onSend }: SendConfirmProps) {
+export function SendConfirm({ count, dailyCap, dryRun, sending, error, focusOnMount, onFocused, onSend }: SendConfirmProps) {
   const [typed, setTyped] = useState('');
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (focusOnMount) inputRef.current?.focus();
-  }, [focusOnMount]);
+    if (!focusOnMount) return;
+    inputRef.current?.focus();
+    onFocused();
+  }, [focusOnMount, onFocused]);
   const matches = typed.trim() === String(count);
   const ready = matches && !sending;
 
@@ -60,7 +64,11 @@ export function SendConfirm({ count, dailyCap, dryRun, sending, error, focusOnMo
           {`נשלחות עד ${dailyCap} הודעות ביממה, אז זה ייקח כ-${Math.ceil(count / dailyCap)} ימים.`}
         </p>
       )}
-      {dryRun && <p className="font-bold text-amber-800">מצב ניסיון: ההודעה לא תישלח ללקוחות.</p>}
+      {dryRun ? (
+        <p className="font-bold text-amber-800">מצב ניסיון: ההודעה לא תישלח ללקוחות.</p>
+      ) : (
+        <p className="font-bold text-red-700">שליחה אמיתית: ההודעה תגיע ללקוחות.</p>
+      )}
 
       <div className="space-y-1">
         <label htmlFor={inputId} className="block font-black">

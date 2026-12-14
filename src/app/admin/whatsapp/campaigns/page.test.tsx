@@ -64,6 +64,7 @@ let messages: Answer;
 let audience: Answer;
 let post: Answer | (() => Promise<Answer>);
 let patch: Answer;
+let connection: Answer;
 
 beforeEach(() => {
   nav.replace.mockReset();
@@ -74,12 +75,13 @@ beforeEach(() => {
   audience = answer(200, { count: 120 });
   post = answer(201, { id: 9 });
   patch = answer(200, { ok: true });
+  connection = answer(200, { state: 'not-configured' });
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? 'GET';
       calls.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-      if (url.includes('/connection')) return answer(200, { state: 'not-configured' });
+      if (url.includes('/connection')) return connection;
       if (url.includes('/campaigns/audience')) return audience;
       if (url.includes('/whatsapp/messages')) return messages;
       if (method === 'POST') return typeof post === 'function' ? post() : post;
@@ -566,18 +568,25 @@ describe('admin WhatsApp campaigns page, fix round', () => {
   });
 
   it('announces a started campaign above the list, and a started trial in its own words', async () => {
-    render(<WhatsappCampaignsPage />);
+    const { rerender } = render(<WhatsappCampaignsPage />);
     const region = await screen.findByTestId('page-notice');
     expect(region.getAttribute('role')).toBe('status');
     await typeAndSend();
+    await waitFor(() => expect(nav.replace).toHaveBeenCalled());
+    nav.query = '';
+    rerender(<WhatsappCampaignsPage />);
     await waitFor(() => expect(region.textContent).toBe('הקמפיין התחיל.'));
     cleanup();
+    nav.query = 'message=2';
 
     list = campaigns([], { dryRun: true });
-    render(<WhatsappCampaignsPage />);
+    const second = render(<WhatsappCampaignsPage />);
     await screen.findByLabelText('מספר האנשים');
     type('120');
     fireEvent.click(screen.getByRole('button', { name: 'התחלת ניסיון' }));
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledTimes(2));
+    nav.query = '';
+    second.rerender(<WhatsappCampaignsPage />);
     await waitFor(() => expect(screen.getByTestId('page-notice').textContent).toBe('הניסיון התחיל.'));
   });
 
@@ -795,5 +804,136 @@ describe('admin WhatsApp campaigns page, several actions and queued reloads', ()
     expect(releases.length).toBe(2);
     await act(async () => releases[1](campaigns([campaign({ status: 'paused' })])));
     expect(screen.getByText('נעצר')).toBeTruthy();
+  });
+});
+
+describe('admin WhatsApp campaigns page, fix round 2', () => {
+  const CONNECTED = { state: 'connected', dryRun: true, account: { displayPhoneNumber: '+972 50', status: 'CONNECTED', qualityRating: 'GREEN', dailyLimit: 250 } };
+  const TRIAL_LINE = 'מצב ניסיון: לא נשלחות הודעות ללקוחות';
+
+  beforeEach(() => {
+    nav.query = 'message=2';
+  });
+
+  it('shows one mode, real, when the strip still says trial: strip, form line and button agree', async () => {
+    connection = answer(200, CONNECTED);
+    list = campaigns([], { dryRun: false });
+    render(<WhatsappCampaignsPage />);
+    expect(await screen.findByText('שליחה אמיתית: ההודעה תגיע ללקוחות.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'שליחה' })).toBeTruthy();
+    await screen.findByText(/המספר מחובר/);
+    expect(screen.queryByText(TRIAL_LINE)).toBeNull();
+    expect(screen.queryByText(/מצב ניסיון/)).toBeNull();
+  });
+
+  it('shows one mode, trial, when the strip still says real: strip, form line and button agree', async () => {
+    connection = answer(200, { ...CONNECTED, dryRun: false });
+    list = campaigns([], { dryRun: true });
+    render(<WhatsappCampaignsPage />);
+    await screen.findByText(/המספר מחובר/);
+    expect(await screen.findByText(TRIAL_LINE)).toBeTruthy();
+    expect(screen.getByText('מצב ניסיון: ההודעה לא תישלח ללקוחות.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'התחלת ניסיון' })).toBeTruthy();
+    expect(screen.queryByText(/שליחה אמיתית/)).toBeNull();
+  });
+
+  it('hides the started notice once another message is opened', async () => {
+    const { rerender } = render(<WhatsappCampaignsPage />);
+    await screen.findByLabelText('מספר האנשים');
+    type('120');
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(nav.replace).toHaveBeenCalled());
+    nav.query = '';
+    rerender(<WhatsappCampaignsPage />);
+    await waitFor(() => expect(screen.getByTestId('page-notice').textContent).toBe('הקמפיין התחיל.'));
+    nav.query = 'message=2';
+    rerender(<WhatsappCampaignsPage />);
+    expect(screen.getByTestId('page-notice').textContent).toBe('');
+  });
+
+  it('a page in dry run posts dryRun true', async () => {
+    list = campaigns([], { dryRun: true });
+    render(<WhatsappCampaignsPage />);
+    await screen.findByLabelText('מספר האנשים');
+    type('120');
+    fireEvent.click(screen.getByRole('button', { name: 'התחלת ניסיון' }));
+    await waitFor(() => expect(posts().length).toBe(1));
+    expect(posts()[0].body).toEqual({ messageId: 2, confirmedCount: 120, dryRun: true });
+  });
+
+  it('a page in real mode posts dryRun false', async () => {
+    list = campaigns([], { dryRun: false });
+    render(<WhatsappCampaignsPage />);
+    await screen.findByLabelText('מספר האנשים');
+    type('120');
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(posts().length).toBe(1));
+    expect(posts()[0].body).toEqual({ messageId: 2, confirmedCount: 120, dryRun: false });
+  });
+
+  it('retries an old list every 15 seconds also when no campaign is sending', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    nav.query = '';
+    list = campaigns([campaign({ status: 'paused' })]);
+    render(<WhatsappCampaignsPage />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    list = answer(500, {});
+    fireEvent.click(screen.getByRole('button', { name: 'המשך' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByText('לא הצלחנו לעדכן את הרשימה, אז היא אולי לא מעודכנת. מנסים שוב.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'המשך' })).toBeTruthy();
+    const failed = listCalls().length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(listCalls().length).toBe(failed + 1);
+  });
+
+  it('does not take the focus when the form comes back by itself after an open campaign ended', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    // Another message is sending, so the list refreshes by itself.
+    const other = campaign({ id: 8, messageId: 3, status: 'sending' });
+    list = campaigns([other]);
+    post = answer(409, { count: 121 });
+    render(<WhatsappCampaignsPage />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    type('120');
+    fireEvent.click(sendButton());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(document.activeElement).toBe(input());
+    input().blur();
+
+    list = campaigns([other, campaign({ id: 9, messageId: 2, status: 'sending' })]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(screen.queryByLabelText('מספר האנשים')).toBeNull();
+    list = campaigns([other]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(input()).toBeTruthy();
+    expect(document.activeElement).not.toBe(input());
+  });
+
+  it('hides the form and keeps the server text when the message is not approved any more', async () => {
+    const text = 'ההודעה לא מאושרת כרגע ב-Meta, אז אי אפשר לשלוח אותה.';
+    post = answer(409, { error: text });
+    render(<WhatsappCampaignsPage />);
+    await screen.findByLabelText('מספר האנשים');
+    messages = answer(200, { messages: [message({ status: 'rejected' })], refreshed: true, imagesEnabled: true });
+    type('120');
+    fireEvent.click(sendButton());
+    expect(await screen.findByText('אפשר לשלוח רק הודעה ש-Meta אישרה.')).toBeTruthy();
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByLabelText('מספר האנשים')).toBeNull();
   });
 });

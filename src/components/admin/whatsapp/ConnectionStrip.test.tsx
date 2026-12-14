@@ -41,6 +41,19 @@ describe('ConnectionStrip', () => {
     expect(screen.getByText('מצב ניסיון: לא נשלחות הודעות ללקוחות')).toBeTruthy();
   });
 
+  it('lets a mode given by the page win over the one in its own answer, both ways', async () => {
+    answer({ state: 'connected', dryRun: true, account: ACCOUNT });
+    render(<ConnectionStrip dryRun={false} />);
+    expect(await screen.findByText(/המספר מחובר/)).toBeTruthy();
+    expect(screen.queryByText(/מצב ניסיון/)).toBeNull();
+    cleanup();
+
+    answer({ state: 'connected', dryRun: false, account: ACCOUNT });
+    render(<ConnectionStrip dryRun />);
+    expect(await screen.findByText(/המספר מחובר/)).toBeTruthy();
+    expect(screen.getByText('מצב ניסיון: לא נשלחות הודעות ללקוחות')).toBeTruthy();
+  });
+
   it('shows the reason on an error', async () => {
     answer({ state: 'error', dryRun: true, reason: 'hub token request failed with status 404' });
     render(<ConnectionStrip />);
