@@ -9,7 +9,7 @@ import { ERROR, PRIMARY } from '../styles';
 import { useAction } from '../useAction';
 import { CouponSummary } from './CouponSummary';
 import { DiscountType } from './DiscountType';
-import { FormField } from './FormField';
+import { FormField } from '../FormField';
 
 interface Props {
   // The code of a coupon that exists, which cannot be changed.

@@ -31,5 +31,10 @@ export const couponPath = (id: string) => `${COUPONS_PATH}/${encodeURIComponent(
 export const editCouponPath = (id: string) => `${couponPath(id)}/edit`;
 
 export const messagePath = (id: number) => `${MESSAGES_PATH}/${id}`;
+/** The message an address is about. null for a new one. */
+export function messageIdIn(pathname: string): number | null {
+  const id = /^\/admin\/whatsapp\/messages\/(\d+)(\/|$)/.exec(pathname)?.[1];
+  return id ? Number(id) : null;
+}
 export const editMessagePath = (id: number) => `${messagePath(id)}/edit`;
 export const sendMessagePath = (id: number) => `${messagePath(id)}/send`;

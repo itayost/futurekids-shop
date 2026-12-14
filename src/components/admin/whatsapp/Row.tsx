@@ -6,13 +6,16 @@ interface Props {
   lead: React.ReactNode;
   title: string;
   more?: React.ReactNode;
-  // Without an address the row only tells something.
+  // Where the row leads, or what it does. Without either it only tells
+  // something.
   href?: string;
+  onClick?: () => void;
 }
 
 // One line of a sheet: a sign, what it is, and the way to it.
-export function Row({ lead, title, more, href }: Props) {
-  const look = 'flex min-h-[60px] items-center gap-3 px-3.5 py-[11px]';
+export function Row({ lead, title, more, href, onClick }: Props) {
+  const look = 'flex min-h-[60px] w-full items-center gap-3 px-3.5 py-[11px] text-start';
+  const isWay = href !== undefined || onClick !== undefined;
   const content = (
     <>
       {lead}
@@ -20,20 +23,25 @@ export function Row({ lead, title, more, href }: Props) {
         <span className="break-words font-bold leading-snug text-ink-strong">{title}</span>
         {more && <span className="text-sm leading-normal text-quiet">{more}</span>}
       </span>
-      {href && <ChevronLeft aria-hidden className="h-5 w-5 shrink-0 text-quiet" />}
+      {isWay && <ChevronLeft aria-hidden className="h-5 w-5 shrink-0 text-quiet" />}
     </>
   );
-  return (
-    <li>
-      {href ? (
+  const way = () => {
+    if (href) {
+      return (
         <Link href={href} className={`${look} hover:bg-yellow-100`}>
           {content}
         </Link>
-      ) : (
-        <div className={look}>{content}</div>
-      )}
-    </li>
-  );
+      );
+    }
+    if (!onClick) return <div className={look}>{content}</div>;
+    return (
+      <button type="button" onClick={onClick} className={`${look} hover:bg-yellow-100`}>
+        {content}
+      </button>
+    );
+  };
+  return <li>{way()}</li>;
 }
 
 export const Sheet = ({ children }: { children: React.ReactNode }) => <ul className={SHEET}>{children}</ul>;

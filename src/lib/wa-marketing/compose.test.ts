@@ -29,12 +29,13 @@ const LONG_BODY = p('body', 'ההודעה ארוכה מדי: עד 1,024 תווי
 const EDGE_NAME = p('body', 'השם הפרטי לא יכול לפתוח או לסגור את ההודעה. אפשר להוסיף לפניו "היי".');
 const TWICE_NAME = p('body', 'אפשר להוסיף את השם הפרטי פעם אחת.');
 const BRACES_BODY = p('body', 'אי אפשר להשתמש בסימנים {{ }}.');
-const BRACES_LINK = p('button', 'אי אפשר להשתמש בסימנים {{ }}.');
+const BRACES_LINK = p('buttonUrl', 'אי אפשר להשתמש בסימנים {{ }}.');
 const DUPLICATE = p('body', 'כבר יש הודעה עם הטקסט הזה. Meta דורשת טקסט שונה בכל הודעה.');
-const NEEDS_BOTH = p('button', 'לכפתור צריך גם כיתוב וגם קישור.');
-const LONG_LABEL = p('button', 'הכיתוב על הכפתור ארוך מדי: עד 25 תווים.');
-const BAD_URL = p('button', 'הקישור צריך להתחיל ב-https://');
-const LONG_URL = p('button', 'הקישור ארוך מדי: עד 2,000 תווים.');
+const NEEDS_LABEL = p('buttonLabel', 'צריך לכתוב מה יהיה על הכפתור.');
+const NEEDS_URL = p('buttonUrl', 'צריך לבחור לאן הכפתור מוביל.');
+const LONG_LABEL = p('buttonLabel', 'הכיתוב על הכפתור ארוך מדי: עד 25 תווים.');
+const BAD_URL = p('buttonUrl', 'הקישור צריך להתחיל ב-https://');
+const LONG_URL = p('buttonUrl', 'הקישור ארוך מדי: עד 2,000 תווים.');
 
 describe('checkDraft', () => {
   it('accepts a good draft with a button', () => {
@@ -139,8 +140,8 @@ describe('checkDraft', () => {
   });
 
   it('asks for both label and link when only one is given', () => {
-    expect(checkDraft(draft({ buttonUrl: '' }), [])).toEqual([NEEDS_BOTH]);
-    expect(checkDraft(draft({ buttonLabel: '' }), [])).toEqual([NEEDS_BOTH]);
+    expect(checkDraft(draft({ buttonUrl: '' }), [])).toEqual([NEEDS_URL]);
+    expect(checkDraft(draft({ buttonLabel: '' }), [])).toEqual([NEEDS_LABEL]);
     expect(checkDraft(draft({ buttonLabel: '  ', buttonUrl: '  ' }), [])).toEqual([]);
   });
 
@@ -177,7 +178,7 @@ describe('checkDraft', () => {
       { title: '', body: '', buttonLabel: 'לחנות', buttonUrl: '' },
       [],
     );
-    expect(out).toEqual([MISSING_TITLE, MISSING_BODY, NEEDS_BOTH]);
+    expect(out).toEqual([MISSING_TITLE, MISSING_BODY, NEEDS_URL]);
   });
 
   it('skips the button checks for a draft without label and link', () => {

@@ -6,9 +6,13 @@ import {
   alreadyGotText,
   charsLeftText,
   durationText,
+  finishEarlyText,
   firstLine,
   listLine,
   messageName,
+  othersOf,
+  peopleLeftText,
+  peopleStillWait,
   refusalText,
   reminderText,
   remindersSummary,
@@ -154,5 +158,36 @@ describe('reminders', () => {
     expect(remindersSummary({ started: 1, sent: 1, recovered: 1 })).toBe('תזכורת אחת נשלחה, והזמנה אחת הושלמה אחריה.');
     expect(remindersSummary({ started: 4, sent: 3, recovered: 0 })).toBe('3 תזכורות נשלחו.');
     expect(remindersSummary({ started: 4, sent: 0, recovered: 0 })).toBe('עוד לא נשלחו תזכורות.');
+  });
+});
+
+describe('a send that goes out', () => {
+  const speed = { dailyCap: 200, capLeft: 200, sendsPerMinute: 30 };
+  const left = (waiting: number) => peopleLeftText(aSend(1, 1, { counts: { waiting } }), speed);
+
+  test('who is left, and for how long', () => {
+    expect(left(44)).toBe('נשארו 44 אנשים, עוד בערך שתי דקות.');
+    expect(left(1)).toBe('נשאר אדם אחד, עוד בערך דקה.');
+    expect(left(0)).toBe('כולם כבר עברו, עוד רגע זה מסתיים.');
+  });
+
+  test('who still waits when it stopped', () => {
+    expect(peopleStillWait(44)).toBe('44 אנשים עוד מחכים');
+    expect(peopleStillWait(1)).toBe('אדם אחד עוד מחכה');
+    expect(finishEarlyText(44)).toBe('לסיים בלי לשלוח ל-44 שנשארו');
+    expect(finishEarlyText(1)).toBe('לסיים בלי לשלוח לאדם האחד שנשאר');
+  });
+
+  test('what became of those who did not get it', () => {
+    const { title, rows } = othersOf(aSend(1, 1, { counts: { sent: 121, failed: 3, unknown: 2, skipped: 1, cancelled: 4 } }));
+    expect(title).toBe('מה עם 10 האחרים');
+    expect(rows.map(({ count, title: what }) => [count, what])).toEqual([
+      [3, 'לא הגיעה'],
+      [2, 'לא ברור אם הגיעה'],
+      [1, 'הסירו את עצמם בזמן השליחה'],
+      [4, 'לא נשלח אליהם כלום'],
+    ]);
+    expect(othersOf(aSend(1, 1, { counts: { sent: 5, failed: 1 } })).title).toBe('מה עם האדם הנוסף');
+    expect(othersOf(aSend(1, 1, { counts: { sent: 5 } })).rows).toEqual([]);
   });
 });

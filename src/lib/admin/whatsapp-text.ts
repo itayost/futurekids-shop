@@ -102,8 +102,32 @@ const WAITING: Record<Waiting, string> = {
   quiet: 'עכשיו שעות שקט. השליחה תמשיך לבד כשהן ייגמרו.',
   cap: 'המכסה של היממה נגמרה. השליחה תמשיך לבד כשיתפנה מקום.',
   'practice-mode': 'האתר במצב תרגול, אז השליחה מחכה.',
-  'left-from-practice': 'נשאר מהתרגול. זה לא יישלח ללקוחות.',
 };
+
+/** Who is left in a send that goes by itself, and for how long. */
+export function peopleLeftText(send: CampaignRow, speed: SendSpeed): string {
+  const { waiting } = send.counts;
+  if (waiting === 0) return 'כולם כבר עברו, עוד רגע זה מסתיים.';
+  return `${waiting === 1 ? 'נשאר אדם אחד' : `נשארו ${waiting} אנשים`}, עוד ${durationText(waiting, speed)}.`;
+}
+
+/** The people a stopped send still has, as its heading. */
+export const peopleStillWait = (count: number) => `${peopleCount(count)} עוד ${count === 1 ? 'מחכה' : 'מחכים'}`;
+
+export const finishEarlyText = (left: number) =>
+  left === 1 ? 'לסיים בלי לשלוח לאדם האחד שנשאר' : `לסיים בלי לשלוח ל-${left} שנשארו`;
+
+/** People of a send who did not get it, by what became of them. */
+export function othersOf({ counts }: CampaignRow): { title: string; rows: { count: number; title: string; text: string }[] } {
+  const rows = [
+    { count: counts.failed, title: 'לא הגיעה', text: 'למשל מספר שכבר לא פעיל' },
+    { count: counts.unknown, title: 'לא ברור אם הגיעה', text: 'Meta לא ענתה. לא שולחים להם שוב, כדי שאף אחד לא יקבל פעמיים' },
+    { count: counts.skipped, title: 'הסירו את עצמם בזמן השליחה', text: 'לא נשלח אליהם כלום' },
+    { count: counts.cancelled, title: 'לא נשלח אליהם כלום', text: 'השליחה הסתיימה לפני שהגיע תורם' },
+  ].filter(({ count }) => count > 0);
+  const others = rows.reduce((sum, { count }) => sum + count, 0);
+  return { title: others === 1 ? 'מה עם האדם הנוסף' : `מה עם ${others} האחרים`, rows };
+}
 
 export const waitingText = (reason: Waiting) => WAITING[reason];
 

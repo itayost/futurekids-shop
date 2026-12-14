@@ -14,9 +14,15 @@ export interface Fact {
   more?: string;
 }
 
-export function Facts({ facts }: { facts: Fact[] }) {
-  return (
-    <dl className={SHEET}>
+interface Props {
+  facts: Fact[];
+  // What the facts are about, above them.
+  lead?: React.ReactNode;
+}
+
+export function Facts({ facts, lead }: Props) {
+  const list = (
+    <dl className={lead ? 'divide-y divide-rule' : SHEET}>
       {facts
         .filter(({ value }) => value)
         .map(({ name, value, more }) => (
@@ -29,5 +35,12 @@ export function Facts({ facts }: { facts: Fact[] }) {
           </div>
         ))}
     </dl>
+  );
+  if (!lead) return list;
+  return (
+    <div className={SHEET}>
+      {lead}
+      {list}
+    </div>
   );
 }

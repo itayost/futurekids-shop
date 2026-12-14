@@ -64,6 +64,10 @@ const isReplaced = (message: MarketingMessage, messages: MarketingMessage[]) =>
       fixesId === message.id && status !== 'draft' && (message.status !== 'approved' || status === 'approved')
   );
 
+/** The newest message that was written in place of this one. */
+export const fixOf = ({ id }: MarketingMessage, messages: MarketingMessage[]): MarketingMessage | null =>
+  messages.find(({ fixesId }) => fixesId === id) ?? null;
+
 export type Group = 'sending' | 'waiting' | 'checking' | 'drafts' | 'sent' | 'replaced';
 
 const GROUP_OF: Record<Stage, Group> = {
@@ -131,7 +135,7 @@ export function nextStep(state: SendingState): NextStep {
 }
 
 /** Why a send that is running does not move now. */
-export type Waiting = 'practice-mode' | 'left-from-practice' | 'quiet' | 'cap';
+export type Waiting = 'practice-mode' | 'quiet' | 'cap';
 
 export function waitingFor(
   send: CampaignRow,
@@ -139,7 +143,6 @@ export function waitingFor(
 ): Waiting | null {
   if (send.status !== 'sending') return null;
   if (!send.dryRun && dryRun) return 'practice-mode';
-  if (send.dryRun && !dryRun) return 'left-from-practice';
   if (quiet) return 'quiet';
   return capLeft === 0 ? 'cap' : null;
 }

@@ -1,0 +1,172 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Send } from 'lucide-react';
+import type { EditorStart } from '@/lib/admin/message-editor';
+import { messagePath } from '@/lib/admin/path';
+import { submitDraft } from '@/lib/admin/whatsapp-api';
+import { checkDraft, type DraftProblem, type MessageDraft } from '@/lib/wa-marketing/compose';
+import { OPT_OUT_BUTTON_LABEL } from '@/lib/whatsapp/opt-out-text';
+import { Field } from '../../Field';
+import { INPUT } from '../../FormField';
+import { NOTE, PRIMARY } from '../../styles';
+import { useAction } from '../../useAction';
+import { MessagePreview } from '../MessagePreview';
+import { RemoveMessage } from '../RemoveMessage';
+import { Section } from '../Section';
+import { useWhatsapp } from '../WhatsappProvider';
+import { BodyField } from './BodyField';
+import { ButtonFields } from './ButtonFields';
+import { EditorAlert, type Outcome } from './EditorAlert';
+import { PictureField } from './PictureField';
+import { SaveLine } from './SaveLine';
+import { asMessage, useDraft } from './useDraft';
+import { ViewSwitch, type View } from './ViewSwitch';
+
+const FIELD_ORDER = ['title', 'image', 'body', 'buttonUrl', 'buttonLabel'] as const;
+
+export function MessageEditor({ start }: { start: EditorStart }) {
+  const { canAttachImage, guarded, showMessage, reload } = useWhatsapp();
+  const { draft, picture, id, saveState, pictureProblem, edit, setPicture, keep, keepAsNew, letGo } = useDraft(start);
+  const [view, setView] = useState<View>('write');
+  // What is wrong is said only once she tried to send.
+  const [wasTried, setWasTried] = useState(false);
+  const [serverProblems, setServerProblems] = useState<DraftProblem[]>([]);
+  const [outcome, setOutcome] = useState<Outcome>(null);
+  const { busy, run } = useAction();
+  const router = useRouter();
+
+  const title = useRef<HTMLInputElement>(null);
+  const image = useRef<HTMLInputElement>(null);
+  const body = useRef<HTMLTextAreaElement>(null);
+  const buttonUrl = useRef<HTMLInputElement>(null);
+  const buttonLabel = useRef<HTMLInputElement>(null);
+
+  const ownProblems = checkDraft(draft, []);
+  const problems = [...(wasTried ? ownProblems : []), ...serverProblems];
+  const errorsOf = (field: DraftProblem['field']) => [
+    ...new Set(problems.filter((problem) => problem.field === field).map(({ text }) => text)),
+  ];
+
+  // The fields are drawn again before the focus moves: on a phone the preview
+  // may be in their place.
+  const focusNext = useRef<DraftProblem['field'] | null>(null);
+  useEffect(() => {
+    if (!focusNext.current) return;
+    const fields = { title, image, body, buttonUrl, buttonLabel };
+    fields[focusNext.current].current?.focus();
+    focusNext.current = null;
+  });
+
+  const showProblems = (found: DraftProblem[]) => {
+    focusNext.current = FIELD_ORDER.find((field) => found.some((problem) => problem.field === field)) ?? null;
+    setView('write');
+  };
+
+  const write = (changes: Partial<MessageDraft>) => {
+    edit(changes);
+    setServerProblems((current) => current.filter(({ field }) => !(field in changes)));
+  };
+
+  const send = async () => {
+    setWasTried(true);
+    setOutcome(null);
+    setServerProblems([]);
+    if (ownProblems.length > 0) return showProblems(ownProblems);
+
+    const draftId = await keep();
+    if (draftId === null) return;
+    const result = await guarded(submitDraft(draftId));
+    if (result.kind === 'problems') {
+      setServerProblems(result.problems);
+      return showProblems(result.problems);
+    }
+    if (result.kind !== 'sent') {
+      setOutcome(result);
+      if (result.kind === 'unclear') {
+        letGo();
+        void reload();
+      }
+      return;
+    }
+    letGo();
+    showMessage({ ...asMessage(draftId, start.fixesId, { draft, picture }), status: 'pending' });
+    router.replace(messagePath(draftId));
+  };
+
+  const isUnclear = outcome?.kind === 'unclear';
+  const action = (
+    <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-[18px]">
+      <button type="button" onClick={() => void run(send)} disabled={busy} className={PRIMARY}>
+        <Send aria-hidden className="h-5 w-5" />
+        {busy ? 'שולח לאישור...' : 'לשלוח לאישור של Meta'}
+      </button>
+      <p className="text-center text-sm leading-normal text-quiet">בשלב הזה ההודעה עוד לא יוצאת ללקוחות.</p>
+    </div>
+  );
+
+  return (
+    <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_380px] md:gap-x-14">
+      <div className="flex min-w-0 flex-col gap-5 md:col-start-1">
+        <ViewSwitch view={view} onChange={setView} />
+        <EditorAlert
+          saveState={saveState}
+          outcome={outcome}
+          problemCount={problems.length}
+          onKeep={() => void keep()}
+          onKeepAsNew={() => void keepAsNew()}
+        />
+        {start.note && !wasTried && <p className={NOTE}>{start.note}</p>}
+        <div className={view === 'write' ? 'flex flex-col gap-5' : 'hidden flex-col gap-5 md:flex'}>
+          <SaveLine state={saveState} />
+          <Field label="שם ההודעה" hint="רק לך. הלקוחות לא רואים אותו." errors={errorsOf('title')}>
+            {(control) => (
+              <input
+                {...control}
+                ref={title}
+                autoComplete="off"
+                value={draft.title}
+                onChange={(event) => write({ title: event.target.value })}
+                className={INPUT}
+              />
+            )}
+          </Field>
+          {canAttachImage && (
+            <PictureField
+              picture={picture}
+              problem={pictureProblem ?? errorsOf('image')[0] ?? null}
+              onChange={(next, problem) => {
+                setPicture(next, problem);
+                setServerProblems((current) => current.filter(({ field }) => field !== 'image'));
+              }}
+              inputRef={image}
+            />
+          )}
+          <BodyField value={draft.body} errors={errorsOf('body')} onChange={(text) => write({ body: text })} inputRef={body} />
+          <ButtonFields
+            draft={draft}
+            errors={{ buttonUrl: errorsOf('buttonUrl'), buttonLabel: errorsOf('buttonLabel') }}
+            onChange={write}
+            refs={{ buttonUrl, buttonLabel }}
+          />
+        </div>
+      </div>
+      <div
+        className={`min-w-0 md:sticky md:top-6 md:col-start-2 md:row-span-2 md:row-start-1 md:block ${view === 'look' ? '' : 'hidden'}`}
+      >
+        <Section title="איך זה ייראה">
+          <p className="leading-normal">כך לקוחה בשם דנה תראה את ההודעה בטלפון.</p>
+          <MessagePreview body={draft.body} imageUrl={picture?.url ?? null} buttonLabel={draft.buttonLabel} />
+        </Section>
+      </div>
+      <div className="flex min-w-0 flex-col gap-5 md:col-start-1">
+        <p className="text-sm leading-normal text-quiet">
+          כפתור &quot;{OPT_OUT_BUTTON_LABEL}&quot; ושורת &quot;נשלח מ-KidCode&quot; מתווספים לבד לכל הודעה.
+        </p>
+        {!isUnclear && action}
+        {id !== null && !isUnclear && <RemoveMessage id={id} what="הטיוטה" onRemoved={letGo} />}
+      </div>
+    </div>
+  );
+}

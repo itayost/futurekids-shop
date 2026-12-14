@@ -188,10 +188,8 @@ describe('waitingFor', () => {
 
   test('why a send that runs is not moving, the most particular reason first', () => {
     const real = aSend(5, 1);
-    const practice = aSend(5, 1, { dryRun: true });
     expect(waitingFor(real, server)).toBeNull();
     expect(waitingFor(real, { ...server, dryRun: true, quiet: true })).toBe('practice-mode');
-    expect(waitingFor(practice, { ...server, quiet: true })).toBe('left-from-practice');
     expect(waitingFor(real, { ...server, quiet: true, capLeft: 0 })).toBe('quiet');
     expect(waitingFor(real, { ...server, capLeft: 0 })).toBe('cap');
   });

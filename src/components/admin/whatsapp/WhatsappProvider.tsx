@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { attention, type SendingState } from '@/lib/admin/whatsapp';
 import { fetchMessages, fetchSends } from '@/lib/admin/whatsapp-api';
-import type { CampaignsPayload } from '@/lib/wa-marketing/types';
+import type { CampaignsPayload, MarketingMessage, MessagesPayload } from '@/lib/wa-marketing/types';
 import { useAttention } from '../AttentionProvider';
 import { useLoaded } from '../useLoaded';
 
@@ -20,12 +20,35 @@ interface WhatsappContextValue {
   now: Date;
   loadFailed: boolean;
   reload: () => Promise<void>;
+  // Shows a message as it is known to be now, and loads again.
+  showMessage: (message: MarketingMessage) => void;
+  hideMessage: (id: number) => void;
   // Runs a request, and shows the login when the session is over.
   guarded: <T>(work: Promise<T>) => Promise<T>;
   // What just happened, for the list to say.
   notice: string | null;
   setNotice: (notice: string | null) => void;
 }
+
+// What the list announced belongs to the list: a screen that opens after it
+// starts without it.
+export function useFreshNotice() {
+  const { setNotice } = useWhatsapp();
+  useEffect(() => setNotice(null), [setNotice]);
+}
+
+const withMessage = (message: MarketingMessage) => (payload: MessagesPayload) => {
+  const isKnown = payload.messages.some(({ id }) => id === message.id);
+  const messages = isKnown
+    ? payload.messages.map((other) => (other.id === message.id ? message : other))
+    : [message, ...payload.messages];
+  return { ...payload, messages };
+};
+
+const withoutMessage = (id: number) => (payload: MessagesPayload) => ({
+  ...payload,
+  messages: payload.messages.filter((other) => other.id !== id),
+});
 
 const WhatsappContext = createContext<WhatsappContextValue | null>(null);
 
@@ -70,6 +93,10 @@ export function WhatsappProvider({ children }: { children: React.ReactNode }) {
     await Promise.all([reloadMessages(), reloadSends()]);
   }, [reloadMessages, reloadSends]);
 
+  const { show } = messages;
+  const showMessage = useCallback((message: MarketingMessage) => void show(withMessage(message)), [show]);
+  const hideMessage = useCallback((id: number) => void show(withoutMessage(id)), [show]);
+
   const value = useMemo(
     () => ({
       isSetUp: sends.data !== 'not-set-up',
@@ -80,11 +107,26 @@ export function WhatsappProvider({ children }: { children: React.ReactNode }) {
       now: sends.now,
       loadFailed: messages.loadFailed || sends.loadFailed,
       reload,
+      showMessage,
+      hideMessage,
       guarded: sends.guarded,
       notice,
       setNotice,
     }),
-    [sends.data, sends.now, sends.loadFailed, sends.guarded, state, server, messages.data, messages.loadFailed, reload, notice]
+    [
+      sends.data,
+      sends.now,
+      sends.loadFailed,
+      sends.guarded,
+      state,
+      server,
+      messages.data,
+      messages.loadFailed,
+      reload,
+      showMessage,
+      hideMessage,
+      notice,
+    ]
   );
 
   return <WhatsappContext value={value}>{children}</WhatsappContext>;

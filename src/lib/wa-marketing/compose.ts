@@ -23,7 +23,7 @@ export interface MessageDraft {
 }
 
 export interface DraftProblem {
-  field: 'title' | 'body' | 'button' | 'image';
+  field: keyof MessageDraft | 'image';
   text: string;
 }
 
@@ -36,7 +36,8 @@ const TEXT = {
   nameTwice: 'אפשר להוסיף את השם הפרטי פעם אחת.',
   braces: 'אי אפשר להשתמש בסימנים {{ }}.',
   duplicate: 'כבר יש הודעה עם הטקסט הזה. Meta דורשת טקסט שונה בכל הודעה.',
-  needsBoth: 'לכפתור צריך גם כיתוב וגם קישור.',
+  labelMissing: 'צריך לכתוב מה יהיה על הכפתור.',
+  urlMissing: 'צריך לבחור לאן הכפתור מוביל.',
   labelLong: 'הכיתוב על הכפתור ארוך מדי: עד 25 תווים.',
   urlScheme: 'הקישור צריך להתחיל ב-https://',
   urlLong: 'הקישור ארוך מדי: עד 2,000 תווים.',
@@ -102,15 +103,21 @@ function checkButton(draft: MessageDraft, bodyHasBraces: boolean): DraftProblem[
   const url = draft.buttonUrl.trim();
   if (label === '' && url === '') return [];
 
-  const problems: string[] = [];
-  if (label === '' || url === '') problems.push(TEXT.needsBoth);
-  if (label.length > LIMITS.buttonLabel) problems.push(TEXT.labelLong);
-  if (url !== '' && !isHttpsUrl(url)) problems.push(TEXT.urlScheme);
-  if (url.length > LIMITS.buttonUrl) problems.push(TEXT.urlLong);
-  // The braces rule is reported once, on the body when it is broken there.
-  if (!bodyHasBraces && hasBraces(url)) problems.push(TEXT.braces);
+  const ofLabel: string[] = [];
+  if (label === '') ofLabel.push(TEXT.labelMissing);
+  if (label.length > LIMITS.buttonLabel) ofLabel.push(TEXT.labelLong);
 
-  return problems.map((text) => ({ field: 'button' as const, text }));
+  const ofUrl: string[] = [];
+  if (url === '') ofUrl.push(TEXT.urlMissing);
+  if (url !== '' && !isHttpsUrl(url)) ofUrl.push(TEXT.urlScheme);
+  if (url.length > LIMITS.buttonUrl) ofUrl.push(TEXT.urlLong);
+  // The braces rule is reported once, on the body when it is broken there.
+  if (!bodyHasBraces && hasBraces(url)) ofUrl.push(TEXT.braces);
+
+  return [
+    ...ofLabel.map((text) => ({ field: 'buttonLabel' as const, text })),
+    ...ofUrl.map((text) => ({ field: 'buttonUrl' as const, text })),
+  ];
 }
 
 /** existingBodies are toMetaBody() texts of messages already sent to Meta. */

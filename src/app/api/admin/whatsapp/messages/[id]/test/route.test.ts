@@ -26,7 +26,7 @@ const ENV = {
   WHATSAPP_WABA_ID: 'waba-1',
 };
 const PHONE = '+972501234567';
-const NOT_LISTED = 'אפשר לשלוח ניסיון רק למספר שנרשם לוואטסאפ דרך האתר.';
+const NOT_LISTED = 'המספר הזה לא רשום לוואטסאפ. קודם מצטרפים באתר, כמו כל לקוח.';
 
 function setEnv(env: Record<string, string>) {
   for (const key of Object.keys(process.env).filter((k) => k.startsWith('WHATSAPP_') || k.startsWith('CAMPAIGN_'))) {
@@ -159,7 +159,7 @@ describe('admin WhatsApp test send route', () => {
     state.quiet = true;
     const res = await call(id, { phone: PHONE });
     expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: 'אי אפשר לשלוח בלילה ובשבת.' });
+    expect(await res.json()).toEqual({ error: 'עכשיו שעות שקט, אז אי אפשר לשלוח גם בדיקה. אפשר לנסות שוב כשהן ייגמרו.' });
     expect(meta).not.toHaveBeenCalled();
   });
 
@@ -273,7 +273,7 @@ describe('admin WhatsApp test send route', () => {
     it('asks to retry later when Meta is unavailable', async () => {
       const res = await refused(500, 131016);
       expect(res.status).toBe(502);
-      expect(await res.json()).toEqual({ error: 'Meta לא זמינה כרגע. נסו שוב בעוד כמה דקות.' });
+      expect(await res.json()).toEqual({ error: 'Meta לא זמינה כרגע. אפשר לנסות שוב בעוד כמה דקות.' });
     });
 
     it('says it is unclear when no Meta code came back, and never leaks the error', async () => {

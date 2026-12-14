@@ -4,6 +4,10 @@ import { fakeAdminServer } from '@/components/admin/testing';
 import { nav, usePath } from '@/components/admin/testing-nav';
 import type { FakeWhatsapp } from '@/components/admin/whatsapp/testing';
 import WhatsappLayout from './layout';
+import EditMessagePage from './messages/[id]/edit/page';
+import MessagePage from './messages/[id]/page';
+import SendPage from './messages/[id]/send/page';
+import NewMessagePage from './messages/new/page';
 import MessagesPage from './messages/page';
 import OverviewPage from './page';
 import RemindersPage from './reminders/page';
@@ -16,16 +20,20 @@ function Screens() {
   if (path === '/admin/whatsapp') return <OverviewPage />;
   if (path === '/admin/whatsapp/messages') return <MessagesPage />;
   if (path === '/admin/whatsapp/reminders') return <RemindersPage />;
+  if (path === '/admin/whatsapp/messages/new') return <NewMessagePage />;
+  if (/^\/admin\/whatsapp\/messages\/\d+\/edit$/.test(path)) return <EditMessagePage />;
+  if (/^\/admin\/whatsapp\/messages\/\d+$/.test(path)) return <MessagePage />;
+  if (/^\/admin\/whatsapp\/messages\/\d+\/send$/.test(path)) return <SendPage />;
   return <p>{path}</p>;
 }
 
-export function openWhatsapp(whatsapp: FakeWhatsapp, path = '/admin/whatsapp') {
+export function openWhatsapp(whatsapp: FakeWhatsapp, path = '/admin/whatsapp', screens = <Screens />) {
   const server = fakeAdminServer([], { whatsapp });
   nav.go(path);
   render(
     <AdminShell>
       <WhatsappLayout>
-        <Screens />
+        {screens}
       </WhatsappLayout>
     </AdminShell>
   );
