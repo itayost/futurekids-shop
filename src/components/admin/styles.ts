@@ -12,3 +12,5 @@ export const TEXT =
 export const CARD = 'rounded-2xl border-4 border-ink bg-white shadow-[6px_6px_0_0_#545454]';
 export const SHEET = 'overflow-hidden rounded-[14px] border-2 border-ink bg-white divide-y divide-rule';
 export const ERROR = 'rounded-xl border-2 border-brick bg-brick-wash px-4 py-3 font-bold text-ink-strong';
+// Worth knowing, and nothing went wrong.
+export const NOTE = 'rounded-xl border-2 border-ink bg-pink-wash px-4 py-3 leading-normal text-ink-strong';

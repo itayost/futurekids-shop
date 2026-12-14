@@ -1,9 +1,10 @@
 import { vi } from 'vitest';
 import type { AdminOrder, OrderStatus } from '@/lib/admin/orders';
 import { readAddress, type Person } from '@/lib/admin/people';
+import type { Coupon } from '@/lib/coupons';
 
-// Test helpers only: one order, one person, and a stand-in for the admin API
-// that keeps them in memory, so a test sees what the owner would see.
+// Test helpers only: one order, one person, one coupon, and a stand-in for the
+// admin API that keeps them in memory, so a test sees what the owner would see.
 
 export function anOrder(id: string, over: Partial<AdminOrder> = {}): AdminOrder {
   return {
@@ -48,6 +49,21 @@ export function aPerson(id: string, over: Partial<Person> = {}): Person {
   };
 }
 
+export function aCoupon(code: string, over: Partial<Coupon> = {}): Coupon {
+  return {
+    id: code.toLowerCase(),
+    code,
+    discount_type: 'percent',
+    discount_value: 10,
+    min_subtotal: null,
+    max_uses: null,
+    used_count: 0,
+    active: true,
+    expires_at: null,
+    ...over,
+  };
+}
+
 interface Call {
   method: string;
   path: string;
@@ -57,10 +73,14 @@ interface Call {
 const answer = (status: number, body: unknown = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-export function fakeAdminServer(initial: AdminOrder[] = [], { people = [] }: { people?: Person[] } = {}) {
+export function fakeAdminServer(
+  initial: AdminOrder[] = [],
+  { people = [], coupons = [] }: { people?: Person[]; coupons?: Coupon[] } = {}
+) {
   const server = {
     orders: initial,
     people,
+    coupons,
     signedIn: true,
     password: 'right',
     calls: [] as Call[],
@@ -110,6 +130,25 @@ export function fakeAdminServer(initial: AdminOrder[] = [], { people = [] }: { p
     return answer(200, { removed: true });
   };
 
+  const changeCoupons = ({ method, body }: Call, id: string | null) => {
+    if (method === 'GET') return answer(200, { coupons: server.coupons });
+    if (method === 'DELETE') {
+      server.coupons = server.coupons.filter((coupon) => coupon.id !== id);
+      return answer(200);
+    }
+    if (method === 'POST') {
+      if (server.coupons.some(({ code }) => code === body.code)) return answer(409);
+      const coupon = aCoupon(String(body.code), body as Partial<Coupon>);
+      server.coupons = [coupon, ...server.coupons];
+      return answer(200, { coupon });
+    }
+    const found = server.coupons.find((coupon) => coupon.id === body.id);
+    if (!found) return answer(404);
+    const coupon = { ...found, ...body };
+    server.coupons = server.coupons.map((other) => (other.id === coupon.id ? coupon : other));
+    return answer(200, { coupon });
+  };
+
   const auth = ({ method, body }: Call) => {
     if (method === 'POST') server.signedIn = body.password === server.password;
     if (method === 'DELETE') server.signedIn = false;
@@ -126,6 +165,7 @@ export function fakeAdminServer(initial: AdminOrder[] = [], { people = [] }: { p
     if (call.path === '/api/admin/auth') return auth(call);
     if (!server.signedIn) return answer(401);
     if (call.path === '/api/admin/orders/export') return exportFile(call.body);
+    if (call.path === '/api/coupons') return changeCoupons(call, url.searchParams.get('id'));
     if (call.path === '/api/admin/members') return answer(200, { people: server.people });
     if (call.path === '/api/admin/members/removals') return remove(call.body);
     if (call.method === 'PATCH') return patch(call.body);

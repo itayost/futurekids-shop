@@ -1,32 +1,12 @@
 // @vitest-environment jsdom
-import { useSyncExternalStore } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const nav = vi.hoisted(() => {
-  let path = '/admin/members';
-  const listeners = new Set<() => void>();
-  return {
-    path: () => path,
-    go: (next: string) => {
-      path = next;
-      listeners.forEach((listener) => listener());
-    },
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-  };
-});
-const usePath = () => useSyncExternalStore(nav.subscribe, nav.path);
-vi.mock('next/navigation', () => ({
-  usePathname: () => usePath(),
-  useRouter: () => ({ push: nav.go }),
-  useParams: () => ({ id: usePath().split('/')[3] }),
-}));
+vi.mock('next/navigation', async () => (await import('@/components/admin/testing-nav')).navigation);
 
 import { AdminShell } from '@/components/admin/AdminShell';
 import { anOrder, aPerson, fakeAdminServer } from '@/components/admin/testing';
+import { nav, usePath } from '@/components/admin/testing-nav';
 import type { AdminOrder } from '@/lib/admin/orders';
 import type { Person } from '@/lib/admin/people';
 import BlockPage from './block/page';

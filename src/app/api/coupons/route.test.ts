@@ -65,7 +65,7 @@ it('is for the admin only', async () => {
 
 it('lists coupons with numbers as numbers', async () => {
   const { coupons } = await (await GET()).json();
-  expect(coupons).toEqual([{ ...COUPON }].map(({ created_at: _, ...coupon }) => coupon));
+  expect(coupons).toEqual([COUPON]);
 });
 
 describe('creating', () => {
