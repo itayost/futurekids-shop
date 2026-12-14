@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { isFocusedPath } from '@/lib/admin/path';
 import { AdminHeader } from './AdminHeader';
@@ -8,6 +8,7 @@ import { AdminLogin } from './AdminLogin';
 import { AdminMenu } from './AdminMenu';
 import { OrdersProvider } from './orders/OrdersProvider';
 import { ERROR } from './styles';
+import { SignedOutContext } from './useLoaded';
 
 type Session = 'checking' | 'out' | 'in';
 
@@ -68,7 +69,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const signedOut = () => setSession('out');
+  const signedOut = useCallback(() => setSession('out'), []);
 
   return (
     <div className="admin-frame min-h-screen bg-cream-paper text-ink">
@@ -79,9 +80,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       )}
       {session === 'out' && <AdminLogin onSignedIn={() => setSession('in')} />}
       {session === 'in' && (
-        <OrdersProvider onSignedOut={signedOut}>
-          <Frame onSignedOut={signedOut}>{children}</Frame>
-        </OrdersProvider>
+        <SignedOutContext value={signedOut}>
+          <OrdersProvider>
+            <Frame onSignedOut={signedOut}>{children}</Frame>
+          </OrdersProvider>
+        </SignedOutContext>
       )}
     </div>
   );

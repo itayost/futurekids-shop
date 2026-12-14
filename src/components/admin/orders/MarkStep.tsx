@@ -9,7 +9,7 @@ import { ERROR, PRIMARY, SHEET } from '../styles';
 import { PreorderTag } from './OrderStatus';
 import { useOrders } from './OrdersProvider';
 import { ShipStep } from './ShipStep';
-import { useAction } from './useAction';
+import { useAction } from '../useAction';
 
 const TITLE = 'אחרי שהשליח אסף, לסמן שנשלחו';
 

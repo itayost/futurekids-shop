@@ -9,7 +9,7 @@ import { OrderItems } from '@/components/admin/orders/OrderItems';
 import { OrderMore } from '@/components/admin/orders/OrderMore';
 import { OrderNextStep } from '@/components/admin/orders/OrderNextStep';
 import { useOrders } from '@/components/admin/orders/OrdersProvider';
-import { useAction } from '@/components/admin/orders/useAction';
+import { useAction } from '@/components/admin/useAction';
 import { PageHeader } from '@/components/admin/PageHeader';
 import { ERROR } from '@/components/admin/styles';
 import { customerName, type AdminOrder, type OrderStatus } from '@/lib/admin/orders';

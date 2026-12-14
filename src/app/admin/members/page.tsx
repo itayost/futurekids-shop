@@ -1,149 +1,83 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { Download, ShoppingCart, Search } from 'lucide-react';
-import { buildMembersCsv } from '@/lib/members-csv';
+import { ClubLoadState } from '@/components/admin/club/ClubLoadState';
+import { useClub } from '@/components/admin/club/ClubProvider';
+import { ExportButton } from '@/components/admin/club/ExportButton';
+import { Found } from '@/components/admin/club/Found';
+import { PeopleResults } from '@/components/admin/club/PeopleResults';
+import { FilterBar } from '@/components/admin/FilterBar';
+import { SearchField } from '@/components/admin/SearchField';
+import { Toast } from '@/components/admin/Toast';
+import { countPeople, peopleInFilter, type PeopleFilter } from '@/lib/admin/people';
 
-interface Member {
-  email: string;
-  first_name: string | null;
-  created_at: string;
-  unsubscribed_at: string | null;
-  welcome_sent_at: string | null;
-  cart_total: number | null;
-  cart_updated_at: string | null;
-  orders_count: number;
-}
+const FILTERS: { value: PeopleFilter; label: string }[] = [
+  { value: 'all', label: 'כולם' },
+  { value: 'cart', label: 'סל פתוח' },
+  { value: 'removed', label: 'הוסרו' },
+];
 
-export default function MembersAdminPage() {
-  const [members, setMembers] = useState<Member[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
+const EMPTY: Record<PeopleFilter, string> = {
+  all: 'עוד אין חברים במועדון. מי שיצטרף באתר יופיע כאן.',
+  cart: 'אין כרגע סלים פתוחים.',
+  removed: 'אף אחד לא הוסר.',
+};
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const res = await fetch('/api/admin/members');
-        if (res.ok) {
-          const data = await res.json();
-          setMembers(data.members || []);
-        } else if (res.status === 401) {
-          setError('יש להתחבר דרך עמוד האדמין');
-        } else {
-          setError('שגיאה בטעינת חברי המועדון');
-        }
-      } catch {
-        setError('שגיאה בטעינת חברי המועדון');
-      } finally {
-        setLoading(false);
-      }
-    };
-    load();
-  }, []);
+export default function ClubPage() {
+  const { people, now, view, setView, notice, setNotice } = useClub();
+  const { query, filter } = view;
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return members;
-    return members.filter(
-      (m) => m.email.includes(q) || (m.first_name || '').toLowerCase().includes(q)
+  const content = () => {
+    if (!people) return null;
+    const listed = peopleInFilter(people, filter);
+    const isSearching = query.trim() !== '';
+
+    return (
+      <>
+        <div className="flex flex-col gap-[18px] md:flex-row md:flex-wrap md:items-end">
+          <div className="md:w-[400px]">
+            <SearchField label="חיפוש לפי שם, מייל או נייד" value={query} onChange={(next) => setView({ ...view, query: next })} />
+          </div>
+          {!isSearching && (
+            <FilterBar
+              label="את מי להציג"
+              options={FILTERS}
+              counts={countPeople(people)}
+              value={filter}
+              onChange={(next) => setView({ ...view, filter: next })}
+            />
+          )}
+          <div className="ms-auto hidden md:block">
+            <ExportButton people={people} />
+          </div>
+        </div>
+        {isSearching ? (
+          <Found people={people} query={query} now={now} onClear={() => setView({ ...view, query: '' })} />
+        ) : (
+          <>
+            {filter === 'removed' && (
+              <p className="text-[15px] leading-normal">
+                לכתובות ולמספרים שכאן לא נשלחת שום הודעה שיווקית. רק מי שהוסר יכול לבחור לחזור.
+              </p>
+            )}
+            {listed.length === 0 ? (
+              <p className="text-[15px]">{EMPTY[filter]}</p>
+            ) : (
+              <PeopleResults key={filter} people={listed} now={now} />
+            )}
+          </>
+        )}
+        <div className="grid md:hidden">
+          <ExportButton people={people} />
+        </div>
+      </>
     );
-  }, [members, query]);
-
-  const activeCount = members.filter((m) => !m.unsubscribed_at).length;
-  const openCarts = members.filter((m) => m.cart_total != null).length;
-
-  const exportCsv = () => {
-    const blob = new Blob([buildMembersCsv(members)], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'club-members.csv';
-    link.click();
-    URL.revokeObjectURL(url);
   };
 
   return (
-    <div className="py-6">
-      <div className="container mx-auto px-4 md:px-6 max-w-4xl">
-        {/* Stats */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-          {[
-            { label: 'חברים', value: members.length },
-            { label: 'פעילים', value: activeCount },
-            { label: 'הוסרו', value: members.length - activeCount },
-            { label: 'סלים פתוחים', value: openCarts },
-          ].map((stat) => (
-            <div key={stat.label} className="bg-white border-4 border-[#545454] rounded-xl p-4 hard-shadow text-center">
-              <p className="text-3xl font-black">{stat.value}</p>
-              <p className="text-sm font-bold text-gray-600">{stat.label}</p>
-            </div>
-          ))}
-        </div>
-
-        {/* Search + export */}
-        <div className="flex flex-wrap items-center gap-3 mb-6">
-          <div className="relative flex-1 min-w-[220px]">
-            <Search className="w-5 h-5 text-gray-400 absolute top-1/2 -translate-y-1/2 right-3" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="חיפוש לפי אימייל או שם"
-              className="input-brutal rounded-lg p-3 pr-10 bg-white w-full"
-            />
-          </div>
-          <button
-            onClick={exportCsv}
-            disabled={members.length === 0}
-            className="btn-retro bg-pink-500 text-white font-bold rounded-lg px-4 py-3 border-2 border-[#545454] flex items-center gap-2 disabled:opacity-50"
-          >
-            <Download className="w-5 h-5" />
-            ייצוא CSV
-          </button>
-        </div>
-
-        {/* List */}
-        {loading ? (
-          <p className="text-center text-gray-500 font-bold">טוען...</p>
-        ) : error ? (
-          <p className="text-center text-red-600 font-bold">{error}</p>
-        ) : filtered.length === 0 ? (
-          <p className="text-center text-gray-500 font-bold">
-            {members.length === 0 ? 'אין חברים במועדון עדיין' : 'אין תוצאות לחיפוש'}
-          </p>
-        ) : (
-          <div className="space-y-3">
-            {filtered.map((m) => (
-              <div key={m.email} className="bg-white border-4 border-[#545454] rounded-xl p-4 hard-shadow flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-black" dir="ltr">{m.email}</span>
-                    {m.first_name && <span className="text-gray-600 font-bold">{m.first_name}</span>}
-                    <span className={`text-sm font-bold rounded-full px-3 py-0.5 border-2 border-[#545454] ${m.unsubscribed_at ? 'bg-gray-100 text-gray-500' : 'bg-emerald-100 text-emerald-700'}`}>
-                      {m.unsubscribed_at ? 'הוסר' : 'פעיל'}
-                    </span>
-                  </div>
-                  <p className="text-sm text-gray-500 mt-1">
-                    הצטרפות: {new Date(m.created_at).toLocaleDateString('he-IL')}
-                    {m.orders_count > 0 && <span className="mr-3">הזמנות ששולמו: {m.orders_count}</span>}
-                  </p>
-                </div>
-                {m.cart_total != null && (
-                  <div className="inline-flex items-center gap-2 bg-amber-50 border-2 border-[#545454] rounded-lg px-3 py-2 font-bold text-sm">
-                    <ShoppingCart className="w-4 h-4" />
-                    סל פתוח: ₪{m.cart_total}
-                    {m.cart_updated_at && (
-                      <span className="text-gray-500 font-medium">
-                        ({new Date(m.cart_updated_at).toLocaleDateString('he-IL')})
-                      </span>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+    <div className="mx-auto flex max-w-[1180px] flex-col gap-[18px] px-4 pt-5 md:gap-6 md:px-6 md:pt-7">
+      <Toast text={notice} onClose={() => setNotice(null)} />
+      <ClubLoadState />
+      {content()}
     </div>
   );
 }

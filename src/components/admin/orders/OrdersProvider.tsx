@@ -1,15 +1,15 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { shippingQueue, type AdminOrder, type OrderFilter, type OrderStatus, type ShippingQueue } from '@/lib/admin/orders';
 import {
   deleteOrder,
   downloadChitaFile,
   fetchOrders,
   patchOrders,
-  SignedOutError,
   type FileRequest,
 } from '@/lib/admin/orders-api';
+import { useLoaded } from '../useLoaded';
 
 // What the list shows. Kept here and not in the address, so that coming back
 // from an order finds it again and no customer's name lands in a URL.
@@ -52,69 +52,10 @@ export function useOrders(): OrdersContextValue {
   return value;
 }
 
-// A tab left open on a phone shows yesterday's orders, so coming back to it
-// loads them again.
-const STALE_AFTER_MS = 60 * 1000;
-
-export function OrdersProvider({ onSignedOut, children }: { onSignedOut: () => void; children: React.ReactNode }) {
-  const [orders, setOrders] = useState<AdminOrder[] | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
+export function OrdersProvider({ children }: { children: React.ReactNode }) {
+  const { data: orders, now, loadFailed, reload, guarded, show } = useLoaded(fetchOrders);
   const [view, setView] = useState<ListView>({ query: '', filter: null });
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [now, setNow] = useState(() => new Date());
-  const loadedAt = useRef(0);
-  // Counts loads and changes. A load whose number is no longer the last one
-  // was read before something changed, so its answer is dropped.
-  const latest = useRef(0);
-  const signedOut = useRef(onSignedOut);
-  useEffect(() => {
-    signedOut.current = onSignedOut;
-  });
-
-  const guarded = useCallback(async <T,>(work: Promise<T>): Promise<T> => {
-    try {
-      return await work;
-    } catch (error) {
-      if (error instanceof SignedOutError) signedOut.current();
-      throw error;
-    }
-  }, []);
-
-  const reload = useCallback(async () => {
-    latest.current += 1;
-    const mine = latest.current;
-    try {
-      const loaded = await guarded(fetchOrders());
-      if (mine !== latest.current) return;
-      loadedAt.current = Date.now();
-      setOrders(loaded);
-      setNow(new Date());
-      setLoadFailed(false);
-    } catch (error) {
-      if (mine !== latest.current) return;
-      console.error('Orders did not load:', error);
-      setLoadFailed(true);
-    }
-  }, [guarded]);
-
-  useEffect(() => {
-    void reload();
-    const refresh = () => {
-      if (document.visibilityState === 'visible' && Date.now() - loadedAt.current > STALE_AFTER_MS) void reload();
-    };
-    document.addEventListener('visibilitychange', refresh);
-    return () => document.removeEventListener('visibilitychange', refresh);
-  }, [reload]);
-
-  // Shows a saved change at once, then loads the list again: an order may have
-  // come in, or been changed elsewhere, since the last load.
-  const show = useCallback(
-    (update: (orders: AdminOrder[]) => AdminOrder[]) => {
-      setOrders((current) => current && update(current));
-      return reload();
-    },
-    [reload]
-  );
 
   const changeStatus = useCallback(
     async (ids: string[], status: OrderStatus, from?: OrderStatus) => {

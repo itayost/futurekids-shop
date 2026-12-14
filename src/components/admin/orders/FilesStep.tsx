@@ -7,7 +7,7 @@ import { formatWhen, ordersCount } from '@/lib/admin/orders-text';
 import { ERROR, PRIMARY, TEXT } from '../styles';
 import { useOrders } from './OrdersProvider';
 import { ShipStep } from './ShipStep';
-import { useAction } from './useAction';
+import { useAction } from '../useAction';
 
 const FILES: { type: ShippingType; label: string }[] = [
   { type: 'delivery', label: 'עד הבית' },

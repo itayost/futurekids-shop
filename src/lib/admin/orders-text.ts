@@ -1,18 +1,17 @@
+import { israelDay } from '@/lib/israel-time';
 import { normalizeIsraeliMobile } from '@/lib/whatsapp/phone';
 import { localDigits, type AdminOrder, type OrderStatus } from './orders';
 
-const TIME_ZONE = 'Asia/Jerusalem';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const dayParts = new Intl.DateTimeFormat('en-US', { timeZone: TIME_ZONE, year: 'numeric', month: 'numeric', day: 'numeric' });
-const hourOf = new Intl.DateTimeFormat('he-IL', { timeZone: TIME_ZONE, hour: 'numeric', minute: '2-digit', hour12: false });
+const hourOf = new Intl.DateTimeFormat('he-IL', { timeZone: 'Asia/Jerusalem', hour: 'numeric', minute: '2-digit', hour12: false });
 
-function israeliDay(date: Date): { year: string; label: string } {
-  const part = (type: string) => dayParts.formatToParts(date).find((p) => p.type === type)?.value ?? '';
-  return { year: part('year'), label: `${part('day')}.${part('month')}` };
+// "2026-12-02" as "2.12", with the year when it is not the year of `now`.
+export function formatDay(day: string, now: Date): string {
+  const [year, month, date] = day.split('-').map(Number);
+  const label = `${date}.${month}`;
+  return israelDay(now).startsWith(`${year}-`) ? label : `${label}.${year}`;
 }
-
-const sameDay = (a: Date, b: Date) => dayParts.format(a) === dayParts.format(b);
 
 // "היום, 11:41", "אתמול, 21:05", "2.12", "30.12.2025". The hour matters for
 // the last two days; `hour` keeps it always or drops it.
@@ -21,12 +20,10 @@ export function formatWhen(iso: string | null, now: Date, hour: 'recent' | 'alwa
   if (Number.isNaN(date.getTime())) return '';
 
   const time = hour === 'never' ? '' : `, ${hourOf.format(date)}`;
-  if (sameDay(date, now)) return `היום${time}`;
-  if (sameDay(date, new Date(now.getTime() - DAY_MS))) return `אתמול${time}`;
-
-  const { year, label } = israeliDay(date);
-  const day = year === israeliDay(now).year ? label : `${label}.${year}`;
-  return hour === 'always' ? `${day}${time}` : day;
+  const day = israelDay(date);
+  if (day === israelDay(now)) return `היום${time}`;
+  if (day === israelDay(new Date(now.getTime() - DAY_MS))) return `אתמול${time}`;
+  return `${formatDay(day, now)}${hour === 'always' ? time : ''}`;
 }
 
 // The states as the owner picks them when changing an order by hand.
