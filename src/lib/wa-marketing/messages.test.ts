@@ -8,9 +8,8 @@ vi.mock('@/lib/db', () => ({
 }));
 
 import type { MetaTemplate } from '@/lib/whatsapp/template-api';
-import { UNKNOWN_OUTCOME_NOTE, deleteDraft, insertDraft, listMessages, setMessageStatus, syncMessages } from './messages';
-
-const DRAFT = { title: 'ספר חדש', body: 'היי «שם פרטי», יש ספר חדש', buttonLabel: 'לספר', buttonUrl: 'https://www.kidcode.org.il/' };
+import { NOT_SENT_NOTE, UNKNOWN_OUTCOME_NOTE } from './message-notes';
+import { listMessages, setMessageStatus, syncMessages } from './messages';
 
 const meta = (name: string, status: string, rejectedReason: string | null = null, language = 'he'): MetaTemplate => ({
   name,
@@ -29,30 +28,35 @@ describe('wa_templates store', () => {
     await db.current!.clear();
   });
   const sql = (s: TemplateStringsArray, ...v: unknown[]) => db.current!.sql(s, ...v);
-  const draft = (name: string, extra: Partial<typeof DRAFT> = {}) =>
-    insertDraft({ name, draft: { ...DRAFT, ...extra }, imageUrl: null });
+  const draft = async (name: string) => {
+    const rows = await sql`
+      INSERT INTO wa_templates (name, title, body, uses_name, status) VALUES (${name}, 'ספר חדש', 'b', false, 'draft')
+      RETURNING id`;
+    return Number(rows[0].id);
+  };
 
-  it('stores a draft and lists it with a numeric id, the button and no note', async () => {
-    const id = await insertDraft({ name: 'wa_1', draft: DRAFT, imageUrl: 'https://blob.example.test/a.png' });
-    expect(typeof id).toBe('number');
-    expect(await listMessages()).toEqual([
-      {
-        id,
-        name: 'wa_1',
-        title: 'ספר חדש',
-        body: DRAFT.body,
-        imageUrl: 'https://blob.example.test/a.png',
-        button: { label: 'לספר', url: 'https://www.kidcode.org.il/' },
-        status: 'draft',
-        statusNote: '',
-        createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
-      },
-    ]);
-    expect(await sql`SELECT uses_name FROM wa_templates`).toEqual([{ uses_name: true }]);
+  it('lists a message with numeric ids, its button, its picture and its times', async () => {
+    const fixed = await draft('wa_0');
+    await sql`
+      INSERT INTO wa_templates (name, title, body, uses_name, image_url, button_label, button_url, status, status_note, fixes_id)
+      VALUES ('wa_1', 'ספר', 'היי', false, 'https://blob.example.test/a.png', 'לספר', 'https://www.kidcode.org.il/', 'rejected', 'X', ${fixed})`;
+    expect((await listMessages())[0]).toEqual({
+      id: expect.any(Number),
+      name: 'wa_1',
+      title: 'ספר',
+      body: 'היי',
+      imageUrl: 'https://blob.example.test/a.png',
+      button: { label: 'לספר', url: 'https://www.kidcode.org.il/' },
+      status: 'rejected',
+      statusNote: 'X',
+      fixesId: fixed,
+      createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+      updatedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+    });
   });
 
-  it('stores no button when the draft has none', async () => {
-    await draft('wa_1', { buttonLabel: '', buttonUrl: '' });
+  it('has no button when nothing is written for one', async () => {
+    await draft('wa_1');
     expect((await listMessages())[0].button).toBeNull();
   });
 
@@ -67,15 +71,6 @@ describe('wa_templates store', () => {
     const id = await draft('wa_1');
     await setMessageStatus(id, 'rejected', 'סיבה');
     expect(await listMessages()).toMatchObject([{ status: 'rejected', statusNote: 'סיבה' }]);
-  });
-
-  it('deletes a draft but never a message that has reached Meta', async () => {
-    const kept = await draft('wa_1');
-    const removed = await draft('wa_2');
-    await setMessageStatus(kept, 'pending', '');
-    await deleteDraft(kept);
-    await deleteDraft(removed);
-    expect((await listMessages()).map((m) => m.id)).toEqual([kept]);
   });
 
   it('maps Meta statuses and matches Hebrew templates by name', async () => {
@@ -156,13 +151,19 @@ describe('wa_templates store', () => {
     expect(byName).toEqual({ wa_old: 'approved', wa_fresh: 'pending' });
   });
 
-  it('never deletes a draft whose note says nobody knows if it reached Meta', async () => {
-    const unknown = await draft('wa_1');
-    const known = await draft('wa_2');
-    await setMessageStatus(unknown, 'draft', UNKNOWN_OUTCOME_NOTE);
-    await setMessageStatus(known, 'draft', 'Meta refused');
-    await deleteDraft(unknown);
-    await deleteDraft(known);
-    expect((await listMessages()).map((m) => m.id)).toEqual([unknown]);
+  it('a creation nobody heard from is settled after 15 minutes: Meta does not have it, so it is a draft again', async () => {
+    const id = await draft('wa_1');
+    await setMessageStatus(id, 'draft', UNKNOWN_OUTCOME_NOTE);
+    const note = async () => (await listMessages())[0].statusNote;
+    await syncMessages(listing());
+    expect(await note()).toBe(UNKNOWN_OUTCOME_NOTE);
+
+    await sql`UPDATE wa_templates SET updated_at = now() - interval '14 minutes'`;
+    await syncMessages(listing());
+    expect(await note()).toBe(UNKNOWN_OUTCOME_NOTE);
+
+    await sql`UPDATE wa_templates SET updated_at = now() - interval '16 minutes'`;
+    await syncMessages(listing());
+    expect(await listMessages()).toMatchObject([{ status: 'draft', statusNote: NOT_SENT_NOTE }]);
   });
 });

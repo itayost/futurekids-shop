@@ -122,12 +122,19 @@ describe('admin WhatsApp campaigns route', () => {
         dryRun: true,
         dailyCap: 150,
         quiet: true,
-        capReached: false,
+        capLeft: 150,
         campaigns: [{ title: 'ספר חדש', status: 'sending', dryRun: true, settling: false }],
       });
     });
 
-    it('says the daily cap is reached from the last person it allows, counted in the server mode only', async () => {
+    it('says how many people are on the list now, and how fast a send goes', async () => {
+      await seedSubscribers(3);
+      await sql`INSERT INTO wa_opt_outs (phone, reason) VALUES ('+972500000001', 'reply')`;
+      vi.stubEnv('CAMPAIGN_SEND_RATE_PER_MINUTE', '20');
+      expect(await (await GET()).json()).toMatchObject({ listSize: 2, sendsPerMinute: 20 });
+    });
+
+    it('says what is left of the daily cap, counted in the server mode only and never below zero', async () => {
       const id = await seedMessage();
       const addSends = async (dryRun: boolean, count: number) => {
         const [campaign] = await sql`
@@ -137,18 +144,18 @@ describe('admin WhatsApp campaigns route', () => {
             VALUES (${campaign.id}, ${`+97250000000${i}`}, ${dryRun ? 'dry_run' : 'sent'}, now())`;
         }
       };
-      const capReached = async () => (await (await GET()).json()).capReached;
+      const capLeft = async () => (await (await GET()).json()).capLeft;
       await addSends(true, 3);
       await addSends(false, 2);
 
       setEnv({ ...ENV, CAMPAIGN_DAILY_CAP: '3' });
-      expect(await capReached()).toBe(true);
+      expect(await capLeft()).toBe(0);
+      setEnv({ ...ENV, CAMPAIGN_DAILY_CAP: '2' });
+      expect(await capLeft()).toBe(0);
       setEnv({ ...ENV, CAMPAIGN_DAILY_CAP: '4' });
-      expect(await capReached()).toBe(false);
+      expect(await capLeft()).toBe(1);
       setEnv({ ...ENV, CAMPAIGN_DAILY_CAP: '3', WHATSAPP_DRY_RUN: 'false' });
-      expect(await capReached()).toBe(false);
-      setEnv({ ...ENV, CAMPAIGN_DAILY_CAP: '2', WHATSAPP_DRY_RUN: 'false' });
-      expect(await capReached()).toBe(true);
+      expect(await capLeft()).toBe(1);
     });
 
     it('reports a real mode only for the exact value false', async () => {
@@ -162,7 +169,7 @@ describe('admin WhatsApp campaigns route', () => {
       try {
         const res = await GET();
         expect(res.status).toBe(500);
-        expect(await res.json()).toEqual({ error: 'שגיאה בטעינת הקמפיינים' });
+        expect(await res.json()).toEqual({ error: 'שגיאה בטעינת השליחות' });
       } finally {
         state.db = real;
       }
@@ -250,7 +257,7 @@ describe('admin WhatsApp campaigns route', () => {
       const id = await seedMessage();
       await seedSubscribers(1);
       const fetchMock = fakeMeta();
-      const text = 'מצב השליחה באתר השתנה. רעננו את הדף, בדקו ונסו שוב.';
+      const text = 'האתר עבר בינתיים בין תרגול לשליחה אמיתית. צריך לרענן את הדף ולבדוק שוב.';
 
       // The server is in dry run, the page showed a real send.
       const toTrial = await POST(post({ messageId: id, confirmedCount: 1, dryRun: false }));
@@ -287,7 +294,7 @@ describe('admin WhatsApp campaigns route', () => {
       const res = await POST(post({ messageId: id, confirmedCount: 1, dryRun: false }));
       expect(res.status).toBe(502);
       expect(await res.json()).toEqual({
-        error: 'לא הצלחנו לבדוק מול Meta שההודעה עדיין מאושרת. נסו שוב בעוד כמה דקות.',
+        error: 'לא הצלחנו לבדוק מול Meta שההודעה עדיין מאושרת. אפשר לנסות שוב בעוד כמה דקות.',
       });
       expect(await sql`SELECT id FROM campaigns`).toEqual([]);
     });
@@ -339,7 +346,7 @@ describe('admin WhatsApp campaigns route', () => {
       expect((await POST(post({ messageId: id, confirmedCount: 2, dryRun: false }))).status).toBe(201);
       const again = await POST(post({ messageId: id, confirmedCount: 2, dryRun: false }));
       expect(again.status).toBe(409);
-      expect(await again.json()).toEqual({ error: 'כבר יש קמפיין פתוח עם ההודעה הזאת.' });
+      expect(await again.json()).toEqual({ error: 'ההודעה הזאת כבר נשלחת.' });
     });
 
     it('says a campaign is open also when it is paused, and a trial one does not block a real one', async () => {
@@ -349,7 +356,7 @@ describe('admin WhatsApp campaigns route', () => {
       await sql`INSERT INTO campaigns (template_id, status, dry_run) VALUES (${id}, 'paused', true)`;
       const again = await POST(post({ messageId: id, confirmedCount: 2 }));
       expect(again.status).toBe(409);
-      expect(await again.json()).toEqual({ error: 'כבר יש קמפיין פתוח עם ההודעה הזאת.' });
+      expect(await again.json()).toEqual({ error: 'ההודעה הזאת כבר נשלחת.' });
 
       setEnv({ ...ENV, WHATSAPP_DRY_RUN: 'false' });
       const real = await POST(post({ messageId: id, confirmedCount: 2, dryRun: false }));
@@ -363,7 +370,7 @@ describe('admin WhatsApp campaigns route', () => {
       state.forceNull = true;
       const res = await POST(post({ messageId: id, confirmedCount: 2 }));
       expect(res.status).toBe(409);
-      expect(await res.json()).toEqual({ error: 'שגיאה בהתחלת הקמפיין. נסו שוב.' });
+      expect(await res.json()).toEqual({ error: 'השליחה לא התחילה. אפשר לנסות שוב.' });
     });
 
     it('answers 500 with a Hebrew error when the database fails', async () => {
@@ -374,7 +381,7 @@ describe('admin WhatsApp campaigns route', () => {
         const res = await POST(post({ messageId: 1, confirmedCount: 1 }));
         expect(res.status).toBe(500);
         expect(await res.json()).toEqual({
-          error: 'לא ברור אם הקמפיין התחיל. כדאי לבדוק ברשימת הקמפיינים לפני ששולחים שוב.',
+          error: 'לא ברור אם השליחה התחילה. כדאי לבדוק ברשימת ההודעות לפני ששולחים שוב.',
         });
       } finally {
         state.db = real;

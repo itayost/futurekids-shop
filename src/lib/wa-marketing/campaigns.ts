@@ -137,11 +137,16 @@ export async function markUnknown(r: Recipient, note: string): Promise<void> {
       AND status = 'sending'`;
 }
 
-/** Back to the queue, or failed once the claims have used up MAX_ATTEMPTS. */
+/**
+ * Back to the queue, or failed once the claims have used up MAX_ATTEMPTS. Nobody
+ * queues in a campaign that was ended meanwhile: it lets the person go.
+ */
 export async function requeue(r: Recipient, note: string, code: number | null): Promise<void> {
   await sql`
     UPDATE campaign_recipients
-    SET status = CASE WHEN attempts >= ${MAX_ATTEMPTS}::int THEN 'failed' ELSE 'queued' END,
+    SET status = CASE WHEN attempts >= ${MAX_ATTEMPTS}::int THEN 'failed'
+                      WHEN EXISTS (SELECT 1 FROM campaigns c WHERE c.id = campaign_id AND c.status = 'done') THEN 'cancelled'
+                      ELSE 'queued' END,
         last_error = ${note}, error_code = ${code}
     WHERE campaign_id = ${r.campaignId} AND phone = ${r.phone} AND attempts = ${r.attempts}::int
       AND status = 'sending'`;
@@ -199,6 +204,24 @@ export async function resumeCampaign(id: number): Promise<boolean> {
   return rows.length > 0;
 }
 
+/**
+ * Ends a stopped campaign for good. Whoever still waited got nothing and is let
+ * go, so a later campaign of the message reaches them.
+ */
+export async function finishCampaign(id: number): Promise<boolean> {
+  const rows = await sql`
+    WITH ended AS (
+      UPDATE campaigns SET status = 'done', note = '', finished_at = now()
+      WHERE id = ${id} AND status = 'paused' RETURNING id
+    ),
+    let_go AS (
+      UPDATE campaign_recipients SET status = 'cancelled'
+      WHERE campaign_id IN (SELECT id FROM ended) AND status = 'queued'
+    )
+    SELECT id FROM ended`;
+  return rows.length > 0;
+}
+
 interface CampaignSqlRow {
   id: string | number;
   template_id: string | number;
@@ -207,6 +230,7 @@ interface CampaignSqlRow {
   dry_run: boolean;
   note: string;
   created_at: string | Date;
+  finished_at: string | Date | null;
   settling: boolean;
   waiting: string | number;
   sent: string | number;
@@ -214,11 +238,15 @@ interface CampaignSqlRow {
   failed: string | number;
   unknown: string | number;
   skipped: string | number;
+  cancelled: string | number;
 }
+
+/** Years of sends. A message whose sends fall off this list would look as if it was never sent. */
+const LIST_LIMIT = 500;
 
 export async function listCampaigns(): Promise<CampaignRow[]> {
   const rows = (await sql`
-    SELECT c.id, c.template_id, t.title, c.status, c.dry_run, c.note, c.created_at,
+    SELECT c.id, c.template_id, t.title, c.status, c.dry_run, c.note, c.created_at, c.finished_at,
       (c.status = 'done' AND c.finished_at IS NOT NULL
         AND c.finished_at > now() - interval '10 minutes') AS settling,
       count(*) FILTER (WHERE r.status IN ('queued','sending')) AS waiting,
@@ -226,13 +254,14 @@ export async function listCampaigns(): Promise<CampaignRow[]> {
       count(*) FILTER (WHERE r.status = 'dry_run') AS trial,
       count(*) FILTER (WHERE r.status = 'failed') AS failed,
       count(*) FILTER (WHERE r.status = 'unknown') AS unknown,
-      count(*) FILTER (WHERE r.status = 'skipped') AS skipped
+      count(*) FILTER (WHERE r.status = 'skipped') AS skipped,
+      count(*) FILTER (WHERE r.status = 'cancelled') AS cancelled
     FROM campaigns c
     JOIN wa_templates t ON t.id = c.template_id
     LEFT JOIN campaign_recipients r ON r.campaign_id = c.id
     GROUP BY c.id, t.title
     ORDER BY c.created_at DESC, c.id DESC
-    LIMIT 50`) as CampaignSqlRow[];
+    LIMIT ${LIST_LIMIT}`) as CampaignSqlRow[];
   return rows.map((row) => ({
     id: Number(row.id),
     messageId: Number(row.template_id),
@@ -241,6 +270,7 @@ export async function listCampaigns(): Promise<CampaignRow[]> {
     dryRun: row.dry_run,
     note: row.note,
     createdAt: new Date(row.created_at).toISOString(),
+    finishedAt: row.finished_at ? new Date(row.finished_at).toISOString() : null,
     settling: row.settling,
     counts: {
       waiting: Number(row.waiting),
@@ -249,6 +279,7 @@ export async function listCampaigns(): Promise<CampaignRow[]> {
       failed: Number(row.failed),
       unknown: Number(row.unknown),
       skipped: Number(row.skipped),
+      cancelled: Number(row.cancelled),
     },
   }));
 }
@@ -298,8 +329,9 @@ export async function failSentMessage(wamid: string, code: number | null): Promi
  * The same report, when the reason is the account (no payment method, a lock):
  * nobody can be reached, so the campaign pauses with `note`, and the person waits
  * in it again, or is failed after MAX_ATTEMPTS claims. A finished campaign opens
- * again for this. It stays finished, and the person is failed, when another
- * campaign of the same message and mode is open: the index allows one.
+ * again for this. It stays finished, and the person is failed, when the owner
+ * ended it early, or when another campaign of the same message and mode is open:
+ * the index allows one.
  *
  * One statement, pause first. The campaign and the person change together or not
  * at all: nobody is left waiting in a finished campaign, and after a failed write
@@ -319,7 +351,10 @@ export async function pauseAndRequeueSent(
         AND (c.status <> 'done' OR NOT EXISTS (
           SELECT 1 FROM campaigns other
           WHERE other.template_id = c.template_id AND other.dry_run = c.dry_run
-            AND other.id <> c.id AND other.status <> 'done'))
+            AND other.id <> c.id AND other.status <> 'done')
+          AND NOT EXISTS (
+            SELECT 1 FROM campaign_recipients gone
+            WHERE gone.campaign_id = c.id AND gone.status = 'cancelled'))
       RETURNING c.id
     )
     UPDATE campaign_recipients r

@@ -2,6 +2,7 @@
 export const CAMPAIGN_ERROR = {
   notConfigured: 'הוואטסאפ עוד לא מוגדר באתר.',
   badRequest: 'הבקשה לא תקינה. רעננו את הדף ונסו שוב.',
+  notADraft: 'ההודעה הזאת כבר נשלחה לאישור, או שנמחקה.',
 } as const;
 
 /** The database compares counts and ids as 32-bit integers. */

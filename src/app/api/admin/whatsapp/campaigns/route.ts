@@ -11,6 +11,7 @@ import {
   usedInLastDay,
 } from '@/lib/wa-marketing/campaigns';
 import { listMessages, syncMessages } from '@/lib/wa-marketing/messages';
+import { countSubscribers } from '@/lib/wa-marketing/subscribers';
 import type { CampaignsPayload } from '@/lib/wa-marketing/types';
 import { loadMarketingConfig } from '@/lib/whatsapp/config';
 import { templateApiFor } from '@/lib/whatsapp/template-api';
@@ -18,13 +19,13 @@ import { templateApiFor } from '@/lib/whatsapp/template-api';
 export const maxDuration = 60;
 
 const TEXT = {
-  listFailed: 'שגיאה בטעינת הקמפיינים',
-  startFailed: 'שגיאה בהתחלת הקמפיין. נסו שוב.',
-  unclear: 'לא ברור אם הקמפיין התחיל. כדאי לבדוק ברשימת הקמפיינים לפני ששולחים שוב.',
-  modeChanged: 'מצב השליחה באתר השתנה. רעננו את הדף, בדקו ונסו שוב.',
-  metaUnreachable: 'לא הצלחנו לבדוק מול Meta שההודעה עדיין מאושרת. נסו שוב בעוד כמה דקות.',
+  listFailed: 'שגיאה בטעינת השליחות',
+  startFailed: 'השליחה לא התחילה. אפשר לנסות שוב.',
+  unclear: 'לא ברור אם השליחה התחילה. כדאי לבדוק ברשימת ההודעות לפני ששולחים שוב.',
+  modeChanged: 'האתר עבר בינתיים בין תרגול לשליחה אמיתית. צריך לרענן את הדף ולבדוק שוב.',
+  metaUnreachable: 'לא הצלחנו לבדוק מול Meta שההודעה עדיין מאושרת. אפשר לנסות שוב בעוד כמה דקות.',
   notApproved: 'ההודעה לא מאושרת כרגע ב-Meta, אז אי אפשר לשלוח אותה.',
-  alreadyOpen: 'כבר יש קמפיין פתוח עם ההודעה הזאת.',
+  alreadyOpen: 'ההודעה הזאת כבר נשלחת.',
 } as const;
 
 function error(text: string, status: number) {
@@ -37,12 +38,18 @@ export async function GET() {
   if (!config) return error(CAMPAIGN_ERROR.notConfigured, 503);
 
   try {
-    const [campaigns, used] = await Promise.all([listCampaigns(), usedInLastDay(config.dryRun)]);
+    const [campaigns, used, listSize] = await Promise.all([
+      listCampaigns(),
+      usedInLastDay(config.dryRun),
+      countSubscribers(),
+    ]);
     const payload: CampaignsPayload = {
       campaigns,
       dryRun: config.dryRun,
       dailyCap: config.dailyCap,
-      capReached: used >= config.dailyCap,
+      capLeft: Math.max(0, config.dailyCap - used),
+      sendsPerMinute: config.sendsPerMinute,
+      listSize,
       quiet: isWhatsAppQuietHours(new Date()),
     };
     return NextResponse.json(payload);

@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const blob = vi.hoisted(() => ({ put: vi.fn() }));
 vi.mock('@vercel/blob', () => ({ put: blob.put }));
 
 import { MAX_IMAGE_BYTES } from './compose';
-import { imagesEnabled, readImage, storeImage } from './images';
+import { imagesEnabled, loadStoredImage, readImage, storeImage } from './images';
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0]);
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
@@ -55,5 +55,29 @@ describe('storeImage', () => {
     blob.put.mockResolvedValue({ url: 'u' });
     await storeImage({ bytes: JPEG, mimeType: 'image/jpeg' }, 'n');
     expect(blob.put.mock.calls[0][0]).toBe('wa-messages/n.jpg');
+  });
+});
+
+describe('loadStoredImage', () => {
+  const URL_ = 'https://blob.example.test/wa-messages/x.jpg';
+  afterEach(() => vi.unstubAllGlobals());
+  const answer = (response: () => Response) => {
+    const fetchMock = vi.fn(async () => response());
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  };
+
+  it('reads a stored picture back, by its first bytes', async () => {
+    const fetchMock = answer(() => new Response(JPEG, { headers: { 'content-type': 'text/plain' } }));
+    expect(await loadStoredImage(URL_)).toEqual({ bytes: JPEG, mimeType: 'image/jpeg' });
+    expect(fetchMock).toHaveBeenCalledWith(URL_, { signal: expect.any(AbortSignal) });
+  });
+
+  it.each([
+    ['is gone', () => new Response('', { status: 404 })],
+    ['is not a picture', () => new Response(GIF)],
+  ])('throws when it %s', async (_name, response) => {
+    answer(response);
+    await expect(loadStoredImage(URL_)).rejects.toThrow('stored image');
   });
 });

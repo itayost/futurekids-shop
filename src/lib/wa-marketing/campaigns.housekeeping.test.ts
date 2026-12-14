@@ -7,7 +7,9 @@ vi.mock('@/lib/db', async () => {
 
 import {
   claimNext,
+  countAudience,
   expireStuck,
+  finishCampaign,
   finishDrained,
   listCampaigns,
   markFailed,
@@ -52,6 +54,59 @@ describe('campaign housekeeping and list', () => {
     const [resumed] = await sql`SELECT status, note FROM campaigns WHERE id = ${id}`;
     expect(resumed).toEqual({ status: 'sending', note: '' });
     expect((await claimNext(false))?.phone).toBe(A);
+  });
+
+  describe('ending a stopped campaign early', () => {
+    it('keeps what was sent, and the people who waited got nothing and can be reached later', async () => {
+      const m = await addMessage('wa_1');
+      await addPeople(A, B, C);
+      const id = await start(m, 3);
+      await markSent((await claimNext(false))!, 'wamid.A');
+      await pauseCampaign(id, 'no payment method');
+
+      expect(await finishCampaign(id)).toBe(true);
+      const [ended] = await listCampaigns();
+      expect(ended).toMatchObject({ status: 'done', note: '', finishedAt: expect.stringMatching(/^\d{4}-/) });
+      expect(ended.counts).toMatchObject({ waiting: 0, sent: 1, cancelled: 2 });
+      expect(await claimNext(false)).toBeNull();
+      expect(await countAudience(m)).toBe(2);
+    });
+
+    it('ends only a campaign that is stopped', async () => {
+      const m = await addMessage('wa_1');
+      await addPeople(A);
+      const id = await start(m, 1);
+      expect(await finishCampaign(id)).toBe(false);
+      expect(await finishCampaign(9999)).toBe(false);
+      expect(await statusOf(id, A)).toBe('queued');
+
+      await pauseCampaign(id, '');
+      expect(await finishCampaign(id)).toBe(true);
+      expect(await finishCampaign(id)).toBe(false);
+    });
+
+    it('ends one that nobody waits in any more', async () => {
+      const m = await addMessage('wa_1');
+      await addPeople(A);
+      const id = await start(m, 1);
+      const a = (await claimNext(false))!;
+      await pauseCampaign(id, '');
+      await markSent(a, 'wamid.A');
+      expect(await finishCampaign(id)).toBe(true);
+      expect((await listCampaigns())[0].status).toBe('done');
+    });
+
+    it('a send that was under way and has to be repeated is not queued again', async () => {
+      const m = await addMessage('wa_1');
+      await addPeople(A);
+      const id = await start(m, 1);
+      const a = (await claimNext(false))!;
+      await pauseCampaign(id, '');
+      await finishCampaign(id);
+      await requeue(a, 'rate limited', 130429);
+      expect(await statusOf(id, A)).toBe('cancelled');
+      expect(await countAudience(m)).toBe(1);
+    });
   });
 
   it('pause and resume change nothing for a finished campaign or an unknown id', async () => {
@@ -212,14 +267,15 @@ describe('campaign housekeeping and list', () => {
       dryRun: false,
       note: '',
       createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+      finishedAt: null,
       settling: false,
-      counts: { waiting: 0, sent: 1, trial: 0, failed: 1, unknown: 0, skipped: 1 },
+      counts: { waiting: 0, sent: 1, trial: 0, failed: 1, unknown: 0, skipped: 1, cancelled: 0 },
     });
     expect(list[0]).toMatchObject({
       status: 'paused',
       dryRun: true,
       note: 'stopped',
-      counts: { waiting: 2, sent: 0, trial: 0, failed: 0, unknown: 1, skipped: 0 },
+      counts: { waiting: 2, sent: 0, trial: 0, failed: 0, unknown: 1, skipped: 0, cancelled: 0 },
     });
   });
 
@@ -251,14 +307,14 @@ describe('campaign housekeeping and list', () => {
     await markTrial(a);
     await claimNext(true);
     const [row0] = await listCampaigns();
-    expect(row0.counts).toEqual({ waiting: 2, sent: 0, trial: 1, failed: 0, unknown: 0, skipped: 0 });
+    expect(row0.counts).toEqual({ waiting: 2, sent: 0, trial: 1, failed: 0, unknown: 0, skipped: 0, cancelled: 0 });
   });
 
-  it('lists at most 50 campaigns', async () => {
+  it('lists every campaign, also after many of them', async () => {
     for (let i = 0; i < 52; i++) {
       const m = await addMessage('wa_' + i);
       await sql`INSERT INTO campaigns (template_id, status, dry_run) VALUES (${m}, 'done', false)`;
     }
-    expect(await listCampaigns()).toHaveLength(50);
+    expect(await listCampaigns()).toHaveLength(52);
   });
 });

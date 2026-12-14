@@ -2,44 +2,61 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const db = vi.hoisted(() => ({
   current: null as null | Awaited<ReturnType<typeof import('@/test/pg').createTestDb>>,
+  /** Rejects the next statement that contains this text. */
+  failOnce: null as string | null,
 }));
 vi.mock('@/lib/db', () => ({
-  sql: (s: TemplateStringsArray, ...v: unknown[]) => db.current!.sql(s, ...v),
+  sql: (s: TemplateStringsArray, ...v: unknown[]) => {
+    if (db.failOnce !== null && s.join('?').includes(db.failOnce)) {
+      db.failOnce = null;
+      return Promise.reject(new Error('db down'));
+    }
+    return db.current!.sql(s, ...v);
+  },
 }));
 
 import { WhatsAppSendError, WhatsAppTokenError } from '@/lib/whatsapp/graph';
 import type { TemplateApi } from '@/lib/whatsapp/template-api';
-import { NOT_SENT_NOTE, UNKNOWN_OUTCOME_NOTE, listMessages, setMessageStatus, syncMessages } from './messages';
-import { submitMessage } from './submit';
+import { saveDraft } from './drafts';
+import { NOT_SENT_NOTE, UNKNOWN_OUTCOME_NOTE } from './message-notes';
+import { listMessages, setMessageStatus, syncMessages } from './messages';
+import { submitDraft } from './submit';
 
 const DRAFT = { title: 'ספר חדש', body: 'היי «שם פרטי», יש ספר חדש', buttonLabel: 'לספר', buttonUrl: 'https://www.kidcode.org.il/' };
+const OTHER = { ...DRAFT, body: 'אחר «שם פרטי» ממש' };
 const IMAGE = { bytes: new Uint8Array([0xff, 0xd8, 0xff, 1]), mimeType: 'image/jpeg' as const };
+const IMAGE_URL = 'https://blob.example.test/wa-messages/x.jpg';
 const NOW = new Date('2026-12-20T09:00:00Z');
-const UNKNOWN = 'לא ברור אם ההודעה הגיעה ל-Meta. רעננו את הדף בעוד כמה דקות.';
-const NOT_SENT = 'ההודעה לא נשלחה ל-Meta. נסו שוב בעוד כמה דקות.';
 
-describe('submitMessage', () => {
+describe('submitDraft', () => {
   const api = { list: vi.fn(), create: vi.fn(), uploadImage: vi.fn() };
-  const store = vi.fn();
-  const deps = () => ({ api: api as unknown as TemplateApi, storeImage: store, now: () => NOW });
-  const input = (extra: object = {}) => ({ draft: DRAFT, image: null, replacesId: null, ...extra });
+  const loadImage = vi.fn();
+  const submit = (id: number) => submitDraft(id, { api: api as unknown as TemplateApi, loadImage, now: () => NOW });
+  const save = async (draft = DRAFT, imageUrl: string | null = null) =>
+    (await saveDraft({ id: null, draft, imageUrl, fixesId: null }))!;
+  const only = async () => {
+    const list = await listMessages();
+    expect(list).toHaveLength(1);
+    return list[0];
+  };
 
   beforeAll(async () => {
     const { createTestDb } = await import('@/test/pg');
     db.current = await createTestDb();
   });
   beforeEach(async () => {
+    db.failOnce = null;
     await db.current!.clear();
     api.list.mockReset().mockResolvedValue([]);
     api.create.mockReset().mockResolvedValue({ status: 'PENDING' });
     api.uploadImage.mockReset().mockResolvedValue('4::handle');
-    store.mockReset().mockResolvedValue('https://blob.example.test/wa-messages/x.jpg');
+    loadImage.mockReset().mockResolvedValue(IMAGE);
     vi.spyOn(console, 'error').mockImplementation(() => {}).mockClear();
   });
 
-  it('stores the draft, calls Meta and marks it pending', async () => {
-    const result = await submitMessage(input(), deps());
-    expect(result).toEqual({ ok: true, id: expect.any(Number) });
+  it('gives Meta the saved draft, and the same row is pending', async () => {
+    const id = await save();
+    expect(await submit(id)).toEqual({ ok: true });
     expect(api.create).toHaveBeenCalledWith({
       name: expect.stringMatching(/^wa_20261220_[a-z0-9]{6}$/),
       metaBody: 'היי {{1}}, יש ספר חדש',
@@ -48,254 +65,181 @@ describe('submitMessage', () => {
       button: { label: 'לספר', url: 'https://www.kidcode.org.il/' },
       headerHandle: null,
     });
-    expect(await listMessages()).toMatchObject([{ status: 'pending', statusNote: '', imageUrl: null }]);
-    expect(api.uploadImage).not.toHaveBeenCalled();
-    expect(store).not.toHaveBeenCalled();
+    expect(await only()).toMatchObject({ id, name: api.create.mock.calls[0][0].name, status: 'pending', statusNote: '' });
+    expect(loadImage).not.toHaveBeenCalled();
   });
 
-  it('with an image: stores it, uploads it to Meta and sends the handle', async () => {
-    await submitMessage(input({ image: IMAGE }), deps());
-    expect(store).toHaveBeenCalledWith(IMAGE, expect.stringMatching(/^wa_/));
+  it('with a picture: reads the stored one, uploads it to Meta and sends the handle', async () => {
+    const id = await save(DRAFT, IMAGE_URL);
+    await submit(id);
+    expect(loadImage).toHaveBeenCalledWith(IMAGE_URL);
     expect(api.uploadImage).toHaveBeenCalledWith(IMAGE);
     expect(api.create.mock.calls[0][0].headerHandle).toBe('4::handle');
-    expect((await listMessages())[0].imageUrl).toBe('https://blob.example.test/wa-messages/x.jpg');
+    expect((await only()).imageUrl).toBe(IMAGE_URL);
   });
 
-  it('uses the status Meta answers with', async () => {
-    api.create.mockResolvedValue({ status: 'APPROVED' });
-    await submitMessage(input(), deps());
-    expect((await listMessages())[0].status).toBe('approved');
+  it('sends no button when the draft has none', async () => {
+    await submit(await save({ ...DRAFT, buttonLabel: '', buttonUrl: '' }));
+    expect(api.create.mock.calls[0][0].button).toBeNull();
   });
 
-  it('a draft with a problem stores nothing and calls nobody', async () => {
-    const result = await submitMessage(input({ draft: { ...DRAFT, body: '' }, image: IMAGE }), deps());
-    expect(result).toEqual({ ok: false, problems: [{ field: 'body', text: 'צריך לכתוב את ההודעה.' }] });
-    expect(await listMessages()).toEqual([]);
+  it.each([
+    ['APPROVED', 'approved'],
+    ['SOMETHING_NEW', 'pending'],
+  ])('stores the status Meta answers with: %s', async (word, status) => {
+    api.create.mockResolvedValue({ status: word });
+    await submit(await save());
+    expect(await only()).toMatchObject({ status, statusNote: '' });
+  });
+
+  it('a draft with a problem stays a draft, and nobody is asked', async () => {
+    const id = await save({ ...DRAFT, body: '' }, IMAGE_URL);
+    expect(await submit(id)).toEqual({ ok: false, problems: [{ field: 'body', text: 'צריך לכתוב את ההודעה.' }] });
+    expect(await only()).toMatchObject({ status: 'draft', statusNote: '' });
     expect(api.create).not.toHaveBeenCalled();
-    expect(api.uploadImage).not.toHaveBeenCalled();
-    expect(store).not.toHaveBeenCalled();
+    expect(loadImage).not.toHaveBeenCalled();
   });
 
   it('refuses a text that matches a message already sent, but not one that is only a draft', async () => {
-    await submitMessage(input(), deps());
-    const again = await submitMessage(input(), deps());
-    expect(again).toMatchObject({ ok: false, problems: [{ field: 'body' }] });
-
-    const [first] = await listMessages();
-    await setMessageStatus(first.id, 'draft', 'x');
-    expect(await submitMessage(input(), deps())).toMatchObject({ ok: true });
+    await save();
+    const first = await save();
+    expect(await submit(first)).toEqual({ ok: true });
+    expect(await submit(await save())).toMatchObject({ ok: false, problems: [{ field: 'body' }] });
   });
 
-  it('syncs first, and carries on when the sync fails', async () => {
+  it('asks Meta first: a text that turns out to be there already is a duplicate', async () => {
+    const lost = await save();
+    const { name } = await only();
+    api.list.mockResolvedValue([{ name, language: 'he', status: 'PENDING', rejectedReason: null }]);
+    expect(await submit(await save())).toMatchObject({ ok: false, problems: [{ field: 'body' }] });
+    expect((await listMessages()).find((m) => m.id === lost)?.status).toBe('pending');
+  });
+
+  it('carries on when Meta cannot be asked first', async () => {
     api.list.mockRejectedValue(new Error('down'));
-    expect(await submitMessage(input(), deps())).toMatchObject({ ok: true });
+    expect(await submit(await save())).toEqual({ ok: true });
     expect(api.list).toHaveBeenCalledTimes(1);
   });
 
-  it('a sync that shows the text was sent by now makes it a duplicate', async () => {
-    const first = await submitMessage(input(), deps());
-    if (!first.ok) throw new Error('setup failed');
-    await setMessageStatus(first.id, 'draft', '');
-    api.list.mockImplementation(async () => [{ name: (await listMessages())[0].name, language: 'he', status: 'PENDING', rejectedReason: null }]);
-    expect(await submitMessage(input(), deps())).toMatchObject({ ok: false, problems: [{ field: 'body' }] });
-  });
-
-  it('stores the draft before calling Meta, and keeps it with the reason when Meta refuses', async () => {
-    api.create.mockImplementation(async () => {
-      expect(await listMessages()).toMatchObject([{ status: 'draft' }]);
-      throw new WhatsAppSendError('x', 100, 'הטקסט מפר את המדיניות');
+  describe('a message that is no longer a draft', () => {
+    it.each([
+      ['reached Meta', 'pending', ''],
+      ['may have reached Meta', 'draft', UNKNOWN_OUTCOME_NOTE],
+    ] as const)('is not sent again when it %s', async (_name, status, note) => {
+      const id = await save();
+      await setMessageStatus(id, status, note);
+      expect(await submit(id)).toEqual({ ok: false, gone: true });
+      expect(api.create).not.toHaveBeenCalled();
     });
-    expect(await submitMessage(input(), deps())).toEqual({ ok: false, metaError: 'הטקסט מפר את המדיניות' });
-    expect((await listMessages())[0]).toMatchObject({ status: 'draft', statusNote: 'הטקסט מפר את המדיניות' });
-  });
 
-  it('says the code when Meta gives no text of its own, and redacts text that holds a number', async () => {
-    api.create.mockRejectedValueOnce(new WhatsAppSendError('x', 100, null));
-    expect(await submitMessage(input(), deps())).toEqual({ ok: false, metaError: 'Meta לא קיבלה את ההודעה (קוד 100).' });
+    it('is not sent when it was removed', async () => {
+      expect(await submit(999)).toEqual({ ok: false, gone: true });
+    });
 
-    api.create.mockRejectedValueOnce(new WhatsAppSendError('x', 100, 'בעיה עם 0501234567'));
-    expect(await submitMessage(input({ draft: { ...DRAFT, body: 'אחר «שם פרטי» ממש' } }), deps())).toEqual({
-      ok: false,
-      metaError: 'בעיה עם [number]',
+    it('two presses at once create it once', async () => {
+      const id = await save();
+      const results = await Promise.all([submit(id), submit(id)]);
+      expect(api.create).toHaveBeenCalledTimes(1);
+      expect(results).toContainEqual({ ok: true });
+      expect(results).toContainEqual({ ok: false, gone: true });
+      expect(await only()).toMatchObject({ status: 'pending' });
     });
   });
 
-  it('an error without a Meta code, from fetch or a missing token, leaves the unknown-outcome note', async () => {
-    api.create.mockRejectedValueOnce(new TypeError('fetch failed'));
-    expect(await submitMessage(input(), deps())).toEqual({ ok: false, metaError: UNKNOWN });
+  describe('when it does not work', () => {
+    it('keeps the draft with the reason when Meta refuses, and it can be sent again', async () => {
+      const id = await save();
+      api.create.mockRejectedValueOnce(new WhatsAppSendError('x', 100, 'הטקסט מפר את המדיניות'));
+      expect(await submit(id)).toEqual({ ok: false, metaError: 'הטקסט מפר את המדיניות' });
+      expect(await only()).toMatchObject({ id, status: 'draft', statusNote: 'הטקסט מפר את המדיניות' });
+      const refusedName = (await only()).name;
 
-    api.create.mockRejectedValueOnce(new WhatsAppSendError('no token', null));
-    expect(await submitMessage(input({ draft: { ...DRAFT, body: 'אחר «שם פרטי» ממש' } }), deps())).toEqual({
-      ok: false,
-      metaError: UNKNOWN,
+      expect(await submit(id)).toEqual({ ok: true });
+      expect(await only()).toMatchObject({ id, status: 'pending' });
+      expect((await only()).name).not.toBe(refusedName);
     });
-    expect(await listMessages()).toMatchObject([{ status: 'draft', statusNote: UNKNOWN }, { status: 'draft', statusNote: UNKNOWN }]);
-  });
 
-  it('a failed image upload to Meta is handled like a refused creation', async () => {
-    api.uploadImage.mockRejectedValue(new WhatsAppSendError('x', 100, 'התמונה לא תקינה'));
-    expect(await submitMessage(input({ image: IMAGE }), deps())).toEqual({ ok: false, metaError: 'התמונה לא תקינה' });
-    expect(api.create).not.toHaveBeenCalled();
-    expect(await listMessages()).toMatchObject([{ status: 'draft', statusNote: 'התמונה לא תקינה' }]);
-  });
-
-  it('when our own storage of the image fails, no draft is stored', async () => {
-    store.mockRejectedValue(new Error('blob down'));
-    expect(await submitMessage(input({ image: IMAGE }), deps())).toEqual({
-      ok: false,
-      problems: [{ field: 'image', text: 'לא הצלחנו לשמור את התמונה. נסו שוב.' }],
+    it('says the code when Meta gives no text of its own, and redacts text that holds a number', async () => {
+      const id = await save();
+      api.create.mockRejectedValueOnce(new WhatsAppSendError('x', 100, null));
+      expect(await submit(id)).toEqual({ ok: false, metaError: 'Meta לא קיבלה את ההודעה (קוד 100).' });
+      api.create.mockRejectedValueOnce(new WhatsAppSendError('x', 100, 'בעיה עם 0501234567'));
+      expect(await submit(id)).toEqual({ ok: false, metaError: 'בעיה עם [number]' });
     });
-    expect(await listMessages()).toEqual([]);
-    expect(api.create).not.toHaveBeenCalled();
-  });
 
-  it('sending a fixed draft again removes the old draft row', async () => {
-    api.create.mockRejectedValueOnce(new WhatsAppSendError('x', 100, 'בעיה'));
-    await submitMessage(input(), deps());
-    const [old] = await listMessages();
+    it.each([
+      ['fetch', new TypeError('fetch failed')],
+      ['an answer without a code', new WhatsAppSendError('no answer', null)],
+    ])('says nobody knows after a creation that ended in %s; a later look at Meta settles it', async (_name, error) => {
+      const id = await save();
+      api.create.mockRejectedValueOnce(error);
+      expect(await submit(id)).toEqual({ ok: false, metaError: UNKNOWN_OUTCOME_NOTE });
+      const { name, statusNote } = await only();
+      expect(statusNote).toBe(UNKNOWN_OUTCOME_NOTE);
 
-    const result = await submitMessage(input({ replacesId: old.id }), deps());
-    expect(result).toMatchObject({ ok: true });
-    const rows = await listMessages();
-    expect(rows).toHaveLength(1);
-    expect(rows[0].id).not.toBe(old.id);
-  });
-
-  it('never removes a message that reached Meta, even when it is named as the one replaced', async () => {
-    const sent = await submitMessage(input(), deps());
-    expect(sent.ok).toBe(true);
-    const [reached] = await listMessages();
-
-    const result = await submitMessage(input({ draft: { ...DRAFT, body: 'אחר «שם פרטי» ממש' }, replacesId: reached.id }), deps());
-    expect(result).toMatchObject({ ok: true });
-    expect((await listMessages()).map((m) => m.id)).toContain(reached.id);
-  });
-
-  it('keeps the note texts in constants', () => {
-    expect(UNKNOWN_OUTCOME_NOTE).toBe(UNKNOWN);
-    expect(NOT_SENT_NOTE).toBe(NOT_SENT);
-  });
-
-  it('logs a refusal and a timeout once each, with no token, phone or email', async () => {
-    const log = vi.mocked(console.error);
-    api.create.mockRejectedValueOnce(new WhatsAppSendError('failed for 0501234567 dana@example.test', 100, 'x'));
-    await submitMessage(input(), deps());
-    api.create.mockRejectedValueOnce(new TypeError('fetch failed for dana@example.test'));
-    await submitMessage(input({ draft: { ...DRAFT, body: 'אחר «שם פרטי» ממש' } }), deps());
-
-    const lines = log.mock.calls.filter((call) => call[0] === 'WhatsApp message submit failed:');
-    expect(lines).toHaveLength(2);
-    const text = JSON.stringify(lines);
-    expect(text).not.toMatch(/0501234567|dana@example\.test/);
-  });
-
-  it('a creation that timed out keeps its draft after a resend; a later sync turns it pending', async () => {
-    api.create.mockRejectedValueOnce(new TypeError('fetch failed'));
-    await submitMessage(input(), deps());
-    const [old] = await listMessages();
-
-    const result = await submitMessage(input({ draft: { ...DRAFT, body: 'אחר «שם פרטי» ממש' }, replacesId: old.id }), deps());
-    expect(result).toMatchObject({ ok: true });
-    expect(await listMessages()).toHaveLength(2);
-
-    await syncMessages({ list: async () => [{ name: old.name, language: 'he', status: 'PENDING', rejectedReason: null }] });
-    expect((await listMessages()).find((m) => m.id === old.id)).toMatchObject({ status: 'pending', statusNote: '' });
-  });
-
-  it('an upload that fails without a code never reached creation: says so, and the resend removes the draft', async () => {
-    api.uploadImage.mockRejectedValueOnce(new TypeError('fetch failed'));
-    expect(await submitMessage(input({ image: IMAGE }), deps())).toEqual({ ok: false, metaError: NOT_SENT });
-    expect(api.create).not.toHaveBeenCalled();
-    const [old] = await listMessages();
-    expect(old.statusNote).toBe(NOT_SENT);
-
-    const result = await submitMessage(input({ replacesId: old.id }), deps());
-    expect(result).toMatchObject({ ok: true });
-    expect((await listMessages()).map((m) => m.id)).not.toContain(old.id);
-  });
-
-  it('a missing token, in the upload or in the creation, says the message was not sent', async () => {
-    api.create.mockRejectedValueOnce(new WhatsAppTokenError('no token'));
-    expect(await submitMessage(input(), deps())).toEqual({ ok: false, metaError: NOT_SENT });
-
-    api.uploadImage.mockRejectedValueOnce(new WhatsAppTokenError('no token'));
-    expect(await submitMessage(input({ image: IMAGE, draft: { ...DRAFT, body: 'אחר «שם פרטי» ממש' } }), deps())).toEqual({
-      ok: false,
-      metaError: NOT_SENT,
+      await syncMessages({ list: async () => [{ name, language: 'he', status: 'PENDING', rejectedReason: null }] });
+      expect(await only()).toMatchObject({ id, status: 'pending', statusNote: '' });
     });
-  });
 
-  it('an unknown status word at creation is stored as pending', async () => {
-    api.create.mockResolvedValue({ status: 'SOMETHING_NEW' });
-    await submitMessage(input(), deps());
-    expect(await listMessages()).toMatchObject([{ status: 'pending', statusNote: '' }]);
-  });
-
-  it('when Meta has the message and removing the old draft fails, logs it and still succeeds', async () => {
-    api.create.mockRejectedValueOnce(new WhatsAppSendError('x', 100, 'בעיה'));
-    await submitMessage(input(), deps());
-    const [old] = await listMessages();
-
-    const real = db.current!;
-    db.current = { ...real, sql: (s: TemplateStringsArray, ...v: unknown[]) => (s.join('').includes('DELETE') ? Promise.reject(new Error('db down')) : real.sql(s, ...v)) } as typeof real;
-    try {
-      const result = await submitMessage(input({ replacesId: old.id }), deps());
-      expect(result).toMatchObject({ ok: true });
-    } finally {
-      db.current = real;
-    }
-    expect(console.error).toHaveBeenCalledWith('WhatsApp old draft removal failed:', 'db down');
-  });
-
-  it('logs a storage failure itself', async () => {
-    store.mockRejectedValue(new Error('blob down'));
-    await submitMessage(input({ image: IMAGE }), deps());
-    expect(console.error).toHaveBeenCalledWith('WhatsApp image storage failed:', 'blob down');
-  });
-
-  it('marks the draft uncertain before Meta is called', async () => {
-    let seen: unknown;
-    api.create.mockImplementationOnce(async () => {
-      seen = (await listMessages())[0];
-      return { status: 'PENDING' };
+    it('marks the draft uncertain before Meta is called', async () => {
+      const id = await save();
+      api.create.mockImplementationOnce(async () => {
+        expect(await only()).toMatchObject({ status: 'draft', statusNote: UNKNOWN_OUTCOME_NOTE });
+        return { status: 'PENDING' };
+      });
+      expect(await submit(id)).toEqual({ ok: true });
     });
-    await submitMessage(input(), deps());
-    expect(seen).toMatchObject({ status: 'draft', statusNote: UNKNOWN });
-    expect(await listMessages()).toMatchObject([{ status: 'pending', statusNote: '' }]);
-  });
 
-  it('a run that dies during creation keeps its row when a resend names it', async () => {
-    api.create.mockImplementationOnce(() => new Promise(() => {}));
-    void submitMessage(input(), deps());
-    await vi.waitFor(() => expect(api.create).toHaveBeenCalledTimes(1));
-    const [hung] = await listMessages();
-    expect(hung).toMatchObject({ status: 'draft', statusNote: UNKNOWN });
+    it('does not call Meta when that mark cannot be written, and says it was not sent', async () => {
+      const id = await save();
+      db.failOnce = 'SET name';
+      expect(await submit(id)).toEqual({ ok: false, metaError: NOT_SENT_NOTE });
+      expect(api.create).not.toHaveBeenCalled();
+      expect(await only()).toMatchObject({ status: 'draft', statusNote: NOT_SENT_NOTE });
+    });
 
-    const result = await submitMessage(input({ replacesId: hung.id }), deps());
-    expect(result).toMatchObject({ ok: true });
-    expect((await listMessages()).map((m) => m.id)).toContain(hung.id);
-    expect(await listMessages()).toHaveLength(2);
-  });
+    it('a refused picture is told like a refused message', async () => {
+      const id = await save(DRAFT, IMAGE_URL);
+      api.uploadImage.mockRejectedValue(new WhatsAppSendError('x', 100, 'התמונה לא תקינה'));
+      expect(await submit(id)).toEqual({ ok: false, metaError: 'התמונה לא תקינה' });
+      expect(api.create).not.toHaveBeenCalled();
+      expect(await only()).toMatchObject({ status: 'draft', statusNote: 'התמונה לא תקינה' });
+    });
 
-  it('when the uncertain mark cannot be written, Meta is not called and the ending is not sent', async () => {
-    const real = db.current!;
-    let failed = false;
-    db.current = {
-      ...real,
-      sql: (s: TemplateStringsArray, ...v: unknown[]) => {
-        if (!failed && s.join('').includes('UPDATE')) {
-          failed = true;
-          return Promise.reject(new Error('db down'));
-        }
-        return real.sql(s, ...v);
-      },
-    } as typeof real;
-    try {
-      expect(await submitMessage(input(), deps())).toEqual({ ok: false, metaError: NOT_SENT });
-    } finally {
-      db.current = real;
-    }
-    expect(api.create).not.toHaveBeenCalled();
-    expect(await listMessages()).toMatchObject([{ status: 'draft', statusNote: NOT_SENT }]);
+    it('an upload that failed on the way never reached creation, and says so', async () => {
+      const id = await save(DRAFT, IMAGE_URL);
+      api.uploadImage.mockRejectedValueOnce(new TypeError('fetch failed'));
+      expect(await submit(id)).toEqual({ ok: false, metaError: NOT_SENT_NOTE });
+      expect(api.create).not.toHaveBeenCalled();
+    });
+
+    it('a missing token says the message was not sent', async () => {
+      const id = await save();
+      api.create.mockRejectedValueOnce(new WhatsAppTokenError('no token'));
+      expect(await submit(id)).toEqual({ ok: false, metaError: NOT_SENT_NOTE });
+      expect(await submit(id)).toEqual({ ok: true });
+    });
+
+    it('a stored picture that cannot be read is a problem of the picture', async () => {
+      const id = await save(DRAFT, IMAGE_URL);
+      loadImage.mockRejectedValue(new Error('gone'));
+      expect(await submit(id)).toEqual({
+        ok: false,
+        problems: [{ field: 'image', text: 'לא הצלחנו לקרוא את התמונה. אפשר לבחור אותה שוב.' }],
+      });
+      expect(api.create).not.toHaveBeenCalled();
+      expect(console.error).toHaveBeenCalledWith('WhatsApp stored image failed:', 'gone');
+    });
+
+    it('logs a refusal and a timeout once each, with no token, phone or email', async () => {
+      api.create.mockRejectedValueOnce(new WhatsAppSendError('failed for 0501234567 dana@example.test', 100, 'x'));
+      await submit(await save());
+      api.create.mockRejectedValueOnce(new TypeError('fetch failed for dana@example.test'));
+      await submit(await save(OTHER));
+
+      const lines = vi.mocked(console.error).mock.calls.filter((call) => call[0] === 'WhatsApp message submit failed:');
+      expect(lines).toHaveLength(2);
+      expect(JSON.stringify(lines)).not.toMatch(/0501234567|dana@example\.test/);
+    });
   });
 });

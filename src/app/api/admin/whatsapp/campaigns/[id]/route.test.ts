@@ -104,12 +104,25 @@ describe('admin WhatsApp campaign PATCH route', () => {
     expect(rows[0]).toMatchObject({ status: 'sending', note: '' });
   });
 
+  it('ends a stopped campaign early, and the people who waited are let go', async () => {
+    const id = await seedCampaign('paused');
+    await sql`INSERT INTO campaign_recipients (campaign_id, phone) VALUES (${id}, '+972501111111')`;
+    expect((await patch(id, { action: 'finish' })).status).toBe(200);
+    expect(await sql`SELECT status FROM campaigns`).toEqual([{ status: 'done' }]);
+    expect(await sql`SELECT status FROM campaign_recipients`).toEqual([{ status: 'cancelled' }]);
+  });
+
+  it('does not end a campaign that is running', async () => {
+    const id = await seedCampaign('sending');
+    expect((await patch(id, { action: 'finish' })).status).toBe(409);
+  });
+
   it('is 409 when the campaign is already done, for both actions', async () => {
     const id = await seedCampaign('done');
     for (const action of ['pause', 'resume']) {
       const res = await patch(id, { action });
       expect(res.status).toBe(409);
-      expect(await res.json()).toEqual({ error: 'מצב הקמפיין השתנה בינתיים. הרשימה עודכנה.' });
+      expect(await res.json()).toEqual({ error: 'מצב השליחה השתנה בינתיים.' });
     }
     expect((await sql`SELECT status FROM campaigns WHERE id = ${id}`)[0].status).toBe('done');
   });
@@ -128,7 +141,7 @@ describe('admin WhatsApp campaign PATCH route', () => {
     try {
       const res = await patch('1', { action: 'pause' });
       expect(res.status).toBe(500);
-      expect(await res.json()).toEqual({ error: 'שגיאה בעדכון הקמפיין. נסו שוב.' });
+      expect(await res.json()).toEqual({ error: 'השינוי לא נשמר. אפשר לנסות שוב.' });
     } finally {
       state.db = real;
     }

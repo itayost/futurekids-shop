@@ -1,41 +1,42 @@
 import { describeError, redact } from '@/lib/cart-sequence/redact';
 import { WhatsAppSendError, WhatsAppTokenError } from '@/lib/whatsapp/graph';
 import type { MessageImage, TemplateApi } from '@/lib/whatsapp/template-api';
-import { EXAMPLE_NAME, checkDraft, metaTemplateName, toMetaBody, usesName, type DraftProblem, type MessageDraft } from './compose';
-import type { storeImage } from './images';
-import {
-  NOT_SENT_NOTE,
-  UNKNOWN_OUTCOME_NOTE,
-  deleteDraft,
-  fromMetaStatus,
-  insertDraft,
-  listMessages,
-  setMessageStatus,
-  syncMessages,
-} from './messages';
+import { EXAMPLE_NAME, checkDraft, metaTemplateName, toMetaBody, usesName, type DraftProblem } from './compose';
+import { claimDraft, noteOnDraft, settleDraft } from './drafts';
+import type { loadStoredImage } from './images';
+import { NOT_SENT_NOTE, UNKNOWN_OUTCOME_NOTE } from './message-notes';
+import { fromMetaStatus, listMessages, syncMessages } from './messages';
+import { isOpenDraft, type MarketingMessage } from './types';
 
 export type SubmitResult =
-  | { ok: true; id: number }
+  | { ok: true }
   | { ok: false; problems: DraftProblem[] }
-  | { ok: false; metaError: string };
+  | { ok: false; metaError: string }
+  /** It is no longer a draft that can be sent: sent already, being sent, or removed. */
+  | { ok: false; gone: true };
 
-const IMAGE_NOT_STORED: DraftProblem = { field: 'image', text: 'לא הצלחנו לשמור את התמונה. נסו שוב.' };
-
-/**
- * Three endings: Meta refused with a code (its reason); nothing was sent
- * (no token, or the upload failed before creation); or creation was tried and
- * nobody knows.
- */
-function failureNote(error: unknown, creationAttempted: boolean): string {
-  if (error instanceof WhatsAppTokenError) return NOT_SENT_NOTE;
-  const refusedWithCode = error instanceof WhatsAppSendError && error.code !== null;
-  if (!refusedWithCode) return creationAttempted ? UNKNOWN_OUTCOME_NOTE : NOT_SENT_NOTE;
-  return refusalReason(error as WhatsAppSendError);
+interface SubmitDeps {
+  api: TemplateApi;
+  loadImage: typeof loadStoredImage;
+  now: () => Date;
 }
+
+const IMAGE_UNREADABLE: DraftProblem = { field: 'image', text: 'לא הצלחנו לקרוא את התמונה. אפשר לבחור אותה שוב.' };
 
 function refusalReason(error: WhatsAppSendError): string {
   const own = error.userMessage ? redact(error.userMessage).trim() : '';
   return own !== '' ? own : `Meta לא קיבלה את ההודעה (קוד ${error.code}).`;
+}
+
+/**
+ * Three endings: Meta refused with a code (its reason); nothing was sent (no
+ * token, or it failed before the creation); or the creation was tried and nobody
+ * knows.
+ */
+function failureNote(error: unknown, creationAttempted: boolean): string {
+  if (error instanceof WhatsAppTokenError) return NOT_SENT_NOTE;
+  if (error instanceof WhatsAppSendError && error.code !== null) return refusalReason(error);
+  return creationAttempted ? UNKNOWN_OUTCOME_NOTE : NOT_SENT_NOTE;
 }
 
 /** A failed sync must not stop a message from being sent; the stored statuses are just older. */
@@ -47,64 +48,60 @@ async function trySync(api: Pick<TemplateApi, 'list'>): Promise<void> {
   }
 }
 
-export async function submitMessage(
-  input: { draft: MessageDraft; image: MessageImage | null; replacesId: number | null },
-  deps: { api: TemplateApi; storeImage: typeof storeImage; now: () => Date },
-): Promise<SubmitResult> {
-  const { draft, image, replacesId } = input;
+function problemsOf(message: MarketingMessage, all: MarketingMessage[]): DraftProblem[] {
+  const sentBodies = all.filter((other) => other.status !== 'draft').map((other) => toMetaBody(other.body));
+  const { title, body, button } = message;
+  return checkDraft({ title, body, buttonLabel: button?.label ?? '', buttonUrl: button?.url ?? '' }, sentBodies);
+}
 
-  await trySync(deps.api);
-
-  const sent = (await listMessages()).filter((message) => message.status !== 'draft');
-  const problems = checkDraft(draft, sent.map((message) => toMetaBody(message.body)));
-  if (problems.length > 0) return { ok: false, problems };
-
+/** Creates the message at Meta and writes down what came of it. */
+async function create(message: MarketingMessage, image: MessageImage | null, deps: SubmitDeps): Promise<SubmitResult> {
+  const { id, body, button } = message;
   const name = metaTemplateName(deps.now());
-
-  let imageUrl: string | null = null;
-  if (image) {
-    try {
-      imageUrl = await deps.storeImage(image, name);
-    } catch (error) {
-      console.error('WhatsApp image storage failed:', describeError(error));
-      return { ok: false, problems: [IMAGE_NOT_STORED] };
-    }
-  }
-
-  const id = await insertDraft({ name, draft, imageUrl });
-
-  let creationAttempted = false;
+  let claimed = false;
   try {
     const headerHandle = image ? await deps.api.uploadImage(image) : null;
-    const label = draft.buttonLabel.trim();
-    const url = draft.buttonUrl.trim();
-    // Written first: if this run dies after Meta got the message, the row still says so.
-    await setMessageStatus(id, 'draft', UNKNOWN_OUTCOME_NOTE);
-    creationAttempted = true;
+    claimed = await claimDraft(id, name);
+    if (!claimed) return { ok: false, gone: true };
+
     const created = await deps.api.create({
       name,
-      metaBody: toMetaBody(draft.body),
-      usesName: usesName(draft.body),
+      metaBody: toMetaBody(body),
+      usesName: usesName(body),
       exampleName: EXAMPLE_NAME,
-      button: label !== '' && url !== '' ? { label, url } : null,
+      button,
       headerHandle,
     });
     const next = fromMetaStatus(created.status);
-    await setMessageStatus(id, next.status === 'unavailable' ? 'pending' : next.status, '');
+    await settleDraft(id, name, next.status === 'unavailable' ? 'pending' : next.status, '');
+    return { ok: true };
   } catch (error) {
     console.error('WhatsApp message submit failed:', describeError(error));
-    const note = failureNote(error, creationAttempted);
-    await setMessageStatus(id, 'draft', note);
+    const note = failureNote(error, claimed);
+    await (claimed ? settleDraft(id, name, 'draft', note) : noteOnDraft(id, note));
     return { ok: false, metaError: note };
   }
+}
 
-  if (replacesId !== null) {
+/** Sends a saved draft to Meta for approval. The same row goes on as the message. */
+export async function submitDraft(id: number, deps: SubmitDeps): Promise<SubmitResult> {
+  await trySync(deps.api);
+
+  const all = await listMessages();
+  const message = all.find((one) => one.id === id);
+  if (!message || !isOpenDraft(message)) return { ok: false, gone: true };
+
+  const problems = problemsOf(message, all);
+  if (problems.length > 0) return { ok: false, problems };
+
+  let image: MessageImage | null = null;
+  if (message.imageUrl) {
     try {
-      await deleteDraft(replacesId);
+      image = await deps.loadImage(message.imageUrl);
     } catch (error) {
-      // Meta has the new message; a leftover old draft is harmless.
-      console.error('WhatsApp old draft removal failed:', describeError(error));
+      console.error('WhatsApp stored image failed:', describeError(error));
+      return { ok: false, problems: [IMAGE_UNREADABLE] };
     }
   }
-  return { ok: true, id };
+  return create(message, image, deps);
 }

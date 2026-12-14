@@ -95,12 +95,23 @@ describe('a payment or account problem Meta reports after it accepted the messag
     for (const phone of [A, B, C]) await report(phone);
 
     expect(await campaignOf(id)).toEqual({ status: 'paused', note: pauseNote(PAYMENT), finished_at: null });
-    expect(await countsOf(id)).toEqual({ waiting: 3, sent: 0, trial: 0, failed: 0, unknown: 0, skipped: 0 });
+    expect(await countsOf(id)).toEqual({ waiting: 3, sent: 0, trial: 0, failed: 0, unknown: 0, skipped: 0, cancelled: 0 });
     expect(await store.claimNext(false)).toBeNull();
 
     expect(await store.resumeCampaign(id)).toBe(true);
     expect((await claimAll()).sort()).toEqual([A, B, C]);
     expect(await claimAll()).toEqual([]);
+  });
+
+  it('one the owner ended early stays ended, and the person counts as not reached', async () => {
+    const { id } = await sendToAll('wa_1', [A, B]);
+    await sql`UPDATE campaign_recipients SET status = 'queued', whatsapp_message_id = NULL WHERE phone = ${B}`;
+    await store.pauseCampaign(id, 'stopped');
+    expect(await store.finishCampaign(id)).toBe(true);
+
+    await report(A);
+    expect((await campaignOf(id)).status).toBe('done');
+    expect(await countsOf(id)).toMatchObject({ waiting: 0, failed: 1, cancelled: 1 });
   });
 
   it('reports that arrive together put everyone back', async () => {

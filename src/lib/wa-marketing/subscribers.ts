@@ -1,6 +1,5 @@
 import { sql } from '@/lib/db';
 import { POPUP_CONSENT_TEXT } from '@/lib/whatsapp/consent-text';
-import type { SubscriberRow } from './types';
 
 export interface SubscriberInput {
   /** E.164, already normalized. */
@@ -39,23 +38,10 @@ export async function saveSubscriber({ phone, firstName, email }: SubscriberInpu
   `;
 }
 
-const LIST_LIMIT = 1_000;
-
-/** Newest consent first, at most 1,000. An opted-out member stays on the list, marked. */
-export async function listSubscribers(): Promise<SubscriberRow[]> {
+/** Everyone a new message would reach. */
+export async function countSubscribers(): Promise<number> {
   const rows = await sql`
-    SELECT s.phone, s.first_name, s.email, s.consented_at,
-           (o.phone IS NOT NULL) AS opted_out
-    FROM wa_subscribers s
-    LEFT JOIN wa_opt_outs o ON o.phone = s.phone
-    ORDER BY s.consented_at DESC
-    LIMIT ${LIST_LIMIT}
-  `;
-  return rows.map((row) => ({
-    phone: row.phone as string,
-    firstName: row.first_name as string,
-    email: row.email as string,
-    consentedAt: new Date(row.consented_at as string | Date).toISOString(),
-    optedOut: row.opted_out === true,
-  }));
+    SELECT count(*) AS n FROM wa_subscribers s
+    WHERE NOT EXISTS (SELECT 1 FROM wa_opt_outs o WHERE o.phone = s.phone)`;
+  return Number(rows[0].n);
 }

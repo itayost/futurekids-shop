@@ -2,38 +2,17 @@ import { NextResponse } from 'next/server';
 import { isAdmin, unauthorized } from '@/lib/admin-auth';
 import { describeError } from '@/lib/cart-sequence/redact';
 import { loadMarketingConfig } from '@/lib/whatsapp/config';
-import { templateApiFor, type MessageImage } from '@/lib/whatsapp/template-api';
-import { MAX_IMAGE_BYTES, type DraftProblem, type MessageDraft } from '@/lib/wa-marketing/compose';
-import { imagesEnabled, readImage, storeImage } from '@/lib/wa-marketing/images';
+import { templateApiFor } from '@/lib/whatsapp/template-api';
+import { CAMPAIGN_ERROR, isPositiveSafeInteger } from '@/lib/wa-marketing/campaign-api';
+import { imagesEnabled, loadStoredImage } from '@/lib/wa-marketing/images';
 import { listMessages, syncMessages } from '@/lib/wa-marketing/messages';
-import { submitMessage } from '@/lib/wa-marketing/submit';
+import { submitDraft } from '@/lib/wa-marketing/submit';
 import type { MessagesPayload } from '@/lib/wa-marketing/types';
 
 export const maxDuration = 60;
 
-const POSITIVE_INTEGER = /^[1-9]\d*$/;
-
-const ERROR_TEXT = {
-  notConfigured: 'הוואטסאפ עוד לא מוגדר באתר.',
-  badRequest: 'הבקשה לא תקינה. רעננו את הדף ונסו שוב.',
-  sendFailed: 'שגיאה בשליחת ההודעה. נסו שוב.',
-  listFailed: 'שגיאה בטעינת ההודעות',
-} as const;
-
-const PROBLEM = {
-  imagesOff: { field: 'image', text: 'אי אפשר לצרף תמונה כרגע.' },
-  imageTooBig: { field: 'image', text: 'התמונה גדולה מדי: עד 4MB.' },
-  imageType: { field: 'image', text: 'התמונה צריכה להיות JPG או PNG.' },
-} as const satisfies Record<string, DraftProblem>;
-
-function field(form: FormData, key: string): string {
-  const value = form.get(key);
-  return typeof value === 'string' ? value : '';
-}
-
-function badRequest(problems: DraftProblem[]) {
-  return NextResponse.json({ problems }, { status: 400 });
-}
+const LIST_FAILED = 'שגיאה בטעינת ההודעות';
+const SUBMIT_FAILED = 'שגיאה בשליחת ההודעה לאישור. נסו שוב.';
 
 // Meta's answer is only a refresh: when it is not reachable the stored list is
 // still shown, and the page says the statuses may be out of date.
@@ -60,60 +39,40 @@ export async function GET() {
     return NextResponse.json(payload);
   } catch (error) {
     console.error('Admin WhatsApp messages list error:', describeError(error));
-    return NextResponse.json({ error: ERROR_TEXT.listFailed }, { status: 500 });
+    return NextResponse.json({ error: LIST_FAILED }, { status: 500 });
   }
 }
 
+async function readDraftId(request: Request): Promise<number | null> {
+  try {
+    const body = (await request.json()) as { draftId?: unknown } | null;
+    return body && isPositiveSafeInteger(body.draftId) ? body.draftId : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Sends a saved draft to Meta for approval. What it says was stored by the drafts route. */
 export async function POST(request: Request) {
   if (!(await isAdmin())) return unauthorized();
 
   const config = loadMarketingConfig();
-  if (!config) return NextResponse.json({ error: ERROR_TEXT.notConfigured }, { status: 503 });
-
-  let form: FormData;
-  try {
-    form = await request.formData();
-  } catch {
-    return NextResponse.json({ error: ERROR_TEXT.badRequest }, { status: 400 });
-  }
-
-  const replacesText = field(form, 'replacesId').trim();
-  if (replacesText !== '' && !(POSITIVE_INTEGER.test(replacesText) && Number.isSafeInteger(Number(replacesText)))) {
-    return NextResponse.json({ error: ERROR_TEXT.badRequest }, { status: 400 });
-  }
-  const replacesId = replacesText === '' ? null : Number(replacesText);
-
-  const draft: MessageDraft = {
-    title: field(form, 'title'),
-    body: field(form, 'body'),
-    buttonLabel: field(form, 'buttonLabel'),
-    buttonUrl: field(form, 'buttonUrl'),
-  };
-
-  let image: MessageImage | null = null;
-  const file = form.get('image');
-  if (file instanceof File && file.size > 0) {
-    if (!imagesEnabled(config.appId)) return badRequest([PROBLEM.imagesOff]);
-    if (file.size > MAX_IMAGE_BYTES) return badRequest([PROBLEM.imageTooBig]);
-    image = readImage(new Uint8Array(await file.arrayBuffer()));
-    if (!image) return badRequest([PROBLEM.imageType]);
-  }
+  if (!config) return NextResponse.json({ error: CAMPAIGN_ERROR.notConfigured }, { status: 503 });
+  const draftId = await readDraftId(request);
+  if (draftId === null) return NextResponse.json({ error: CAMPAIGN_ERROR.badRequest }, { status: 400 });
 
   try {
-    const result = await submitMessage(
-      { draft, image, replacesId },
-      {
-        api: templateApiFor(config),
-        storeImage,
-        now: () => new Date(),
-      },
-    );
-
-    if (result.ok) return NextResponse.json({ id: result.id }, { status: 201 });
-    if ('problems' in result) return badRequest(result.problems);
+    const result = await submitDraft(draftId, {
+      api: templateApiFor(config),
+      loadImage: loadStoredImage,
+      now: () => new Date(),
+    });
+    if (result.ok) return NextResponse.json({ ok: true });
+    if ('problems' in result) return NextResponse.json({ problems: result.problems }, { status: 400 });
+    if ('gone' in result) return NextResponse.json({ error: CAMPAIGN_ERROR.notADraft }, { status: 409 });
     return NextResponse.json({ metaError: result.metaError }, { status: 502 });
   } catch (error) {
     console.error('Admin WhatsApp message submit error:', describeError(error));
-    return NextResponse.json({ error: ERROR_TEXT.sendFailed }, { status: 500 });
+    return NextResponse.json({ error: SUBMIT_FAILED }, { status: 500 });
   }
 }

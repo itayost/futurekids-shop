@@ -1,4 +1,5 @@
 import { WhatsAppSendError, WhatsAppTokenError } from '@/lib/whatsapp/graph';
+import { PAYMENT_NOTE } from './message-notes';
 
 /**
  * What a failed send means:
@@ -33,6 +34,6 @@ export function failureKind(error: unknown): FailureKind {
 }
 
 export function pauseNote(code: number): string {
-  if (code === PAYMENT_CODE) return 'Meta לא קיבלה את התשלום: צריך אמצעי תשלום תקין בחשבון הוואטסאפ.';
+  if (code === PAYMENT_CODE) return PAYMENT_NOTE;
   return `Meta עצרה את השליחה (קוד ${code}).`;
 }

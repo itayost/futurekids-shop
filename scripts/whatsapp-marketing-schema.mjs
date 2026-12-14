@@ -35,6 +35,7 @@ export const MARKETING_SCHEMA = [
   button_url   text,
   status       text NOT NULL CHECK (status IN ('draft','pending','approved','rejected','unavailable')),
   status_note  text NOT NULL DEFAULT '',
+  fixes_id     bigint REFERENCES wa_templates (id) ON DELETE SET NULL,
   created_at   timestamptz NOT NULL DEFAULT now(),
   updated_at   timestamptz NOT NULL DEFAULT now()
 )`,
@@ -56,7 +57,7 @@ export const MARKETING_SCHEMA = [
   phone               text NOT NULL,
   first_name          text NOT NULL DEFAULT '',
   status              text NOT NULL DEFAULT 'queued' CHECK (status IN
-                        ('queued','sending','sent','dry_run','failed','unknown','skipped')),
+                        ('queued','sending','sent','dry_run','failed','unknown','skipped','cancelled')),
   attempts            int NOT NULL DEFAULT 0,
   whatsapp_message_id text,
   error_code          int,

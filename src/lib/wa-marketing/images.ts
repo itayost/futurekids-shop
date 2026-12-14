@@ -3,6 +3,7 @@ import type { MessageImage } from '@/lib/whatsapp/template-api';
 
 const BLOB_FOLDER = 'wa-messages';
 const JPEG_START = [0xff, 0xd8, 0xff];
+const LOAD_TIMEOUT_MS = 10_000;
 const PNG_START = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 type Env = Record<string, string | undefined>;
@@ -32,4 +33,13 @@ export async function storeImage(image: MessageImage, name: string): Promise<str
     addRandomSuffix: true,
   });
   return blob.url;
+}
+
+/** Reads a picture we stored back, to give it to Meta again. `url` comes from our own table only. */
+export async function loadStoredImage(url: string): Promise<MessageImage> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) });
+  if (!response.ok) throw new Error(`stored image answered ${response.status}`);
+  const image = readImage(new Uint8Array(await response.arrayBuffer()));
+  if (!image) throw new Error('stored image is not a JPEG or PNG');
+  return image;
 }
