@@ -1,0 +1,108 @@
+import { vi } from 'vitest';
+import type { AdminOrder, OrderStatus } from '@/lib/admin/orders';
+
+// Test helpers only: one order, and a stand-in for the admin API that keeps
+// its orders in memory, so a test sees what the owner would see.
+
+export function anOrder(id: string, over: Partial<AdminOrder> = {}): AdminOrder {
+  return {
+    id,
+    email: `${id}@example.com`,
+    first_name: 'דנה',
+    last_name: 'כהן',
+    phone: '0500000034',
+    address: 'רחוב הדוגמה 1',
+    city: 'רמת גן',
+    status: 'PAID',
+    total: 89,
+    created_at: '2026-12-14T09:41:00.000Z',
+    paid_at: null,
+    shipped_at: null,
+    exported_at: null,
+    shipping_method: 'delivery',
+    shipping_cost: 0,
+    pickup_point_code: null,
+    pickup_point_name: null,
+    bundle_discount: null,
+    bundle_name: null,
+    items: [{ id: `${id}-1`, productId: 'ai-book', productName: 'בינה מלאכותית לילדים', quantity: 1, price: 89 }],
+    ...over,
+  };
+}
+
+interface Call {
+  method: string;
+  path: string;
+  body: Record<string, unknown>;
+}
+
+const answer = (status: number, body: unknown = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+export function fakeAdminServer(initial: AdminOrder[] = []) {
+  const server = {
+    orders: initial,
+    signedIn: true,
+    password: 'right',
+    calls: [] as Call[],
+    // Answers this status once for the next matching request.
+    failNext: null as { path: string; method: string; status: number } | null,
+    changes: () => server.calls.filter((call) => call.method !== 'GET' && call.path !== '/api/admin/auth'),
+  };
+
+  const patch = ({ orderIds, status, from }: Record<string, unknown>) => {
+    const ids = orderIds as string[];
+    const hit = (o: AdminOrder) => ids.includes(o.id) && (!from || o.status === from);
+    const changed = server.orders.filter(hit).map((o) => o.id);
+    const shipped_at = status === 'SHIPPED' ? new Date().toISOString() : null;
+    server.orders = server.orders.map((o) => (hit(o) ? { ...o, status: status as OrderStatus, shipped_at } : o));
+    return changed.length > 0
+      ? answer(200, { orders: server.orders.filter((o) => changed.includes(o.id)).map(({ id }) => ({ id, status, shipped_at })) })
+      : answer(404);
+  };
+
+  const exportFile = ({ type, again }: Record<string, unknown>) => {
+    const hit = (o: AdminOrder) => o.status === 'PAID' && o.shipping_method === type && Boolean(o.exported_at) === Boolean(again);
+    if (!server.orders.some(hit)) return answer(409);
+    const exported_at = new Date().toISOString();
+    server.orders = server.orders.map((o) => (hit(o) ? { ...o, exported_at } : o));
+    return new Response('csv', { status: 200, headers: { 'Content-Disposition': 'attachment; filename="chita-home.csv"' } });
+  };
+
+  const auth = ({ method, body }: Call) => {
+    if (method === 'POST') server.signedIn = body.password === server.password;
+    if (method === 'DELETE') server.signedIn = false;
+    if (method === 'GET') return answer(200, { authenticated: server.signedIn });
+    return answer(method === 'POST' && !server.signedIn ? 401 : 200);
+  };
+
+  const handle = (call: Call, url: URL) => {
+    const fail = server.failNext;
+    if (fail && fail.path === call.path && fail.method === call.method) {
+      server.failNext = null;
+      return answer(fail.status);
+    }
+    if (call.path === '/api/admin/auth') return auth(call);
+    if (!server.signedIn) return answer(401);
+    if (call.path === '/api/admin/orders/export') return exportFile(call.body);
+    if (call.method === 'PATCH') return patch(call.body);
+    if (call.method === 'DELETE') {
+      server.orders = server.orders.filter((o) => o.id !== url.searchParams.get('id'));
+      return answer(200);
+    }
+    return answer(200, { orders: server.orders });
+  };
+
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit = {}) => {
+    const url = new URL(input, 'http://localhost');
+    const call: Call = {
+      method: init.method ?? 'GET',
+      path: url.pathname,
+      body: init.body ? JSON.parse(String(init.body)) : {},
+    };
+    server.calls.push(call);
+    return handle(call, url);
+  });
+
+  return server;
+}

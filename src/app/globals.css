@@ -2,6 +2,24 @@
 
 @theme inline {
   --font-sans: var(--font-rubik), system-ui, sans-serif;
+
+  /* Palette, named as in DESIGN.md */
+  --color-ink: #545454;
+  --color-ink-strong: #3a3a3a;
+  --color-cream-paper: #fefce8;
+  --color-field-fill: #f9fafb;
+  --color-marker-pink-deep: #db2777;
+  --color-pink-wash: #fce7f3;
+  --color-sun: #facc15;
+
+  /* Admin: secondary text, hairlines, and one colour per state */
+  --color-quiet: #666666;
+  --color-rule: #dedbd0;
+  --color-done: #047857;
+  --color-waiting: #8a5a00;
+  --color-brick: #b83c3a;
+  --color-brick-wash: #fdecea;
+  --color-focus: #0369a1;
 }
 
 :root {
@@ -280,4 +298,13 @@ html:not([data-sale]) .when-sale {
 
 html[data-sale] .when-regular {
   display: none !important;
+}
+
+/* Admin: one visible focus ring for every control, and the brand selection */
+.admin-frame :is(a, button, input, summary):focus-visible {
+  @apply outline-3 outline-offset-2 outline-focus;
+}
+
+.admin-frame ::selection {
+  @apply bg-sun;
 }
