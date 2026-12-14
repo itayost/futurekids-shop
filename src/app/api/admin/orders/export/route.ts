@@ -2,19 +2,34 @@ import { NextRequest, NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
 import { isAdmin, unauthorized } from '@/lib/admin-auth';
 import { getPickupPoints } from '@/lib/pickup-points';
-import { buildChitaCsv } from '@/lib/shipping-export';
+import { buildChitaCsv, exportableOrders } from '@/lib/shipping-export';
 import type { ExportOrder } from '@/lib/shipping-export';
 import type { PickupPoint } from '@/types';
 
-export async function GET(request: NextRequest) {
+interface ExportRequest {
+  type: 'delivery' | 'pickup-point';
+  // The same file once more, instead of the orders that were never in one.
+  again: boolean;
+  includePreorders: boolean;
+}
+
+function parseExportRequest(body: unknown): ExportRequest | null {
+  const { type, again, preorders } = (body ?? {}) as Record<string, unknown>;
+  if (type !== 'delivery' && type !== 'pickup-point') return null;
+  // A file that already held pre-orders must come out whole the second time.
+  return { type, again: again === true, includePreorders: preorders === true || again === true };
+}
+
+// A POST, because it records which orders the file holds: an order that comes
+// in after the download is then neither marked as sent nor exported twice.
+export async function POST(request: NextRequest) {
   if (!(await isAdmin())) return unauthorized();
 
-  const params = new URL(request.url).searchParams;
-  const type = params.get('type');
-  if (type !== 'delivery' && type !== 'pickup-point') {
+  const asked = parseExportRequest(await request.json().catch(() => null));
+  if (!asked) {
     return NextResponse.json({ error: 'Invalid type' }, { status: 400 });
   }
-  const includePreorders = params.get('preorders') === '1';
+  const { type, again, includePreorders } = asked;
 
   try {
     // Only PAID orders need shipping labels created.
@@ -34,15 +49,19 @@ export async function GET(request: NextRequest) {
       FROM orders o
       LEFT JOIN order_items oi ON o.id = oi.order_id
       WHERE o.shipping_method = ${type} AND o.status = 'PAID'
+        AND (o.exported_at IS NOT NULL) = ${again}::boolean
       GROUP BY o.id
       ORDER BY o.created_at ASC
     `;
 
-    const orders = rows as unknown as ExportOrder[];
+    const orders = exportableOrders(rows as unknown as ExportOrder[], { includePreorders });
+    if (orders.length === 0) {
+      return NextResponse.json({ error: 'No orders to export' }, { status: 409 });
+    }
 
     // For pickup orders, resolve each point's address by its Chita code.
     let pointsByCode = new Map<string, PickupPoint>();
-    if (type === 'pickup-point' && orders.length > 0) {
+    if (type === 'pickup-point') {
       try {
         const points = await getPickupPoints();
         pointsByCode = new Map(points.map((p) => [p.code, p]));
@@ -52,6 +71,10 @@ export async function GET(request: NextRequest) {
     }
 
     const csv = buildChitaCsv(orders, type, pointsByCode, { includePreorders });
+
+    // Before the file is handed over: a file nobody recorded could be
+    // uploaded to Chita twice.
+    await sql`UPDATE orders SET exported_at = NOW() WHERE id = ANY(${orders.map((order) => order.id)}) AND status = 'PAID'`;
 
     const label = type === 'delivery' ? 'home' : 'pickup';
     const date = new Date().toISOString().slice(0, 10);
