@@ -46,6 +46,7 @@ export interface FileRequest {
   preorders: boolean;
 }
 
+const KEEP_FILE_MS = 60 * 1000;
 const FILE_NAME = /filename="([^"]+)"/;
 
 // Saves the Chita file on the device, or answers false when no order is left
@@ -59,6 +60,7 @@ export async function downloadChitaFile(asked: FileRequest): Promise<boolean> {
   link.href = url;
   link.download = FILE_NAME.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'chita.csv';
   link.click();
-  URL.revokeObjectURL(url);
+  // Safari reads the file after the click returns, so it must still be there.
+  setTimeout(() => URL.revokeObjectURL(url), KEEP_FILE_MS);
   return true;
 }

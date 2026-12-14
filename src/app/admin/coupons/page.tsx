@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { ChevronRight, Ticket, Trash2, Plus } from 'lucide-react';
+import { Trash2, Plus } from 'lucide-react';
 import type { Coupon } from '@/lib/coupons';
 
 export default function CouponsAdminPage() {
@@ -77,19 +76,8 @@ export default function CouponsAdminPage() {
   };
 
   return (
-    <div className="bg-gray-100 min-h-screen py-10">
-      <div className="container mx-auto px-6 max-w-4xl">
-        <div className="flex justify-between items-center mb-8">
-          <h1 className="text-3xl font-black flex items-center gap-3">
-            <Ticket className="w-8 h-8" />
-            קופונים
-          </h1>
-          <Link href="/admin" className="inline-flex items-center gap-1 font-bold text-gray-600 hover:text-[#545454]">
-            <ChevronRight className="w-5 h-5" />
-            חזרה להזמנות
-          </Link>
-        </div>
-
+    <div className="py-6">
+      <div className="container mx-auto px-4 md:px-6 max-w-4xl">
         {/* Create form */}
         <form onSubmit={create} className="bg-white border-4 border-[#545454] rounded-xl p-4 hard-shadow mb-6 grid grid-cols-1 md:grid-cols-3 gap-3">
           <input required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} placeholder="קוד (למשל SAVE10)" className="input-brutal rounded-lg p-3 bg-gray-50" />
