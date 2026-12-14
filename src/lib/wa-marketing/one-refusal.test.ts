@@ -8,6 +8,7 @@ vi.mock('@/lib/db', () => ({
 }));
 
 import { unsubscribeEmailFromClub } from '@/lib/club-unsubscribe';
+import { handleInboundMessage } from '@/lib/whatsapp/inbound';
 import { postgresInboundDeps } from '@/lib/whatsapp/opt-out-store';
 import type { WebhookConfig } from '@/lib/whatsapp/config';
 import { saveSubscriber } from './subscribers';
@@ -99,8 +100,40 @@ describe('one refusal covers email and WhatsApp', () => {
 
   it('matches a subscriber stored with a mixed-case email', async () => {
     await saveSubscriber(DANA);
-    await sql`UPDATE wa_subscribers SET email = ${'Dana@EXAMPLE.test'}`;
+    await sql`UPDATE wa_subscriber_emails SET email = ${'Dana@EXAMPLE.test'}`;
     await unsubscribeEmailFromClub('dana@example.test');
     expect(await sql`SELECT phone FROM wa_opt_outs`).toEqual([{ phone: DANA.phone }]);
+  });
+
+  describe('a number that joined with one email and later with another', () => {
+    const NEW_EMAIL = 'dana.new@example.test';
+    beforeEach(async () => {
+      await saveSubscriber(DANA);
+      await saveSubscriber({ ...DANA, email: NEW_EMAIL });
+    });
+
+    it('"הסר" unsubscribes both emails', async () => {
+      vi.spyOn(console, 'info').mockImplementation(() => {});
+      // wa_inbound_messages is not a table of this database; the rest is the real path.
+      const deps = { ...postgresInboundDeps(config, client), recordInbound: async () => true };
+      const message = { wamid: 'w1', from: '972501234567', phoneNumberId: 'own-id', text: 'הסר', messageType: 'text' };
+      expect(await handleInboundMessage(message, deps)).toBe('opted-out');
+      expect(await sql`SELECT email FROM club_members WHERE unsubscribed_at IS NOT NULL ORDER BY email`).toEqual([
+        { email: NEW_EMAIL },
+        { email: DANA.email },
+      ]);
+    });
+
+    it.each([
+      ['old', DANA.email],
+      ['new', NEW_EMAIL],
+    ])('an unsubscribe by the %s email opts the number out and stops its reminder', async (_which, email) => {
+      await addSequence(DANA.phone, 'other@example.test');
+      await unsubscribeEmailFromClub(email);
+      expect(await sql`SELECT phone, reason FROM wa_opt_outs`).toEqual([
+        { phone: DANA.phone, reason: 'email-unsubscribe' },
+      ]);
+      expect(await sql`SELECT status FROM wa_cart_sequences`).toEqual([{ status: 'opted_out' }]);
+    });
   });
 });

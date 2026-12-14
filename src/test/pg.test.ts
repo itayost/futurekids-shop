@@ -65,6 +65,7 @@ describe('createTestDb', () => {
     await db.sql`INSERT INTO wa_cart_sequences (order_id, phone, email, items, restore_token, consent_text, status)
       VALUES (${'o1'}, ${'+972501111111'}, ${'a@b.test'}, ${'[]'}::jsonb, ${'tok'}, ${'x'}, ${'active'})`;
     await db.sql`INSERT INTO wa_subscribers (phone, email, consent_text) VALUES (${'+972501111111'}, ${'a@b.test'}, ${'x'})`;
+    await db.sql`INSERT INTO wa_subscriber_emails (phone, email) VALUES (${'+972501111111'}, ${'a@b.test'})`;
     await db.sql`INSERT INTO wa_templates (name, title, body, uses_name, status) VALUES (${'t1'}, ${'T'}, ${'b'}, ${false}, ${'approved'})`;
     await db.sql`INSERT INTO campaigns (template_id, status, dry_run) VALUES (${1}, ${'sending'}, ${false})`;
     await db.sql`INSERT INTO campaign_recipients (campaign_id, phone) VALUES (${1}, ${'+972501111111'})`;
@@ -77,9 +78,10 @@ describe('createTestDb', () => {
       (SELECT count(*) FROM member_carts) AS carts,
       (SELECT count(*) FROM wa_cart_sequences) AS sequences,
       (SELECT count(*) FROM wa_subscribers) AS subscribers,
+      (SELECT count(*) FROM wa_subscriber_emails) AS emails,
       (SELECT count(*) FROM wa_templates) AS templates,
       (SELECT count(*) FROM campaigns) AS campaigns,
       (SELECT count(*) FROM campaign_recipients) AS recipients`;
-    expect(Object.values(counts[0]).map(Number)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(Object.values(counts[0]).map(Number)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
   });
 });

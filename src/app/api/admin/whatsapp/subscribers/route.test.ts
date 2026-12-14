@@ -46,7 +46,7 @@ describe('GET /api/admin/whatsapp/subscribers', () => {
 
   it('is 500 with a Hebrew message when the database fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    await state.db!.sql`DROP TABLE wa_subscribers`;
+    await state.db!.sql`DROP TABLE wa_subscribers CASCADE`;
     const res = await GET();
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: 'שגיאה בטעינת רשימת התפוצה' });

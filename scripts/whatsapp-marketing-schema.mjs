@@ -14,6 +14,16 @@ export const MARKETING_SCHEMA = [
 )`,
   `CREATE INDEX IF NOT EXISTS wa_subscribers_email ON wa_subscribers (email)`,
 
+  // Every email a number ever joined with: a refusal has to reach all of them,
+  // and wa_subscribers.email holds only the latest.
+  `CREATE TABLE IF NOT EXISTS wa_subscriber_emails (
+  phone      text NOT NULL REFERENCES wa_subscribers (phone) ON DELETE CASCADE,
+  email      text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (phone, email)
+)`,
+  `CREATE INDEX IF NOT EXISTS wa_subscriber_emails_email ON wa_subscriber_emails (email)`,
+
   `CREATE TABLE IF NOT EXISTS wa_templates (
   id           bigserial PRIMARY KEY,
   name         text NOT NULL UNIQUE,

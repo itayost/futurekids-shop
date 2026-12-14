@@ -68,6 +68,7 @@ const TABLES = [
   'campaign_recipients',
   'campaigns',
   'wa_templates',
+  'wa_subscriber_emails',
   'wa_subscribers',
   'wa_cart_sequences',
   'wa_opt_outs',

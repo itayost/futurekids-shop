@@ -61,7 +61,7 @@ export function postgresInboundDeps(
         SELECT DISTINCT LOWER(email) AS email FROM (
           SELECT email FROM wa_cart_sequences WHERE phone = ${phone} AND email <> ''
           UNION
-          SELECT email FROM wa_subscribers WHERE phone = ${phone} AND email <> ''
+          SELECT email FROM wa_subscriber_emails WHERE phone = ${phone} AND email <> ''
         ) AS known_emails
       `;
       return rows.map((row) => String(row.email));

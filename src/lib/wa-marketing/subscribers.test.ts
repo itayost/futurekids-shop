@@ -52,4 +52,30 @@ describe('saveSubscriber', () => {
       { first_name: 'דנית', email: 'new@example.test' },
     ]);
   });
+
+  it('keeps every email the number joined with, and the latest one on the list', async () => {
+    await saveSubscriber(DANA);
+    await saveSubscriber({ ...DANA, email: 'new@example.test' });
+    expect(await sql`SELECT phone, email FROM wa_subscriber_emails ORDER BY email`).toEqual([
+      { phone: DANA.phone, email: 'dana@example.test' },
+      { phone: DANA.phone, email: 'new@example.test' },
+    ]);
+    expect(await sql`SELECT email FROM wa_subscribers`).toEqual([{ email: 'new@example.test' }]);
+  });
+
+  it('joining twice with the same number and email keeps one pair', async () => {
+    await saveSubscriber(DANA);
+    await saveSubscriber(DANA);
+    expect(await sql`SELECT phone, email FROM wa_subscriber_emails`).toEqual([
+      { phone: DANA.phone, email: DANA.email },
+    ]);
+  });
+
+  it('deleting the subscriber deletes the pairs, and only those', async () => {
+    await saveSubscriber(DANA);
+    await saveSubscriber({ ...DANA, email: 'new@example.test' });
+    await saveSubscriber({ phone: '+972502222222', firstName: 'רון', email: 'ron@example.test' });
+    await sql`DELETE FROM wa_subscribers WHERE phone = ${DANA.phone}`;
+    expect(await sql`SELECT phone FROM wa_subscriber_emails`).toEqual([{ phone: '+972502222222' }]);
+  });
 });
