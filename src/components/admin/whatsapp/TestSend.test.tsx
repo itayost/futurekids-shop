@@ -36,6 +36,25 @@ describe('TestSend', () => {
     expect(screen.getByText('מי שמקבל ניסיון יקבל גם את הקמפיין.')).toBeTruthy();
   });
 
+  it('puts the focus on the phone field when it opens, and not before', () => {
+    render(<TestSend messageId={7} />);
+    expect(document.activeElement).toBe(document.body);
+    const field = open();
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('leaves the focus where it is while the number is sent', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => reply(200, { sent: true })));
+    render(<TestSend messageId={7} />);
+    const field = open();
+    fireEvent.change(field, { target: { value: '0501234567' } });
+    const button = screen.getByRole('button', { name: 'שליחת ניסיון' });
+    button.focus();
+    fireEvent.click(button);
+    await screen.findByText('Meta קיבלה את ההודעה. היא אמורה להגיע תוך דקה.');
+    expect(document.activeElement).toBe(button);
+  });
+
   it('posts the number to the message and says Meta accepted it', async () => {
     const fetchMock = vi.fn(async () => reply(200, { sent: true }));
     vi.stubGlobal('fetch', fetchMock);

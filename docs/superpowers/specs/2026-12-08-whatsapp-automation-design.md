@@ -170,7 +170,12 @@ Phones are stored in E.164 (`+9725XXXXXXXX`).
 - `orders.wa_reminder_consent boolean not null default false`
 - `wa_subscribers`: phone (key), first name, email, source (`popup`), the
   consent text shown, consented time, created and updated times.
-- `wa_opt_outs`: phone (key), reason, the raw message, opted-out time.
+- `wa_subscriber_emails`: phone and email (together the key). `wa_subscribers`
+  keeps the latest email only; this keeps every email a number joined with, so
+  that a refusal reaches all of them (14.12.2026).
+- `wa_opt_outs`: phone (key), reason, the raw message, opted-out time. The
+  reason says how the person left; `admin` is a removal by the owner
+  (14.12.2026).
 - `wa_inbound_messages`: WhatsApp message id (key), phone, body, type, received
   time. The key stops Meta's repeated deliveries being handled twice.
 - `wa_cart_sequences`: id, order id (plain text, no foreign key, because the
@@ -268,17 +273,29 @@ back to back.
   a short Hebrew confirmation as free text (allowed, because the customer has
   just written): "הסרנו אותך מהרשימה. לא יישלחו אליך יותר הודעות שיווקיות
   מ-KidCode, לא בוואטסאפ ולא במייל."
+- The phrase list also covers full sentences ("תורידו אותי מהרשימה", "אל תשלחו לי
+  יותר הודעות", "לא מעוניינת לקבל הודעות"), still as a whole message. The number
+  is also the support line, so a text that may be about an order ("אל תשלחו", "לא
+  מעוניינת") removes nobody: the owner reads it and removes the number herself
+  (14.12.2026).
 - Delivery and read statuses are ignored. Failed statuses are read (14.12.2026):
   some refusals, including the per-person marketing limit (131049), arrive only
   as a failed status after Meta accepted the message, and without reading them
   the campaign page would say "sent" for messages that never arrived.
+- An account problem can be reported this way too, minutes after Meta accepted
+  the message. The campaign pauses with the reason, also when it has already
+  finished, and the person goes back in its queue, so "המשך" reaches them. When
+  another campaign of the same message is open, or after 3 attempts, the person
+  is marked failed instead (14.12.2026).
 
-**One refusal covers both channels.** A WhatsApp opt-out also unsubscribes the
-email found for that phone (on `wa_subscribers` or the cart sequence) from the
-club, by setting `club_members.unsubscribed_at`. An email unsubscribe
-(`src/app/api/club/unsubscribe/route.ts`) adds every phone known for that email
-to `wa_opt_outs`. The law lets a person refuse a sender's advertising, not one
-channel of it, and the reference project does the same.
+**One refusal covers both channels.** A WhatsApp opt-out also unsubscribes
+every email known for that phone (on `wa_subscriber_emails` or the cart
+sequence) from the club, by setting `club_members.unsubscribed_at`. An email
+unsubscribe (`src/app/api/club/unsubscribe/route.ts`) adds every phone known for
+that email to `wa_opt_outs`. The law lets a person refuse a sender's advertising,
+not one channel of it, and the reference project does the same. A removal by the
+owner does the same to both channels, without a confirmation message
+(14.12.2026).
 
 ### Campaigns
 
@@ -294,6 +311,9 @@ Copied from the reference project's project (`src/lib/templates/*`, `src/lib/cam
   fixed (14.12.2026).
   A live WhatsApp-style preview sits beside the form. Meta's rules are checked as
   she types. Submitting creates the template on Meta.
+- **The footer** is the same on every message and cannot be edited: "נשלח
+  מ-KidCode. להסרה: הכפתור למטה או השיבו "הסר"". It says who sent the message and
+  how to stop, and the preview shows it (14.12.2026).
 - **Images** upload to Vercel Blob for the send-time URL, and through Meta's
   resumable upload API (which needs the app id) for the template example.
 - **Sending**: one audience at launch, every `wa_subscribers` row not on the
@@ -327,6 +347,9 @@ page (14.12.2026):
 - **Campaigns**: send, progress (queued, sent, failed, unknown, skipped), pause and resume, history.
 - **WhatsApp list**: subscribers from the popup, with the consent time.
 - **Do-not-message list**: everyone who opted out, with how and when. It is part of the reminders tab (`תזכורות`), not a tab of its own.
+- **Removing a number**: a form above that list and on the WhatsApp list tab, for
+  a person who asked in words the webhook does not act on. It works for a number
+  that is on no list, and it cannot be undone from the admin (14.12.2026).
 
 ### The existing email reminders
 

@@ -46,7 +46,7 @@ function call(id: string, body: unknown) {
 
 /** Meta accepts the message, or refuses it with a code. */
 function fakeMeta(refusal?: { status: number; code: number }) {
-  const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+  const fetchMock = vi.fn<typeof fetch>(async () =>
     refusal
       ? Response.json({ error: { code: refusal.code, message: 'secret detail' } }, { status: refusal.status })
       : Response.json({ messages: [{ id: 'wamid.1' }] }),

@@ -39,11 +39,11 @@ Each changes or fills in the spec. They are this plan's calls, for the user to c
 
 Sending a message for Meta's approval is real even in dry run: it reaches nobody, and approval can take a day.
 
-**Accepted risk, approved in the spec:** the popup is an open form, so anyone can type someone else's number, and that also clears an earlier opt-out. What limits it: 10 sign-ups an hour per address, and an opt-out button on every message.
+**Approved in the spec:** the latest choice counts. Joining through the popup is a new agreement, as the email club already treats it. Sign-ups are rate limited, and every message has an opt-out button.
 
 ## Review Focus
 
-1. **No payment method on the WhatsApp account** (code 131042, the state today). The campaign pauses after one refusal, nobody is marked failed, and resuming continues. Tests in Tasks 11 and 14.
+1. **An account problem at Meta**, for example a refused payment (code 131042). The campaign pauses after one refusal, nobody is marked failed, and resuming continues. Tests in Tasks 11 and 14.
 2. **Meta times out, or the function dies in the middle of a send.** That person is never messaged again for this message, and the page says the outcome is unknown. Tests in Tasks 10 and 11.
 3. **`WHATSAPP_DRY_RUN` is switched while a campaign is running.** A trial campaign never turns into a real one, and the other way round. Test in Task 10.
 4. **A double click on send, or two open tabs.** One campaign, one message per person. Test in Task 10.

@@ -90,6 +90,8 @@ export function TestSend({ messageId }: TestSendProps) {
         <div className="flex flex-wrap items-center gap-2">
           <input
             id={fieldId}
+            // The button that opened the form is gone, so the focus comes here.
+            autoFocus
             type="tel"
             dir="ltr"
             autoComplete="off"
