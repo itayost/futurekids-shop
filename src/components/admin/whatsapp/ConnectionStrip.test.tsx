@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConnectionStrip } from './ConnectionStrip';
 
@@ -62,18 +62,36 @@ describe('ConnectionStrip', () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new Error('offline'))));
     const failed = render(<ConnectionStrip />);
     await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await act(async () => {});
     expect(failed.container.innerHTML).toBe('');
     failed.unmount();
 
     answer({ error: 'no' }, false);
     const bad = render(<ConnectionStrip />);
     await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await act(async () => {});
     expect(bad.container.innerHTML).toBe('');
     bad.unmount();
 
     answer({ state: 'something-new' });
     const unknown = render(<ConnectionStrip />);
     await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await act(async () => {});
     expect(unknown.container.innerHTML).toBe('');
+  });
+
+  it('renders nothing when a connected answer has no usable account', async () => {
+    answer({ state: 'connected', dryRun: false, account: null });
+    const noAccount = render(<ConnectionStrip />);
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await act(async () => {});
+    expect(noAccount.container.innerHTML).toBe('');
+    noAccount.unmount();
+
+    answer({ state: 'connected', dryRun: false, account: { displayPhoneNumber: '+972 50' } });
+    const noLimit = render(<ConnectionStrip />);
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await act(async () => {});
+    expect(noLimit.container.innerHTML).toBe('');
   });
 });

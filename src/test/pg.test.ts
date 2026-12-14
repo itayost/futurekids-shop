@@ -5,6 +5,7 @@ import { createTestDb } from '@/test/pg';
 describe('createTestDb', () => {
   it('creates the tables, twice without an error, and runs the tagged sql', async () => {
     const db = await createTestDb();
+    // createTestDb already ran the schema once; running it again must not fail.
     for (const statement of MARKETING_SCHEMA) await db.exec(statement);
     await db.sql`INSERT INTO wa_subscribers (phone, email, consent_text) VALUES (${'+972501234567'}, ${'a@b.test'}, ${'x'})`;
     expect(await db.sql`SELECT phone, source FROM wa_subscribers`).toEqual([

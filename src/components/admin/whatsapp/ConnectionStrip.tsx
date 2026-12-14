@@ -10,7 +10,12 @@ function isConnectionPayload(value: unknown): value is ConnectionPayload {
   const state = (value as { state?: unknown } | null)?.state;
   if (state === 'not-configured') return true;
   if (state === 'error') return typeof (value as { reason?: unknown }).reason === 'string';
-  if (state === 'connected') return typeof (value as { account?: unknown }).account === 'object';
+  if (state === 'connected') {
+    const account = (value as { account?: unknown }).account;
+    if (typeof account !== 'object' || account === null) return false;
+    const { dailyLimit } = account as { dailyLimit?: unknown };
+    return dailyLimit === null || typeof dailyLimit === 'number';
+  }
   return false;
 }
 

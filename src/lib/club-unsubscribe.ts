@@ -4,7 +4,8 @@ import { sql } from '@/lib/db';
  * Suppress an email from club marketing and drop its saved cart. Shared by the
  * email unsubscribe link and the WhatsApp opt-out, so one "remove me" stops
  * email and WhatsApp in both directions: an email unsubscribe also opts out
- * the phones that ordered or joined the WhatsApp list with that email and stops their active sequences.
+ * the phones that ordered or joined the WhatsApp list with that email and
+ * stops their active sequences.
  *
  * The email suppression runs first so it lands even if a WhatsApp statement
  * fails. Errors propagate so the caller can be retried; every statement is

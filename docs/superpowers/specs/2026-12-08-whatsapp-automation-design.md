@@ -307,8 +307,8 @@ Copied from the reference project's project (`src/lib/templates/*`, `src/lib/cam
   knows whether Meta accepted the message) is never retried: the person is
   marked "לא ידוע" and skipped for good (14.12.2026). An account problem (for
   example no payment method on the WhatsApp account) pauses the campaign at the
-  first refusal instead of failing everyone, and "המשך" resumes from the same
-  person (14.12.2026). The page has a pause button, and a test send of an
+  first refusal instead of failing everyone, and "המשך" continues with everyone
+  who is left, that person included (14.12.2026). The page has a pause button, and a test send of an
   approved message to one number already on the list, so she sees it on her
   phone before everyone does (14.12.2026). A daily cap
   (`CAMPAIGN_DAILY_CAP`) holds the rest for the next day, set from the
@@ -324,9 +324,9 @@ page (14.12.2026):
   person bought afterwards. A purchase counts as recovered only if a step was
   sent before it.
 - **Messages**: the list and the editor described above.
-- **Campaigns**: send, progress (queued, sent, failed), history.
+- **Campaigns**: send, progress (queued, sent, failed, unknown, skipped), pause and resume, history.
 - **WhatsApp list**: subscribers from the popup, with the consent time.
-- **Do-not-message list**: everyone who opted out, with how and when.
+- **Do-not-message list**: everyone who opted out, with how and when. It is part of the reminders tab (`תזכורות`), not a tab of its own.
 
 ### The existing email reminders
 

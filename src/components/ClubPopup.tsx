@@ -284,7 +284,7 @@ export default function ClubPopup() {
                   dir={phone ? 'ltr' : 'rtl'}
                   className="input-brutal w-full rounded-xl p-3 bg-gray-50 text-right"
                 />
-                <p id="club-popup-phone-hint" className="mt-1 text-xs text-gray-500">
+                <p id="club-popup-phone-hint" className="mt-1 text-xs text-gray-600">
                   {POPUP_PHONE_HINT}
                 </p>
               </div>
@@ -314,7 +314,7 @@ export default function ClubPopup() {
                 לא תודה
               </button>
 
-              <p className="text-xs text-gray-400 text-center leading-relaxed">
+              <p className="text-xs text-gray-600 text-center leading-relaxed">
                 {POPUP_CONSENT_TEXT}
               </p>
             </form>

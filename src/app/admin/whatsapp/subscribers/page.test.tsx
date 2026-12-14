@@ -27,7 +27,7 @@ describe('admin WhatsApp subscribers page', () => {
     expect(await screen.findByText('+972501234567')).toBeTruthy();
     expect(screen.getByText('+972501234567').getAttribute('dir')).toBe('ltr');
     expect(screen.getByText('dana@example.test').getAttribute('dir')).toBe('ltr');
-    expect(screen.getByText('1 נרשמים פעילים')).toBeTruthy();
+    expect(screen.getByText('נרשמים פעילים: 1')).toBeTruthy();
     expect(screen.getByText('הוסר מהרשימה')).toBeTruthy();
   });
 

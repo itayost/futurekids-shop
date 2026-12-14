@@ -42,7 +42,8 @@ export async function POST(request: NextRequest) {
     const rawPhone = body.phone ?? '';
     const phoneText = typeof rawPhone === 'string' ? rawPhone.trim() : null;
     const phone = phoneText ? normalizeIsraeliMobile(phoneText) : null;
-    if (phoneText === null || (phone && !phone.ok)) {
+    const isPhoneInvalid = phoneText === null || (phone !== null && !phone.ok);
+    if (isPhoneInvalid) {
       return NextResponse.json({ success: false, message: POPUP_PHONE_ERROR }, { status: 400 });
     }
     if (firstName.length > MAX_NAME_LENGTH) {

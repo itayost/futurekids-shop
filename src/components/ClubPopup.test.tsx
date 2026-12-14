@@ -148,6 +148,22 @@ describe('ClubPopup phone field', () => {
     expect(screen.getByRole('alert').textContent).toBe('יותר מדי ניסיונות, נסו שוב מאוחר יותר');
   });
 
+  it('shows a phone error from the server in the alert line and keeps what was typed', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 400,
+      json: async () => ({ success: false, message: POPUP_PHONE_ERROR }),
+    });
+    await openPopup('coupon');
+    type(emailInput(), 'a@b.test');
+    type(phoneInput(), '0501234567');
+    await submit();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alert').textContent).toBe(POPUP_PHONE_ERROR);
+    expect(phoneInput().value).toBe('0501234567');
+    expect(emailInput().value).toBe('a@b.test');
+  });
+
   it('gives every field an accessible name', async () => {
     await openPopup('coupon');
     expect(screen.getByLabelText(PHONE_PLACEHOLDER)).toBe(phoneInput());

@@ -64,7 +64,7 @@ export default function WhatsappSubscribersPage() {
           <p className="text-center text-gray-500 font-bold">עוד אין נרשמים לוואטסאפ</p>
         ) : (
           <>
-            <p className="text-sm font-bold text-gray-600 mb-3">{active} נרשמים פעילים</p>
+            <p className="text-sm font-bold text-gray-600 mb-3">נרשמים פעילים: {active}</p>
             <div className="space-y-3">
               {subscribers.map((s) => (
                 <div key={s.phone} className={`${CARD} flex flex-wrap items-center gap-3 ${s.optedOut ? 'opacity-60' : ''}`}>
