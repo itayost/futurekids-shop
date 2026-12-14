@@ -34,21 +34,23 @@ export function useLoaded<T>(load: () => Promise<T>) {
     [signedOut]
   );
 
-  const reload = useCallback(async () => {
+  const reload = useCallback((): Promise<void> => {
     latest.current += 1;
     const mine = latest.current;
-    try {
-      const loaded = await guarded(load());
-      if (mine !== latest.current) return;
-      loadedAt.current = Date.now();
-      setData(loaded);
-      setNow(new Date());
-      setLoadFailed(false);
-    } catch (error) {
-      if (mine !== latest.current) return;
-      console.error('Admin data did not load:', error);
-      setLoadFailed(true);
-    }
+    return guarded(load()).then(
+      (loaded) => {
+        if (mine !== latest.current) return;
+        loadedAt.current = Date.now();
+        setData(loaded);
+        setNow(new Date());
+        setLoadFailed(false);
+      },
+      (error) => {
+        if (mine !== latest.current) return;
+        console.error('Admin data did not load:', error);
+        setLoadFailed(true);
+      }
+    );
   }, [guarded, load]);
 
   useEffect(() => {
