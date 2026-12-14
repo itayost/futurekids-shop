@@ -131,7 +131,7 @@ export async function markUnknown(r: Recipient, note: string): Promise<void> {
 }
 
 /** Back to the queue, or failed once the claims have used up MAX_ATTEMPTS. */
-export async function requeue(r: Recipient, note: string, code: number): Promise<void> {
+export async function requeue(r: Recipient, note: string, code: number | null): Promise<void> {
   await sql`
     UPDATE campaign_recipients
     SET status = CASE WHEN attempts >= ${MAX_ATTEMPTS}::int THEN 'failed' ELSE 'queued' END,

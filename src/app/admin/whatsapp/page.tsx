@@ -29,6 +29,7 @@ const REASON_LABELS: Record<string, string> = {
   reply: 'השיב "הסר"',
   button: 'כפתור הסרה',
   'email-unsubscribe': 'הסרה מהמייל',
+  'whatsapp-settings': 'חסימת דיוור בוואטסאפ',
 };
 
 const CARD = 'bg-white border-4 border-[#545454] rounded-xl p-4 hard-shadow';

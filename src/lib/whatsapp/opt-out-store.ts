@@ -10,6 +10,15 @@ export async function isOptedOut(phone: string): Promise<boolean> {
   return rows.length > 0;
 }
 
+/** Meta said the person blocked marketing messages (131050): never message them again. */
+export async function recordWhatsappBlock(phone: string): Promise<void> {
+  await sql`
+    INSERT INTO wa_opt_outs (phone, reason, raw_message)
+    VALUES (${phone}, 'whatsapp-settings', '')
+    ON CONFLICT (phone) DO NOTHING
+  `;
+}
+
 export function postgresInboundDeps(
   config: WebhookConfig,
   client: Pick<WhatsAppClient, 'sendText'>,
