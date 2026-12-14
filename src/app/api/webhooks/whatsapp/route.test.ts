@@ -2,7 +2,12 @@ import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 
-const db = vi.hoisted(() => ({ statements: [] as { text: string; values: unknown[] }[], failOptOut: false }));
+const db = vi.hoisted(() => ({
+  statements: [] as { text: string; values: unknown[] }[],
+  failOptOut: false,
+  failRecipients: false,
+  sentRows: [] as unknown[],
+}));
 
 vi.mock('@/lib/db', () => ({
   sql: async (strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -10,6 +15,8 @@ vi.mock('@/lib/db', () => ({
     db.statements.push({ text, values });
     if (text.includes('INSERT INTO wa_inbound_messages')) return [{ wamid: 'x' }];
     if (text.includes('INSERT INTO wa_opt_outs') && db.failOptOut) throw new Error('db down');
+    if (text.includes('campaign_recipients') && db.failRecipients) throw new Error('db down');
+    if (text.includes('SELECT campaign_id, phone FROM campaign_recipients')) return db.sentRows;
     if (text.includes('INSERT INTO wa_opt_outs')) return [{ phone: 'x' }];
     return [];
   },
@@ -65,6 +72,8 @@ describe('WhatsApp webhook route', () => {
   beforeEach(() => {
     db.statements = [];
     db.failOptOut = false;
+    db.failRecipients = false;
+    db.sentRows = [];
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
     stubConfig();
@@ -194,5 +203,71 @@ describe('WhatsApp webhook route', () => {
 
     const graphCall = fetchMock.mock.calls.find(([url]) => String(url).startsWith('https://graph.facebook.com/'));
     expect(graphCall?.[1].headers.Authorization).toBe('Bearer hub-token');
+  });
+
+  describe('failed deliveries', () => {
+    const failedStatus = (id: string, code = 131049, phoneNumberId = OWN_ID) => ({
+      object: 'whatsapp_business_account',
+      entry: [
+        {
+          changes: [
+            {
+              field: 'messages',
+              value: { metadata: { phone_number_id: phoneNumberId }, statuses: [{ id, status: 'failed', errors: [{ code }] }] },
+            },
+          ],
+        },
+      ],
+    });
+    const failureWrites = () => db.statements.filter((s) => s.text.includes('UPDATE campaign_recipients'));
+
+    it('POST marks a campaign message that Meta could not deliver and answers 200', async () => {
+      db.sentRows = [{ campaign_id: 5, phone: '+972501234567' }];
+      expect((await post(failedStatus('wamid.abc'))).status).toBe(200);
+      expect(failureWrites()).toHaveLength(1);
+    });
+
+    it('POST answers 500 when a failed delivery cannot be saved, so Meta sends it again', async () => {
+      db.failRecipients = true;
+      expect((await post(failedStatus('wamid.abc'))).status).toBe(500);
+    });
+
+    it('POST handles the removal request even when a failed delivery in the same body breaks, and answers 500', async () => {
+      db.failRecipients = true;
+      const body = {
+        object: 'whatsapp_business_account',
+        entry: [
+          {
+            changes: [
+              {
+                field: 'messages',
+                value: {
+                  metadata: { phone_number_id: OWN_ID },
+                  messages: [{ id: 'w1', from: '972501234567', type: 'text', text: { body: 'הסר' } }],
+                  statuses: [{ id: 'wamid.a', status: 'failed' }, { id: 'wamid.b', status: 'failed' }],
+                },
+              },
+            ],
+          },
+        ],
+      };
+      expect((await post(body)).status).toBe(500);
+      expect(optOutWrites()).toHaveLength(1);
+      expect(db.statements.filter((s) => s.text.includes('SELECT campaign_id, phone FROM campaign_recipients'))).toHaveLength(2);
+    });
+
+    it('POST ignores a failed delivery for another number and answers 200', async () => {
+      expect((await post(failedStatus('wamid.abc', 131049, 'other-id'))).status).toBe(200);
+      expect(db.statements).toHaveLength(0);
+    });
+
+    it('POST never logs the message id of a failed delivery', async () => {
+      db.failRecipients = true;
+      await post(failedStatus(WAMID));
+      const lines = [...vi.mocked(console.info).mock.calls, ...vi.mocked(console.error).mock.calls].map((c) => c.join(' '));
+      expect(lines.length).toBeGreaterThan(0);
+      for (const line of lines) expect(line).not.toContain(WAMID);
+      expect(lines.some((l) => l.includes(wamidRef(WAMID)))).toBe(true);
+    });
   });
 });

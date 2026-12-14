@@ -248,3 +248,30 @@ export async function listCampaigns(): Promise<CampaignRow[]> {
     },
   }));
 }
+
+/** The campaign and person of a message Meta accepted and nobody has reported failed yet. */
+export async function findSentMessage(wamid: string): Promise<{ campaignId: number; phone: string } | null> {
+  const rows = await sql`
+    SELECT campaign_id, phone FROM campaign_recipients
+    WHERE whatsapp_message_id = ${wamid} AND status = 'sent' LIMIT 1`;
+  if (rows.length === 0) return null;
+  return { campaignId: Number(rows[0].campaign_id), phone: rows[0].phone as string };
+}
+
+/**
+ * Meta reported, after accepting it, that the message was not delivered. Only a
+ * row still in status sent changes, so a repeated report changes nothing.
+ */
+export async function failSentMessage(
+  wamid: string,
+  code: number | null,
+): Promise<{ campaignId: number; phone: string } | null> {
+  const note = code === null ? 'Meta דיווחה שההודעה לא נמסרה.' : `Meta דיווחה שההודעה לא נמסרה (קוד ${code}).`;
+  const rows = await sql`
+    UPDATE campaign_recipients
+    SET status = 'failed', error_code = ${code}::int, last_error = ${note}
+    WHERE whatsapp_message_id = ${wamid} AND status = 'sent'
+    RETURNING campaign_id, phone`;
+  if (rows.length === 0) return null;
+  return { campaignId: Number(rows[0].campaign_id), phone: rows[0].phone as string };
+}

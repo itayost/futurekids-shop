@@ -4,7 +4,8 @@ import { WhatsAppClient } from '@/lib/whatsapp/client';
 import { loadVerifyToken, loadWebhookConfig } from '@/lib/whatsapp/config';
 import { handleInboundMessage } from '@/lib/whatsapp/inbound';
 import { wamidRef } from '@/lib/whatsapp/log-ref';
-import { parseMetaWebhook } from '@/lib/whatsapp/meta-payload';
+import { handleFailedDelivery } from '@/lib/wa-marketing/failed-delivery';
+import { parseFailedDeliveries, parseMetaWebhook } from '@/lib/whatsapp/meta-payload';
 import { postgresInboundDeps } from '@/lib/whatsapp/opt-out-store';
 import { verifyMetaSignature } from '@/lib/whatsapp/signature';
 import { accessTokenFor } from '@/lib/whatsapp/token';
@@ -15,7 +16,9 @@ import { accessTokenFor } from '@/lib/whatsapp/token';
 // is good the answer is 200, except when a message handler throws (an opt-out
 // write failed): then every message is still tried and the answer is 500, so
 // Meta redelivers. Handled messages hit the duplicate gate on redelivery; the
-// failed one had its gate row removed and is retried.
+// failed one had its gate row removed and is retried. Meta's failed-delivery
+// reports are handled after the messages, each in its own try, and a failure
+// to save one also answers 500.
 
 const notConfigured = () => new Response('WhatsApp is not configured', { status: 503 });
 
@@ -65,6 +68,16 @@ export async function POST(request: NextRequest): Promise<Response> {
     } catch (error) {
       hadFailure = true;
       console.error(`[whatsapp] inbound ${wamidRef(message.wamid)} failed: ${describeError(error)}`);
+    }
+  }
+
+  // Removal requests come first: they matter more than any delivery report.
+  for (const failure of parseFailedDeliveries(body)) {
+    try {
+      await handleFailedDelivery(failure, config.phoneNumberId);
+    } catch (error) {
+      hadFailure = true;
+      console.error(`[whatsapp] failed delivery ${wamidRef(failure.wamid)} not saved: ${describeError(error)}`);
     }
   }
 

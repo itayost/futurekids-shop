@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseMetaWebhook } from './meta-payload';
+import { parseFailedDeliveries, parseMetaWebhook } from './meta-payload';
 
 const OWN_NUMBER_ID = '111';
 
@@ -149,5 +149,67 @@ describe('quick reply and interactive replies', () => {
       },
     ]);
     expect(parseMetaWebhook(body)[0].text).toBe('הסרה מרשימה');
+  });
+});
+
+describe('parseFailedDeliveries', () => {
+  const withStatuses = (statuses: unknown[], phoneNumberId: string | null = OWN_NUMBER_ID) => ({
+    object: 'whatsapp_business_account',
+    entry: [
+      {
+        changes: [
+          {
+            field: 'messages',
+            value: { metadata: phoneNumberId === null ? {} : { phone_number_id: phoneNumberId }, statuses },
+          },
+        ],
+      },
+    ],
+  });
+
+  it('reads failed statuses and ignores sent, delivered and read', () => {
+    const body = withStatuses([
+      { id: 'w1', status: 'failed', errors: [{ code: 131049, title: 'x' }] },
+      { id: 'w2', status: 'sent' },
+      { id: 'w3', status: 'delivered' },
+      { id: 'w4', status: 'read' },
+    ]);
+    expect(parseFailedDeliveries(body)).toEqual([{ wamid: 'w1', phoneNumberId: OWN_NUMBER_ID, code: 131049 }]);
+  });
+
+  it('a failed status without a usable code gets a null code', () => {
+    const body = withStatuses([
+      { id: 'a', status: 'failed' },
+      { id: 'b', status: 'failed', errors: [] },
+      { id: 'c', status: 'failed', errors: [{ code: '131049' }] },
+      { id: 'd', status: 'failed', errors: [{ code: 1.5 }] },
+      { id: 'e', status: 'failed', errors: 'nope' },
+    ]);
+    expect(parseFailedDeliveries(body).map((f) => f.code)).toEqual([null, null, null, null, null]);
+  });
+
+  it('a malformed status never throws and never drops the messages beside it', () => {
+    const body = withStatuses([
+      null,
+      'text',
+      42,
+      [],
+      { status: 'failed' },
+      { id: 7, status: 'failed' },
+      { id: '', status: 'failed' },
+      { id: 'good', status: 'failed', errors: [{ code: 131050 }] },
+    ]);
+    expect(parseFailedDeliveries(body)).toEqual([{ wamid: 'good', phoneNumberId: OWN_NUMBER_ID, code: 131050 }]);
+  });
+
+  it('yields nothing without a phone number id, and never throws on junk bodies', () => {
+    expect(parseFailedDeliveries(withStatuses([{ id: 'w', status: 'failed' }], null))).toEqual([]);
+    for (const junk of [null, undefined, 'x', 3, [], {}, { entry: 'x' }, { entry: [null, { changes: 5 }] }]) {
+      expect(parseFailedDeliveries(junk)).toEqual([]);
+    }
+  });
+
+  it('does not disturb message parsing of the same body', () => {
+    expect(parseMetaWebhook(withStatuses([{ id: 'w', status: 'failed' }]))).toEqual([]);
   });
 });

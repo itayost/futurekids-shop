@@ -85,3 +85,48 @@ export function parseMetaWebhook(body: unknown): InboundMessage[] {
   if (!isRecord(body) || !Array.isArray(body.entry)) return [];
   return body.entry.flatMap(parseEntry);
 }
+
+/** A message Meta accepted earlier and later reported as not delivered. */
+export interface FailedDelivery {
+  wamid: string;
+  /** The business number the message was sent from. */
+  phoneNumberId: string;
+  /** Meta's error code, or null when the report carries no integer code. */
+  code: number | null;
+}
+
+function failureCode(status: UnknownRecord): number | null {
+  if (!Array.isArray(status.errors) || status.errors.length === 0) return null;
+  const first: unknown = status.errors[0];
+  if (!isRecord(first)) return null;
+  return typeof first.code === 'number' && Number.isInteger(first.code) ? first.code : null;
+}
+
+function parseFailedStatus(raw: unknown, phoneNumberId: string): FailedDelivery[] {
+  if (!isRecord(raw) || raw.status !== 'failed') return [];
+  const wamid = nonEmptyString(raw.id);
+  if (!wamid) return [];
+  return [{ wamid, phoneNumberId, code: failureCode(raw) }];
+}
+
+function parseFailedValue(value: unknown): FailedDelivery[] {
+  if (!isRecord(value) || !Array.isArray(value.statuses)) return [];
+  const phoneNumberId = isRecord(value.metadata) ? nonEmptyString(value.metadata.phone_number_id) : null;
+  if (!phoneNumberId) return [];
+  return value.statuses.flatMap((raw) => parseFailedStatus(raw, phoneNumberId));
+}
+
+function parseFailedEntry(entry: unknown): FailedDelivery[] {
+  if (!isRecord(entry) || !Array.isArray(entry.changes)) return [];
+  return entry.changes.flatMap((change) => (isRecord(change) ? parseFailedValue(change.value) : []));
+}
+
+/**
+ * The `failed` statuses of a webhook body. Sent, delivered and read are not
+ * returned. Never throws; a malformed status is skipped without dropping its
+ * siblings.
+ */
+export function parseFailedDeliveries(body: unknown): FailedDelivery[] {
+  if (!isRecord(body) || !Array.isArray(body.entry)) return [];
+  return body.entry.flatMap(parseFailedEntry);
+}
