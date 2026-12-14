@@ -78,6 +78,8 @@ export async function submitMessage(
     const headerHandle = image ? await deps.api.uploadImage(image) : null;
     const label = draft.buttonLabel.trim();
     const url = draft.buttonUrl.trim();
+    // Written first: if this run dies after Meta got the message, the row still says so.
+    await setMessageStatus(id, 'draft', UNKNOWN_OUTCOME_NOTE);
     creationAttempted = true;
     const created = await deps.api.create({
       name,

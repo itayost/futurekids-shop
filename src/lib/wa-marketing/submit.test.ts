@@ -252,4 +252,50 @@ describe('submitMessage', () => {
     await submitMessage(input({ image: IMAGE }), deps());
     expect(console.error).toHaveBeenCalledWith('WhatsApp image storage failed:', 'blob down');
   });
+
+  it('marks the draft uncertain before Meta is called', async () => {
+    let seen: unknown;
+    api.create.mockImplementationOnce(async () => {
+      seen = (await listMessages())[0];
+      return { status: 'PENDING' };
+    });
+    await submitMessage(input(), deps());
+    expect(seen).toMatchObject({ status: 'draft', statusNote: UNKNOWN });
+    expect(await listMessages()).toMatchObject([{ status: 'pending', statusNote: '' }]);
+  });
+
+  it('a run that dies during creation keeps its row when a resend names it', async () => {
+    api.create.mockImplementationOnce(() => new Promise(() => {}));
+    void submitMessage(input(), deps());
+    await vi.waitFor(() => expect(api.create).toHaveBeenCalledTimes(1));
+    const [hung] = await listMessages();
+    expect(hung).toMatchObject({ status: 'draft', statusNote: UNKNOWN });
+
+    const result = await submitMessage(input({ replacesId: hung.id }), deps());
+    expect(result).toMatchObject({ ok: true });
+    expect((await listMessages()).map((m) => m.id)).toContain(hung.id);
+    expect(await listMessages()).toHaveLength(2);
+  });
+
+  it('when the uncertain mark cannot be written, Meta is not called and the ending is not sent', async () => {
+    const real = db.current!;
+    let failed = false;
+    db.current = {
+      ...real,
+      sql: (s: TemplateStringsArray, ...v: unknown[]) => {
+        if (!failed && s.join('').includes('UPDATE')) {
+          failed = true;
+          return Promise.reject(new Error('db down'));
+        }
+        return real.sql(s, ...v);
+      },
+    } as typeof real;
+    try {
+      expect(await submitMessage(input(), deps())).toEqual({ ok: false, metaError: NOT_SENT });
+    } finally {
+      db.current = real;
+    }
+    expect(api.create).not.toHaveBeenCalled();
+    expect(await listMessages()).toMatchObject([{ status: 'draft', statusNote: NOT_SENT }]);
+  });
 });
