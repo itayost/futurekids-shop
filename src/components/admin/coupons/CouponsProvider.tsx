@@ -45,6 +45,22 @@ export function CouponsProvider({ children }: { children: React.ReactNode }) {
   const { data: coupons, now, loadFailed, reload, guarded, show } = useLoaded(fetchCoupons);
   const [notice, setNotice] = useState<string | null>(null);
 
+  // Saves a change to a coupon that exists. When that fails the answer may be
+  // all that was lost, or the coupon is gone, so look at where things stand.
+  const save = useCallback(
+    async (work: Promise<Coupon>) => {
+      try {
+        const coupon = await guarded(work);
+        void show(replace(coupon));
+        return coupon;
+      } catch (error) {
+        void reload();
+        throw error;
+      }
+    },
+    [guarded, show, reload]
+  );
+
   const create = useCallback(
     async (code: string, terms: CouponTerms) => {
       const coupon = await guarded(createCoupon(code, terms));
@@ -58,24 +74,17 @@ export function CouponsProvider({ children }: { children: React.ReactNode }) {
 
   const edit = useCallback(
     async ({ id }: Coupon, terms: CouponTerms) => {
-      const coupon = await guarded(editCoupon(id, terms));
-      void show(replace(coupon));
-      setNotice(`הקופון ${coupon.code} עודכן`);
+      const { code } = await save(editCoupon(id, terms));
+      setNotice(`הקופון ${code} עודכן`);
     },
-    [guarded, show]
+    [save]
   );
 
   const setActive = useCallback(
     async ({ id }: Coupon, active: boolean) => {
-      try {
-        void show(replace(await guarded(switchCoupon(id, active))));
-      } catch (error) {
-        // The answer may be all that was lost, so look at where it stands.
-        void reload();
-        throw error;
-      }
+      await save(switchCoupon(id, active));
     },
-    [guarded, show, reload]
+    [save]
   );
 
   const remove = useCallback(

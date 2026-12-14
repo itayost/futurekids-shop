@@ -85,7 +85,7 @@ describe('the club list', () => {
     expect(rows()).toHaveLength(1);
     press(/הוסרו/);
     expect(screen.getByRole('button', { name: /הוסרו/ }).textContent).toContain('2');
-    expect(screen.getByText(/מי שכאן לא מקבל שום הודעה שיווקית/)).toBeTruthy();
+    expect(screen.getByText(/לא נשלחת שום הודעה שיווקית/)).toBeTruthy();
     expect(rows()[1]).toContain('השיבו "הסר" בוואטסאפ');
     expect(rows()[1]).toContain('053-000-0958');
     expect(within(await loaded()).queryByRole('link')).toBeNull();

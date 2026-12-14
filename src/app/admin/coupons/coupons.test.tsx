@@ -258,6 +258,14 @@ describe('one coupon', () => {
     expect(server.coupons[0].discount_value).toBe(15);
   });
 
+  it('says it is gone when it was deleted elsewhere while being edited', async () => {
+    const server = open(ALL, '/admin/coupons/welcome/edit');
+    await screen.findByRole('button', { name: 'לשמור' });
+    server.coupons = [club];
+    press('לשמור');
+    expect(await screen.findByRole('heading', { level: 1, name: 'לא מצאנו את הקופון הזה' })).toBeTruthy();
+  });
+
   it('is deleted after a second step', async () => {
     const server = open(ALL, '/admin/coupons/welcome');
     fireEvent.click(await screen.findByRole('button', { name: /למחוק את הקופון/ }));

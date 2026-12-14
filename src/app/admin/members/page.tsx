@@ -56,7 +56,7 @@ export default function ClubPage() {
           <>
             {filter === 'removed' && (
               <p className="text-[15px] leading-normal">
-                מי שכאן לא מקבל שום הודעה שיווקית, לא בוואטסאפ ולא במייל. רק הם יכולים לבחור לחזור.
+                לכתובות ולמספרים שכאן לא נשלחת שום הודעה שיווקית. רק מי שהוסר יכול לבחור לחזור.
               </p>
             )}
             {listed.length === 0 ? (
