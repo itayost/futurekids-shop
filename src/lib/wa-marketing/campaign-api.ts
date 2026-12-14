@@ -1,4 +1,4 @@
-/** Text and checks shared by the three admin campaign routes. */
+/** Text and checks shared by the admin WhatsApp routes. */
 export const CAMPAIGN_ERROR = {
   notConfigured: 'הוואטסאפ עוד לא מוגדר באתר.',
   badRequest: 'הבקשה לא תקינה. רעננו את הדף ונסו שוב.',
@@ -18,4 +18,14 @@ export function parsePositiveId(text: string | null): number | null {
 
 export function isPositiveSafeInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= MAX_ID;
+}
+
+/** The `phone` text of a JSON body, as typed; null when there is none. */
+export async function readPhone(request: Request): Promise<string | null> {
+  try {
+    const body = (await request.json()) as { phone?: unknown } | null;
+    return body && typeof body.phone === 'string' ? body.phone : null;
+  } catch {
+    return null;
+  }
 }

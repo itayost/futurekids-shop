@@ -108,3 +108,73 @@ describe('isOptOutMessage, the ways people actually write it', () => {
     expect(isOptOutMessage('\u{1f64f}')).toBe(false);
   });
 });
+
+describe('isOptOutMessage, asking in a sentence', () => {
+  it.each([
+    'תורידו אותי מהרשימה',
+    'הורידו אותי',
+    'תוריד אותי',
+    'תפסיקו',
+    'תפסיקו לשלוח לי הודעות',
+    'אל תשלחו לי יותר',
+    'אל תשלחו לי הודעות',
+    'אל תשלחו לי יותר הודעות',
+    'לא מעוניינת לקבל הודעות',
+    'לא מעוניין לקבל הודעות',
+    'היי, תסירו אותי בבקשה',
+    'שלום, הסירו אותי מהרשימה',
+    'אפשר להסיר אותי מהרשימה?',
+  ])('treats %s as an opt-out', (text) => {
+    expect(isOptOutMessage(text)).toBe(true);
+  });
+
+  it('accepts the other grammatical forms of the same sentences', () => {
+    for (const text of [
+      'תורידי אותי',
+      'תפסיקי לשלוח לי הודעות',
+      'אל תשלחי לי יותר הודעות',
+      'אני לא מעוניינת לקבל הודעות',
+      'אפשר להוריד אותי מהרשימה?',
+    ]) {
+      expect(isOptOutMessage(text)).toBe(true);
+    }
+  });
+
+  it('accepts a greeting on its own line', () => {
+    expect(isOptOutMessage('שלום\nהסר')).toBe(true);
+    expect(isOptOutMessage('היי! אנא הסירו אותי')).toBe(true);
+  });
+
+  // This number is also the support line: these may be about an order.
+  it.each([
+    'אל תשלחו',
+    'אל תשלחו לי',
+    'לא מעוניינת',
+    'לא מעוניין',
+    'אל תשלחו את ההזמנה',
+    'תפסיקו לשלוח את ההזמנה',
+    'תורידו לי את המחיר',
+    'אפשר להוריד את המחיר?',
+    'רציתי להסיר את המוצר מהעגלה',
+    'היי',
+    'שלום',
+    'תורידו',
+    'תורידו לי',
+    'אפשר להסיר?',
+    'היי, אל תשלחו לי',
+  ])('does not treat %s as an opt-out', (text) => {
+    expect(isOptOutMessage(text)).toBe(false);
+  });
+
+  it('keeps every phrase of the first list, alone and with the words around it', () => {
+    const first = [
+      'הסר', 'הסירו', 'הסירי', 'תסיר', 'תסירו', 'תסירי', 'להסיר', 'הסרה', 'רוצה להסיר', 'אני רוצה להסיר',
+      'ביטול הרשמה', 'בטל הרשמה', 'בטלו הרשמה', 'תפסיק לשלוח', 'תפסיקו לשלוח', 'stop', 'unsubscribe', 'remove',
+    ];
+    for (const phrase of first) {
+      for (const text of [phrase, `${phrase} אותי מהרשימה`, `אנא ${phrase} לי`, `${phrase} מהדיוור בבקשה`]) {
+        expect(isOptOutMessage(text), text).toBe(true);
+      }
+    }
+  });
+});

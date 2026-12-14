@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { isAdmin, unauthorized } from '@/lib/admin-auth';
 import { describeError } from '@/lib/cart-sequence/redact';
 import { isWhatsAppQuietHours } from '@/lib/quiet-hours';
-import { CAMPAIGN_ERROR, parsePositiveId } from '@/lib/wa-marketing/campaign-api';
+import { CAMPAIGN_ERROR, parsePositiveId, readPhone } from '@/lib/wa-marketing/campaign-api';
 import { templateSendInput } from '@/lib/wa-marketing/drain';
 import { failureKind, pauseNote } from '@/lib/wa-marketing/failures';
 import { findListedFirstName, loadTestSendMessage } from '@/lib/wa-marketing/test-send';
@@ -28,15 +28,6 @@ const TEXT = {
 
 function error(text: string, status: number) {
   return NextResponse.json({ error: text }, { status });
-}
-
-async function readPhone(request: Request): Promise<string | null> {
-  try {
-    const body = (await request.json()) as { phone?: unknown } | null;
-    return body && typeof body.phone === 'string' ? body.phone : null;
-  } catch {
-    return null;
-  }
 }
 
 /** What the person is told about a refusal. The raw error stays in the log. */

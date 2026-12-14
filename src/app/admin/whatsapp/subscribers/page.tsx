@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ChevronRight, MessageCircle } from 'lucide-react';
 import { ConnectionStrip } from '@/components/admin/whatsapp/ConnectionStrip';
+import { RemovePerson } from '@/components/admin/whatsapp/RemovePerson';
 import { WhatsappNav } from '@/components/admin/whatsapp/WhatsappNav';
+import { useAdminData } from '@/components/admin/whatsapp/useAdminData';
 import type { SubscriberRow } from '@/lib/wa-marketing/types';
 
 const CARD = 'bg-white border-4 border-[#545454] rounded-xl p-4 hard-shadow';
@@ -15,28 +16,11 @@ function formatDateTime(iso: string): string {
 }
 
 export default function WhatsappSubscribersPage() {
-  const [subscribers, setSubscribers] = useState<SubscriberRow[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const res = await fetch('/api/admin/whatsapp/subscribers');
-        if (res.ok) {
-          const body = (await res.json()) as { subscribers: SubscriberRow[] };
-          setSubscribers(body.subscribers);
-        } else if (res.status === 401) {
-          setError('יש להתחבר דרך עמוד האדמין');
-        } else {
-          setError(LOAD_ERROR);
-        }
-      } catch {
-        setError(LOAD_ERROR);
-      }
-    };
-    load();
-  }, []);
-
+  const { data, error, reload } = useAdminData<{ subscribers: SubscriberRow[] }>(
+    '/api/admin/whatsapp/subscribers',
+    LOAD_ERROR,
+  );
+  const subscribers = data?.subscribers ?? null;
   const active = subscribers?.filter((s) => !s.optedOut).length ?? 0;
 
   return (
@@ -56,10 +40,14 @@ export default function WhatsappSubscribersPage() {
         <WhatsappNav current="/admin/whatsapp/subscribers" />
         <ConnectionStrip />
 
-        {error ? (
-          <p className="text-center text-red-600 font-bold">{error}</p>
-        ) : !subscribers ? (
-          <p className="text-center text-gray-500 font-bold">טוען...</p>
+        {error && (
+          <p role="alert" className="mb-4 text-center text-red-600 font-bold">
+            {error}
+          </p>
+        )}
+        {subscribers && <RemovePerson onRemoved={reload} />}
+        {!subscribers ? (
+          !error && <p className="text-center text-gray-500 font-bold">טוען...</p>
         ) : subscribers.length === 0 ? (
           <p className="text-center text-gray-500 font-bold">עוד אין נרשמים לוואטסאפ</p>
         ) : (

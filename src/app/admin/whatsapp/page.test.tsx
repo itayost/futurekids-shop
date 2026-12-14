@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import WhatsappAdminPage from './page';
 
@@ -58,6 +58,36 @@ describe('admin WhatsApp page', () => {
     vi.stubGlobal('fetch', stubFetch({ ok: true, status: 200, json: async () => empty }));
     render(<WhatsappAdminPage />);
     expect(await screen.findByText('אין הסרות עדיין')).toBeTruthy();
+  });
+
+  it('names a removal the owner made, and offers one above the list of removals', async () => {
+    const optOuts = [{ phone: '+972509999999', reason: 'admin', optedOutAt: '2026-12-02T08:00:00.000Z' }];
+    vi.stubGlobal('fetch', stubFetch({ ok: true, status: 200, json: async () => ({ ...payload, optOuts }) }));
+    render(<WhatsappAdminPage />);
+    expect(await screen.findByText('הסרה ידנית')).toBeTruthy();
+    const form = screen.getByRole('heading', { name: 'הסרת מספר' });
+    const list = screen.getByRole('heading', { name: 'רשימת הסרה' });
+    expect(form.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows a removed number in the list right after the removal', async () => {
+    let optOuts: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.includes('/connection')) return { ok: true, status: 200, json: async () => ({ state: 'not-configured' }) };
+        if (init?.method === 'POST') {
+          optOuts = [{ phone: '+972501112222', reason: 'admin', optedOutAt: '2026-12-14T08:00:00.000Z' }];
+          return { ok: true, status: 200, json: async () => ({ removed: true }) };
+        }
+        return { ok: true, status: 200, json: async () => ({ ...payload, optOuts }) };
+      }),
+    );
+    render(<WhatsappAdminPage />);
+    fireEvent.change(await screen.findByLabelText('מספר טלפון'), { target: { value: '0501112222' } });
+    fireEvent.click(screen.getByRole('button', { name: 'הסרה מהרשימה' }));
+    expect(await screen.findByText('+972501112222')).toBeTruthy();
+    expect(screen.getByText('המספר הוסר.')).toBeTruthy();
   });
 
   it('shows the login hint on 401', async () => {

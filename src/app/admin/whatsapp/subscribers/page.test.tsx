@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import WhatsappSubscribersPage from './page';
 
@@ -46,6 +46,55 @@ describe('admin WhatsApp subscribers page', () => {
     vi.stubGlobal('fetch', stubFetch({ ok: false, status: 500, json: async () => ({}) }));
     render(<WhatsappSubscribersPage />);
     await waitFor(() => expect(screen.getByText('שגיאה בטעינת רשימת התפוצה')).toBeTruthy());
+  });
+
+  describe('removing a number', () => {
+    /** The list answers from `lists` in turn (the last one repeats); a removal succeeds. */
+    function stubRemoval(...lists: Array<{ ok: boolean; status: number; json: () => Promise<unknown> }>) {
+      let next = 0;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string, init?: RequestInit) => {
+          if (url.includes('/connection')) return { ok: true, status: 200, json: async () => ({ state: 'not-configured' }) };
+          if (init?.method === 'POST') return { ok: true, status: 200, json: async () => ({ removed: true }) };
+          const answer = lists[Math.min(next, lists.length - 1)];
+          next += 1;
+          return answer;
+        }),
+      );
+    }
+    const listOf = (rows: unknown[]) => ({ ok: true, status: 200, json: async () => ({ subscribers: rows }) });
+    async function remove() {
+      fireEvent.change(await screen.findByLabelText('מספר טלפון'), { target: { value: '0501234567' } });
+      fireEvent.click(screen.getByRole('button', { name: 'הסרה מהרשימה' }));
+    }
+
+    it('loads the list again, so the person shows as removed', async () => {
+      stubRemoval(listOf(subscribers), listOf(subscribers.map((s) => ({ ...s, optedOut: true }))));
+      render(<WhatsappSubscribersPage />);
+      await screen.findByText('נרשמים פעילים: 1');
+      await remove();
+      expect(await screen.findByText('נרשמים פעילים: 0')).toBeTruthy();
+      expect(screen.getByText('המספר הוסר.')).toBeTruthy();
+      expect(screen.getAllByText('הוסר מהרשימה')).toHaveLength(2);
+    });
+
+    it('is offered on an empty list too: a number on no list can be removed', async () => {
+      stubRemoval(listOf([]));
+      render(<WhatsappSubscribersPage />);
+      await screen.findByText('עוד אין נרשמים לוואטסאפ');
+      await remove();
+      expect(await screen.findByText('המספר הוסר.')).toBeTruthy();
+    });
+
+    it('keeps the list and the result when the list cannot be loaded again, and says so', async () => {
+      stubRemoval(listOf(subscribers), { ok: false, status: 500, json: async () => ({}) });
+      render(<WhatsappSubscribersPage />);
+      await remove();
+      expect(await screen.findByText('שגיאה בטעינת רשימת התפוצה')).toBeTruthy();
+      expect(screen.getByText('המספר הוסר.')).toBeTruthy();
+      expect(screen.getByText('+972501234567')).toBeTruthy();
+    });
   });
 
   it('marks its own tab as the open page', async () => {

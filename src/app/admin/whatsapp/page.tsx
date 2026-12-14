@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ChevronRight, MessageCircle } from 'lucide-react';
 import { ConnectionStrip } from '@/components/admin/whatsapp/ConnectionStrip';
+import { RemovePerson } from '@/components/admin/whatsapp/RemovePerson';
 import { WhatsappNav } from '@/components/admin/whatsapp/WhatsappNav';
+import { useAdminData } from '@/components/admin/whatsapp/useAdminData';
 import type { SequenceStatus } from '@/lib/cart-sequence/store';
 import type { AdminWhatsappPayload } from '@/lib/cart-sequence/admin-types';
 
@@ -30,6 +31,7 @@ const REASON_LABELS: Record<string, string> = {
   button: 'כפתור הסרה',
   'email-unsubscribe': 'הסרה מהמייל',
   'whatsapp-settings': 'חסימת דיוור בוואטסאפ',
+  admin: 'הסרה ידנית',
 };
 
 const CARD = 'bg-white border-4 border-[#545454] rounded-xl p-4 hard-shadow';
@@ -40,26 +42,7 @@ function formatDateTime(iso: string): string {
 }
 
 export default function WhatsappAdminPage() {
-  const [data, setData] = useState<AdminWhatsappPayload | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const res = await fetch('/api/admin/whatsapp');
-        if (res.ok) {
-          setData((await res.json()) as AdminWhatsappPayload);
-        } else if (res.status === 401) {
-          setError('יש להתחבר דרך עמוד האדמין');
-        } else {
-          setError(LOAD_ERROR);
-        }
-      } catch {
-        setError(LOAD_ERROR);
-      }
-    };
-    load();
-  }, []);
+  const { data, error, reload } = useAdminData<AdminWhatsappPayload>('/api/admin/whatsapp', LOAD_ERROR);
 
   const stats = [
     { label: 'סדרות שהתחילו', value: data?.stats.started ?? 0 },
@@ -84,10 +67,13 @@ export default function WhatsappAdminPage() {
         <WhatsappNav current="/admin/whatsapp" />
         <ConnectionStrip />
 
-        {error ? (
-          <p className="text-center text-red-600 font-bold">{error}</p>
-        ) : !data ? (
-          <p className="text-center text-gray-500 font-bold">טוען...</p>
+        {error && (
+          <p role="alert" className="mb-4 text-center text-red-600 font-bold">
+            {error}
+          </p>
+        )}
+        {!data ? (
+          !error && <p className="text-center text-gray-500 font-bold">טוען...</p>
         ) : (
           <>
             <div className="grid grid-cols-3 gap-3 mb-2">
@@ -129,6 +115,7 @@ export default function WhatsappAdminPage() {
               </div>
             )}
 
+            <RemovePerson onRemoved={reload} />
             <h2 className="text-xl font-black mb-3">רשימת הסרה</h2>
             {data.optOuts.length === 0 ? (
               <p className="text-center text-gray-500 font-bold">אין הסרות עדיין</p>
