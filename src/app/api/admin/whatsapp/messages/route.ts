@@ -5,8 +5,8 @@ import { loadMarketingConfig, type MarketingConfig } from '@/lib/whatsapp/config
 import { GraphClient } from '@/lib/whatsapp/graph';
 import { TemplateApi, type MessageImage } from '@/lib/whatsapp/template-api';
 import { accessTokenFor } from '@/lib/whatsapp/token';
-import type { DraftProblem, MessageDraft } from '@/lib/wa-marketing/compose';
-import { MAX_IMAGE_BYTES, imagesEnabled, readImage, storeImage } from '@/lib/wa-marketing/images';
+import { MAX_IMAGE_BYTES, type DraftProblem, type MessageDraft } from '@/lib/wa-marketing/compose';
+import { imagesEnabled, readImage, storeImage } from '@/lib/wa-marketing/images';
 import { listMessages, syncMessages } from '@/lib/wa-marketing/messages';
 import { submitMessage } from '@/lib/wa-marketing/submit';
 import type { MessagesPayload } from '@/lib/wa-marketing/types';

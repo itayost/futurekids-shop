@@ -3,6 +3,7 @@ import Link from 'next/link';
 const TABS = [
   { href: '/admin/whatsapp', label: 'תזכורות' },
   { href: '/admin/whatsapp/subscribers', label: 'רשימת תפוצה' },
+  { href: '/admin/whatsapp/messages', label: 'הודעות' },
 ] as const;
 
 /** The pages under the admin "וואטסאפ" link. `current` is the open tab's href. */

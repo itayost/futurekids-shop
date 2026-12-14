@@ -6,6 +6,8 @@
 
 export const NAME_TOKEN = '«שם פרטי»';
 export const EXAMPLE_NAME = 'דנה';
+/** Meta takes an image up to 4,000,000 bytes; a Vercel Function accepts a 4.5 MB request. */
+export const MAX_IMAGE_BYTES = 4_000_000;
 export const LIMITS = { title: 60, body: 1024, buttonLabel: 25, buttonUrl: 2000 } as const;
 
 const META_NAME_PARAM = '{{1}}';
