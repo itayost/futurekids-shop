@@ -24,6 +24,14 @@ export class WhatsAppSendError extends Error {
   }
 }
 
+/** The access token could not be had, so nothing was sent to Meta. */
+export class WhatsAppTokenError extends WhatsAppSendError {
+  constructor(message: string) {
+    super(message, null);
+    this.name = 'WhatsAppTokenError';
+  }
+}
+
 export interface GraphRequest {
   /** Names the call in error messages: "WhatsApp <action> failed (code): detail". */
   action: string;
@@ -67,7 +75,7 @@ export class GraphClient {
     } catch (error) {
       const hubError = error instanceof HubTokenError ? error : null;
       const reason = hubError ? hubError.message : 'token provider failed';
-      const failure = new WhatsAppSendError(`WhatsApp access token unavailable: ${reason}`, null);
+      const failure = new WhatsAppTokenError(`WhatsApp access token unavailable: ${reason}`);
       if (hubError) failure.cause = hubError;
       throw failure;
     }

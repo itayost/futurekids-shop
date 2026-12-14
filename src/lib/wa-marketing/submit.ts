@@ -1,20 +1,39 @@
 import { describeError, redact } from '@/lib/cart-sequence/redact';
-import { WhatsAppSendError } from '@/lib/whatsapp/graph';
+import { WhatsAppSendError, WhatsAppTokenError } from '@/lib/whatsapp/graph';
 import type { MessageImage, TemplateApi } from '@/lib/whatsapp/template-api';
-import { checkDraft, metaTemplateName, toMetaBody, usesName, type DraftProblem, type MessageDraft } from './compose';
+import { EXAMPLE_NAME, checkDraft, metaTemplateName, toMetaBody, usesName, type DraftProblem, type MessageDraft } from './compose';
 import type { storeImage } from './images';
-import { deleteDraft, fromMetaStatus, insertDraft, listMessages, setMessageStatus, syncMessages } from './messages';
+import {
+  NOT_SENT_NOTE,
+  UNKNOWN_OUTCOME_NOTE,
+  deleteDraft,
+  fromMetaStatus,
+  insertDraft,
+  listMessages,
+  setMessageStatus,
+  syncMessages,
+} from './messages';
 
 export type SubmitResult =
   | { ok: true; id: number }
   | { ok: false; problems: DraftProblem[] }
   | { ok: false; metaError: string };
 
-const UNKNOWN_OUTCOME_NOTE = 'לא ברור אם ההודעה הגיעה ל-Meta. רעננו את הדף בעוד כמה דקות.';
 const IMAGE_NOT_STORED: DraftProblem = { field: 'image', text: 'לא הצלחנו לשמור את התמונה. נסו שוב.' };
 
-function refusalNote(error: unknown): string {
-  if (!(error instanceof WhatsAppSendError) || error.code === null) return UNKNOWN_OUTCOME_NOTE;
+/**
+ * Three endings: Meta refused with a code (its reason); nothing was sent
+ * (no token, or the upload failed before creation); or creation was tried and
+ * nobody knows.
+ */
+function failureNote(error: unknown, creationAttempted: boolean): string {
+  if (error instanceof WhatsAppTokenError) return NOT_SENT_NOTE;
+  const refusedWithCode = error instanceof WhatsAppSendError && error.code !== null;
+  if (!refusedWithCode) return creationAttempted ? UNKNOWN_OUTCOME_NOTE : NOT_SENT_NOTE;
+  return refusalReason(error as WhatsAppSendError);
+}
+
+function refusalReason(error: WhatsAppSendError): string {
   const own = error.userMessage ? redact(error.userMessage).trim() : '';
   return own !== '' ? own : `Meta לא קיבלה את ההודעה (קוד ${error.code}).`;
 }
@@ -46,32 +65,44 @@ export async function submitMessage(
   if (image) {
     try {
       imageUrl = await deps.storeImage(image, name);
-    } catch {
+    } catch (error) {
+      console.error('WhatsApp image storage failed:', describeError(error));
       return { ok: false, problems: [IMAGE_NOT_STORED] };
     }
   }
 
   const id = await insertDraft({ name, draft, imageUrl });
 
+  let creationAttempted = false;
   try {
     const headerHandle = image ? await deps.api.uploadImage(image) : null;
     const label = draft.buttonLabel.trim();
     const url = draft.buttonUrl.trim();
+    creationAttempted = true;
     const created = await deps.api.create({
       name,
       metaBody: toMetaBody(draft.body),
       usesName: usesName(draft.body),
+      exampleName: EXAMPLE_NAME,
       button: label !== '' && url !== '' ? { label, url } : null,
       headerHandle,
     });
     const next = fromMetaStatus(created.status);
     await setMessageStatus(id, next.status === 'unavailable' ? 'pending' : next.status, '');
   } catch (error) {
-    const note = refusalNote(error);
+    console.error('WhatsApp message submit failed:', describeError(error));
+    const note = failureNote(error, creationAttempted);
     await setMessageStatus(id, 'draft', note);
     return { ok: false, metaError: note };
   }
 
-  if (replacesId !== null) await deleteDraft(replacesId);
+  if (replacesId !== null) {
+    try {
+      await deleteDraft(replacesId);
+    } catch (error) {
+      // Meta has the new message; a leftover old draft is harmless.
+      console.error('WhatsApp old draft removal failed:', describeError(error));
+    }
+  }
   return { ok: true, id };
 }

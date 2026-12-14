@@ -21,6 +21,7 @@ describe('TemplateApi.create', () => {
       name: 'wa_20261220_k3x9ab',
       metaBody: 'היי {{1}}, יש ספר חדש',
       usesName: true,
+      exampleName: 'דנה',
       button: { label: 'לספר', url: 'https://www.kidcode.org.il/' },
       headerHandle: '4::aW',
     });
@@ -48,7 +49,7 @@ describe('TemplateApi.create', () => {
 
   it('has no example without a name, no header without an image, and always the opt-out button', async () => {
     const { api, sentJson } = setup([{ status: 'PENDING' }]);
-    await api.create({ name: 'n', metaBody: 'טקסט', usesName: false, button: null, headerHandle: null });
+    await api.create({ name: 'n', metaBody: 'טקסט', usesName: false, exampleName: 'דנה', button: null, headerHandle: null });
 
     expect(sentJson().components).toEqual([
       { type: 'BODY', text: 'טקסט' },
@@ -80,6 +81,12 @@ describe('TemplateApi.list', () => {
     expect(new URL(fetchImpl.mock.calls[1][0]).searchParams.get('after')).toBe('c1');
   });
 
+  it('rejects an answer whose data is not a list, instead of reading it as empty', async () => {
+    for (const answer of [{}, { data: 'x' }, { data: null }, { data: {} }]) {
+      await expect(setup([answer]).api.list()).rejects.toThrow('Meta sent an unreadable template list');
+    }
+  });
+
   it('stops after 10 pages', async () => {
     const page = { data: [item('a')], paging: { cursors: { after: 'c' }, next: 'https://x' } };
     const { api, fetchImpl } = setup(Array.from({ length: 12 }, () => page));
@@ -107,6 +114,14 @@ describe('TemplateApi.uploadImage', () => {
     expect(new URL(sendUrl).pathname).toBe('/v23.0/upload:abc');
     expect(sendInit.headers).toEqual({ file_offset: '0', Authorization: `OAuth ${TOKEN}` });
     expect(sendInit.body).toBe(image.bytes);
+  });
+
+  it('uses the 30-second timeout for both upload calls', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const { api } = setup([{ id: 'upload:abc' }, { h: 'h' }]);
+    await api.uploadImage(image);
+    expect(timeout.mock.calls.map((call) => call[0])).toEqual([30_000, 30_000]);
+    timeout.mockRestore();
   });
 
   it('puts the token in no request address', async () => {

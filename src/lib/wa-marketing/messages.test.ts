@@ -8,7 +8,7 @@ vi.mock('@/lib/db', () => ({
 }));
 
 import type { MetaTemplate } from '@/lib/whatsapp/template-api';
-import { deleteDraft, insertDraft, listMessages, setMessageStatus, syncMessages } from './messages';
+import { UNKNOWN_OUTCOME_NOTE, deleteDraft, insertDraft, listMessages, setMessageStatus, syncMessages } from './messages';
 
 const DRAFT = { title: 'ספר חדש', body: 'היי «שם פרטי», יש ספר חדש', buttonLabel: 'לספר', buttonUrl: 'https://www.kidcode.org.il/' };
 
@@ -140,5 +140,29 @@ describe('wa_templates store', () => {
     await setMessageStatus(id, 'approved', '');
     await expect(syncMessages({ list: async () => Promise.reject(new Error('down')) })).rejects.toThrow('down');
     expect((await listMessages())[0].status).toBe('approved');
+  });
+
+  it('does not touch a message created while Meta was being asked', async () => {
+    const old = await draft('wa_old');
+    await setMessageStatus(old, 'approved', '');
+    await syncMessages({
+      list: async () => {
+        const fresh = await draft('wa_fresh');
+        await setMessageStatus(fresh, 'pending', '');
+        return [meta('wa_old', 'APPROVED')];
+      },
+    });
+    const byName = Object.fromEntries((await listMessages()).map((m) => [m.name, m.status]));
+    expect(byName).toEqual({ wa_old: 'approved', wa_fresh: 'pending' });
+  });
+
+  it('never deletes a draft whose note says nobody knows if it reached Meta', async () => {
+    const unknown = await draft('wa_1');
+    const known = await draft('wa_2');
+    await setMessageStatus(unknown, 'draft', UNKNOWN_OUTCOME_NOTE);
+    await setMessageStatus(known, 'draft', 'Meta refused');
+    await deleteDraft(unknown);
+    await deleteDraft(known);
+    expect((await listMessages()).map((m) => m.id)).toEqual([unknown]);
   });
 });

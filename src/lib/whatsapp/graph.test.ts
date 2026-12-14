@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GraphClient, WhatsAppSendError } from './graph';
+import { GraphClient, WhatsAppSendError, WhatsAppTokenError } from './graph';
 import { HubTokenError, staticToken } from './token';
 
 describe('GraphClient.request', () => {
@@ -72,6 +72,23 @@ describe('GraphClient.request', () => {
 
     expect(error.message).toBe('WhatsApp access token unavailable: hub token request failed with status 404');
     expect(error.cause).toBeInstanceOf(HubTokenError);
+    expect(error).toBeInstanceOf(WhatsAppTokenError);
+    expect(error.code).toBeNull();
+  });
+
+  it('a failed token is a WhatsAppTokenError, a Meta refusal is not', async () => {
+    const tokens = { get: async () => Promise.reject(new Error('boom')), invalidate: vi.fn() };
+    const failing = new GraphClient({ accessToken: tokens, fetchImpl: vi.fn() });
+    const error = await failing.request({ action: 'a', method: 'GET', path: '/x' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(WhatsAppTokenError);
+    expect(error).toBeInstanceOf(WhatsAppSendError);
+
+    const refused = new GraphClient({
+      accessToken: staticToken('tok'),
+      fetchImpl: vi.fn().mockResolvedValue(Response.json({ error: { code: 100 } }, { status: 400 })),
+    });
+    const refusal = await refused.request({ action: 'a', method: 'GET', path: '/x' }).catch((e: unknown) => e);
+    expect(refusal).not.toBeInstanceOf(WhatsAppTokenError);
   });
 
   it('lets a failed fetch through unwrapped, so a timeout is not a Meta refusal', async () => {

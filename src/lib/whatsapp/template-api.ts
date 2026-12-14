@@ -12,6 +12,8 @@ export interface NewTemplate {
   name: string;
   metaBody: string;
   usesName: boolean;
+  /** The sample first name Meta sees in the body's example. */
+  exampleName: string;
   button: { label: string; url: string } | null;
   headerHandle: string | null;
 }
@@ -21,8 +23,7 @@ export interface MessageImage {
   mimeType: 'image/jpeg' | 'image/png';
 }
 
-const TEMPLATE_LANGUAGE = 'he';
-const EXAMPLE_FIRST_NAME = 'דנה';
+export const TEMPLATE_LANGUAGE = 'he';
 const MAX_PAGES = 10;
 const PAGE_SIZE = '100';
 /** Images are the one slow call; the rest keep the default timeout. */
@@ -75,7 +76,8 @@ export class TemplateApi {
         query,
       });
 
-      for (const item of result.data ?? []) {
+      if (!Array.isArray(result.data)) throw new Error('Meta sent an unreadable template list');
+      for (const item of result.data) {
         if (!item.name) continue;
         templates.push({
           name: item.name,
@@ -100,7 +102,7 @@ export class TemplateApi {
     components.push({
       type: 'BODY',
       text: input.metaBody,
-      ...(input.usesName ? { example: { body_text: [[EXAMPLE_FIRST_NAME]] } } : {}),
+      ...(input.usesName ? { example: { body_text: [[input.exampleName]] } } : {}),
     });
 
     const buttons: unknown[] = [];

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { isAdmin, unauthorized } from '@/lib/admin-auth';
 import { describeError } from '@/lib/cart-sequence/redact';
-import { loadMarketingConfig } from '@/lib/whatsapp/config';
+import { loadMarketingConfig, type MarketingConfig } from '@/lib/whatsapp/config';
 import { GraphClient } from '@/lib/whatsapp/graph';
 import { TemplateApi, type MessageImage } from '@/lib/whatsapp/template-api';
 import { accessTokenFor } from '@/lib/whatsapp/token';
@@ -15,15 +15,20 @@ export const maxDuration = 60;
 
 const POSITIVE_INTEGER = /^[1-9]\d*$/;
 
+const ERROR_TEXT = {
+  notConfigured: 'הוואטסאפ עוד לא מוגדר באתר.',
+  badRequest: 'הבקשה לא תקינה. רעננו את הדף ונסו שוב.',
+  sendFailed: 'שגיאה בשליחת ההודעה. נסו שוב.',
+  listFailed: 'שגיאה בטעינת ההודעות',
+} as const;
+
 const PROBLEM = {
   imagesOff: { field: 'image', text: 'אי אפשר לצרף תמונה כרגע.' },
   imageTooBig: { field: 'image', text: 'התמונה גדולה מדי: עד 4MB.' },
   imageType: { field: 'image', text: 'התמונה צריכה להיות JPG או PNG.' },
 } as const satisfies Record<string, DraftProblem>;
 
-type MarketingConfigValue = NonNullable<ReturnType<typeof loadMarketingConfig>>;
-
-function templateApiFor(config: MarketingConfigValue): TemplateApi {
+function templateApiFor(config: MarketingConfig): TemplateApi {
   const graph = new GraphClient({ accessToken: accessTokenFor(config.token, config.phoneNumberId) });
   return new TemplateApi({ graph, wabaId: config.wabaId, appId: config.appId });
 }
@@ -53,30 +58,35 @@ export async function GET() {
     }
   }
 
-  const payload: MessagesPayload = {
-    messages: await listMessages(),
-    refreshed,
-    imagesEnabled: imagesEnabled(config?.appId ?? null),
-  };
-  return NextResponse.json(payload);
+  try {
+    const payload: MessagesPayload = {
+      messages: await listMessages(),
+      refreshed,
+      imagesEnabled: imagesEnabled(config?.appId ?? null),
+    };
+    return NextResponse.json(payload);
+  } catch (error) {
+    console.error('Admin WhatsApp messages list error:', describeError(error));
+    return NextResponse.json({ error: ERROR_TEXT.listFailed }, { status: 500 });
+  }
 }
 
 export async function POST(request: Request) {
   if (!(await isAdmin())) return unauthorized();
 
   const config = loadMarketingConfig();
-  if (!config) return NextResponse.json({ error: 'WhatsApp is not configured' }, { status: 503 });
+  if (!config) return NextResponse.json({ error: ERROR_TEXT.notConfigured }, { status: 503 });
 
   let form: FormData;
   try {
     form = await request.formData();
   } catch {
-    return NextResponse.json({ error: 'Invalid form' }, { status: 400 });
+    return NextResponse.json({ error: ERROR_TEXT.badRequest }, { status: 400 });
   }
 
   const replacesText = field(form, 'replacesId').trim();
-  if (replacesText !== '' && !POSITIVE_INTEGER.test(replacesText)) {
-    return NextResponse.json({ error: 'Invalid replacesId' }, { status: 400 });
+  if (replacesText !== '' && !(POSITIVE_INTEGER.test(replacesText) && Number.isSafeInteger(Number(replacesText)))) {
+    return NextResponse.json({ error: ERROR_TEXT.badRequest }, { status: 400 });
   }
   const replacesId = replacesText === '' ? null : Number(replacesText);
 
@@ -101,14 +111,7 @@ export async function POST(request: Request) {
       { draft, image, replacesId },
       {
         api: templateApiFor(config),
-        storeImage: async (toStore, name) => {
-          try {
-            return await storeImage(toStore, name);
-          } catch (error) {
-            console.error('Admin WhatsApp image storage error:', describeError(error));
-            throw error;
-          }
-        },
+        storeImage,
         now: () => new Date(),
       },
     );
@@ -118,6 +121,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ metaError: result.metaError }, { status: 502 });
   } catch (error) {
     console.error('Admin WhatsApp message submit error:', describeError(error));
-    return NextResponse.json({ error: 'Failed to send the message' }, { status: 500 });
+    return NextResponse.json({ error: ERROR_TEXT.sendFailed }, { status: 500 });
   }
 }

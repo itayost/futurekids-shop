@@ -76,9 +76,32 @@ describe('admin WhatsApp messages route', () => {
   const sql = (s: TemplateStringsArray, ...v: unknown[]) => state.db!.sql(s, ...v);
 
   describe('GET', () => {
-    it('is 401 without admin', async () => {
+    it('is 401 without admin, and asks nobody', async () => {
       state.admin = false;
+      const fetchMock = fakeMeta();
       expect((await GET()).status).toBe(401);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('does not read an unreadable answer as an empty list: statuses stay and refreshed is false', async () => {
+      await sql`INSERT INTO wa_templates (name, title, body, uses_name, status) VALUES ('wa_1', 't', 'b', false, 'approved')`;
+      fakeMeta({ list: () => Response.json({ weird: true }) });
+      const body = await (await GET()).json();
+      expect(body).toMatchObject({ refreshed: false, messages: [{ name: 'wa_1', status: 'approved' }] });
+    });
+
+    it('answers 500 with a Hebrew error, and logs it, when the database fails', async () => {
+      fakeMeta();
+      const real = state.db!;
+      state.db = { ...real, sql: () => Promise.reject(new Error('db down')) } as unknown as typeof real;
+      try {
+        const res = await GET();
+        expect(res.status).toBe(500);
+        expect(await res.json()).toEqual({ error: 'שגיאה בטעינת ההודעות' });
+      } finally {
+        state.db = real;
+      }
+      expect(console.error).toHaveBeenCalledWith('Admin WhatsApp messages list error:', 'db down');
     });
 
     it('refreshes from Meta and lists the stored messages', async () => {
@@ -104,19 +127,37 @@ describe('admin WhatsApp messages route', () => {
   });
 
   describe('POST', () => {
-    it('is 401 without admin', async () => {
+    it('is 401 without admin, and asks nobody', async () => {
       state.admin = false;
+      const fetchMock = fakeMeta();
       expect((await POST(formRequest(GOOD))).status).toBe(401);
+      expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('is 503 without configuration', async () => {
       setEnv({});
-      expect((await POST(formRequest(GOOD))).status).toBe(503);
+      const res = await POST(formRequest(GOOD));
+      expect(res.status).toBe(503);
+      expect(await res.json()).toEqual({ error: 'הוואטסאפ עוד לא מוגדר באתר.' });
     });
 
     it('is 400 for a body that is not a form', async () => {
       const res = await POST(new Request('http://localhost/x', { method: 'POST', body: 'plain', headers: { 'content-type': 'text/plain' } }));
       expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'הבקשה לא תקינה. רעננו את הדף ונסו שוב.' });
+    });
+
+    it('answers 500 with a Hebrew error when the database fails', async () => {
+      fakeMeta();
+      const real = state.db!;
+      state.db = { ...real, sql: () => Promise.reject(new Error('db down')) } as unknown as typeof real;
+      try {
+        const res = await POST(formRequest(GOOD));
+        expect(res.status).toBe(500);
+        expect(await res.json()).toEqual({ error: 'שגיאה בשליחת ההודעה. נסו שוב.' });
+      } finally {
+        state.db = real;
+      }
     });
 
     it('is 400 with the problems for a bad draft, and sends nothing', async () => {
@@ -129,8 +170,10 @@ describe('admin WhatsApp messages route', () => {
 
     it('is 400 for a replacesId that is not a positive integer', async () => {
       fakeMeta();
-      for (const bad of ['0', '-1', '1.5', 'abc', '1e3']) {
-        expect((await POST(formRequest({ ...GOOD, replacesId: bad }))).status).toBe(400);
+      for (const bad of ['0', '-1', '1.5', 'abc', '1e3', '99999999999999999999']) {
+        const res = await POST(formRequest({ ...GOOD, replacesId: bad }));
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({ error: 'הבקשה לא תקינה. רעננו את הדף ונסו שוב.' });
       }
       expect(await sql`SELECT id FROM wa_templates`).toEqual([]);
     });
@@ -159,7 +202,7 @@ describe('admin WhatsApp messages route', () => {
       expect(await res.json()).toEqual({ problems: [{ field: 'image', text: 'אי אפשר לצרף תמונה כרגע.' }] });
     });
 
-    it('answers 201 for a message with an image, in dry run too', async () => {
+    it('answers 201 for a message with an image while WHATSAPP_DRY_RUN is true', async () => {
       setEnv({ ...ENV, WHATSAPP_DRY_RUN: 'true' });
       fakeMeta();
       const res = await POST(formRequest({ ...GOOD, image: new File([JPEG], 'a.jpg', { type: 'image/jpeg' }) }));
@@ -168,6 +211,13 @@ describe('admin WhatsApp messages route', () => {
       expect(await sql`SELECT status, image_url FROM wa_templates`).toEqual([
         { status: 'pending', image_url: 'https://blob.example.test/wa-messages/x.jpg' },
       ]);
+    });
+
+    it('answers 201 for a message with an image while WHATSAPP_DRY_RUN is false', async () => {
+      setEnv({ ...ENV, WHATSAPP_DRY_RUN: 'false' });
+      fakeMeta();
+      const res = await POST(formRequest({ ...GOOD, image: new File([JPEG], 'a.jpg', { type: 'image/jpeg' }) }));
+      expect(res.status).toBe(201);
     });
 
     it('answers 201 without an image and removes the draft it replaces', async () => {
@@ -189,13 +239,13 @@ describe('admin WhatsApp messages route', () => {
       expect(await sql`SELECT status FROM wa_templates`).toEqual([{ status: 'draft' }]);
     });
 
-    it('answers 400 and logs without the image details when our storage fails', async () => {
+    it('answers 400 and logs once when our storage fails', async () => {
       state.blobPut.mockRejectedValue(new Error('blob down'));
       fakeMeta();
       const res = await POST(formRequest({ ...GOOD, image: new File([JPEG], 'a.jpg', { type: 'image/jpeg' }) }));
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ problems: [{ field: 'image', text: 'לא הצלחנו לשמור את התמונה. נסו שוב.' }] });
-      expect(console.error).toHaveBeenCalledWith('Admin WhatsApp image storage error:', 'blob down');
+      expect(console.error).toHaveBeenCalledWith('WhatsApp image storage failed:', 'blob down');
       expect(await sql`SELECT id FROM wa_templates`).toEqual([]);
     });
   });

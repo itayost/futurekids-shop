@@ -2,9 +2,12 @@ import { sql } from '@/lib/db';
 import type { MessageDraft } from './compose';
 import { usesName } from './compose';
 import type { MarketingMessage, MessageStatus } from './types';
-import type { MetaTemplate } from '@/lib/whatsapp/template-api';
+import { TEMPLATE_LANGUAGE, type MetaTemplate } from '@/lib/whatsapp/template-api';
 
-const TEMPLATE_LANGUAGE = 'he';
+/** The creation call was made and nobody knows if Meta got it. Such a draft is never deleted. */
+export const UNKNOWN_OUTCOME_NOTE = 'לא ברור אם ההודעה הגיעה ל-Meta. רעננו את הדף בעוד כמה דקות.';
+/** The creation call was never made, or no token was available. */
+export const NOT_SENT_NOTE = 'ההודעה לא נשלחה ל-Meta. נסו שוב בעוד כמה דקות.';
 const MISSING_NOTE = 'Meta כבר לא מציגה את ההודעה.';
 
 interface StatusAndNote {
@@ -86,9 +89,12 @@ export async function setMessageStatus(id: number, status: MessageStatus, note: 
   await sql`UPDATE wa_templates SET status = ${status}, status_note = ${note}, updated_at = now() WHERE id = ${id}`;
 }
 
-/** Only a draft can be removed: once a message has reached Meta it stays. */
+/**
+ * Only a draft can be removed: once a message has reached Meta it stays. A
+ * draft that may have reached Meta (its creation outcome is unknown) stays too.
+ */
 export async function deleteDraft(id: number): Promise<void> {
-  await sql`DELETE FROM wa_templates WHERE id = ${id} AND status = 'draft'`;
+  await sql`DELETE FROM wa_templates WHERE id = ${id} AND status = 'draft' AND status_note <> ${UNKNOWN_OUTCOME_NOTE}`;
 }
 
 /**
@@ -98,15 +104,16 @@ export async function deleteDraft(id: number): Promise<void> {
  * unavailable; a draft Meta does not list stays a draft.
  */
 export async function syncMessages(api: { list: () => Promise<MetaTemplate[]> }): Promise<void> {
-  const listed = await api.list();
-  const byName = new Map(listed.filter((t) => t.language === TEMPLATE_LANGUAGE).map((t) => [t.name, t]));
-
+  // Our rows come first: a message created while Meta is being asked is not in
+  // Meta's answer yet and must not be read as missing.
   const rows = (await sql`SELECT id, name, status, status_note FROM wa_templates`) as Array<{
     id: string | number;
     name: string;
     status: MessageStatus;
     status_note: string;
   }>;
+  const listed = await api.list();
+  const byName = new Map(listed.filter((t) => t.language === TEMPLATE_LANGUAGE).map((t) => [t.name, t]));
 
   for (const row of rows) {
     const meta = byName.get(row.name);
