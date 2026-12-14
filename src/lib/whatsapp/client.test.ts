@@ -135,6 +135,25 @@ describe('WhatsAppClient.sendTemplate', () => {
   });
 });
 
+describe('WhatsAppClient.sendTemplate image header', () => {
+  it('puts the image header before the body', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({ messages: [{ id: 'wamid.H' }] }));
+    const link = 'https://example.com/pic.jpg';
+
+    await makeClient(fetchImpl).sendTemplate({
+      to: PHONE,
+      templateName: 't',
+      language: 'he',
+      bodyParameters: ['דנה'],
+      headerImageUrl: link,
+    });
+
+    const { components } = sentBody(fetchImpl).template;
+    expect(components[0]).toEqual({ type: 'header', parameters: [{ type: 'image', image: { link } }] });
+    expect(components.map((c: { type: string }) => c.type)).toEqual(['header', 'body']);
+  });
+});
+
 describe('WhatsAppClient.sendText', () => {
   it('posts a free-form text message', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({ messages: [{ id: 'wamid.T' }] }));

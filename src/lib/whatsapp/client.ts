@@ -10,6 +10,8 @@ export interface TemplateSendInput {
   bodyParameters: string[];
   /** Dynamic part appended to the template's URL button (button index 0). */
   urlButtonSuffix?: string;
+  /** Public link to the image shown above the body, for a template with an image header. */
+  headerImageUrl?: string;
 }
 
 export interface TextSendInput {
@@ -66,6 +68,9 @@ export class WhatsAppClient {
     }));
 
     const components = [
+      ...(input.headerImageUrl
+        ? [{ type: 'header', parameters: [{ type: 'image', image: { link: input.headerImageUrl } }] }]
+        : []),
       ...(parameters.length > 0 ? [{ type: 'body', parameters }] : []),
       ...(input.urlButtonSuffix
         ? [
