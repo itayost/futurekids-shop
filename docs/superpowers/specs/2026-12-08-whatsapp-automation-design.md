@@ -268,7 +268,10 @@ back to back.
   a short Hebrew confirmation as free text (allowed, because the customer has
   just written): "הסרנו אותך מהרשימה. לא יישלחו אליך יותר הודעות שיווקיות
   מ-KidCode, לא בוואטסאפ ולא במייל."
-- Delivery and read statuses are ignored at launch.
+- Delivery and read statuses are ignored. Failed statuses are read (14.12.2026):
+  some refusals, including the per-person marketing limit (131049), arrive only
+  as a failed status after Meta accepted the message, and without reading them
+  the campaign page would say "sent" for messages that never arrived.
 
 **One refusal covers both channels.** A WhatsApp opt-out also unsubscribes the
 email found for that phone (on `wa_subscribers` or the cart sequence) from the
@@ -287,7 +290,8 @@ Copied from the reference project's project (`src/lib/templates/*`, `src/lib/cam
   pending, rejected with the reason). Opening the page refreshes pending
   statuses from Meta.
 - **The editor**: her own title, an optional image, the text with a "הוסף שם
-  פרטי" chip, an optional link button, and the "הסרה מרשימה" button on by default.
+  פרטי" chip, an optional link button, and the "הסרה מרשימה" button, which is always on and shown as
+  fixed (14.12.2026).
   A live WhatsApp-style preview sits beside the form. Meta's rules are checked as
   she types. Submitting creates the template on Meta.
 - **Images** upload to Vercel Blob for the send-time URL, and through Meta's
@@ -296,13 +300,25 @@ Copied from the reference project's project (`src/lib/templates/*`, `src/lib/cam
   do-not-message list. The confirmation shows the exact count that will be
   queued and asks her to type it. Sends are paced at 30 a minute by a
   per-minute cron (`/api/cron/wa-drain-campaigns`), held during quiet hours.
-  Each recipient is sent once (the `(campaign, phone)` key). A daily cap
+  Each recipient is sent once (the `(campaign, phone)` key), and a message
+  never goes twice to the same number even in a later campaign: sending the same
+  message again reaches only people who joined since, or whose earlier copy
+  failed (14.12.2026). An unknown outcome (for example a timeout, when nobody
+  knows whether Meta accepted the message) is never retried: the person is
+  marked "לא ידוע" and skipped for good (14.12.2026). An account problem (for
+  example no payment method on the WhatsApp account) pauses the campaign at the
+  first refusal instead of failing everyone, and "המשך" resumes from the same
+  person (14.12.2026). The page has a pause button, and a test send of an
+  approved message to one number already on the list, so she sees it on her
+  phone before everyone does (14.12.2026). A daily cap
   (`CAMPAIGN_DAILY_CAP`) holds the rest for the next day, set from the
   account's Meta messaging limit as read in stage 1.
 
 ### Admin (under `/admin`, guarded by `isAdmin()` from `src/lib/admin-auth.ts`)
 
-New pages, linked from the admin header next to the members and coupons links:
+New pages. The admin header has one "וואטסאפ" link next to the members and
+coupons links, with four tabs inside it, instead of a header link for each
+page (14.12.2026):
 
 - **WhatsApp carts**: each sequence, which steps went out, and whether the
   person bought afterwards. A purchase counts as recovered only if a step was
