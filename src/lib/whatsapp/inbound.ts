@@ -4,8 +4,8 @@ import { normalizeIsraeliMobile, maskPhone } from './phone';
 import { isOptOutMessage } from './opt-out-text';
 import type { InboundMessage } from './meta-payload';
 
-// Marketing only: support replies still come from this number, and Stage 1
-// has no way to join WhatsApp again.
+// Marketing only: support replies still come from this number. Joining the
+// WhatsApp list again through the club popup clears the opt-out.
 export const OPT_OUT_CONFIRMATION =
   'הסרנו אותך מהרשימה. לא יישלחו אליך יותר הודעות שיווקיות מ-KidCode, לא בוואטסאפ ולא במייל.';
 

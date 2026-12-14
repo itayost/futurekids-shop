@@ -33,11 +33,14 @@ describe('unsubscribeEmailFromClub', () => {
     expect(db.statements[2].text).toContain('INSERT INTO wa_opt_outs');
     expect(db.statements[2].text).toContain("'email-unsubscribe'");
     expect(db.statements[2].text).toContain('ON CONFLICT (phone) DO NOTHING');
-    expect(db.statements[2].values).toEqual(['dana@example.test']);
+    expect(db.statements[2].text).toContain('FROM wa_cart_sequences');
+    expect(db.statements[2].text).toContain('FROM wa_subscribers');
+    expect(db.statements[2].values).toEqual(['dana@example.test', 'dana@example.test']);
     expect(db.statements[3].text).toContain('UPDATE wa_cart_sequences');
     expect(db.statements[3].text).toContain("status = 'opted_out'");
     expect(db.statements[3].text).toContain("status = 'active'");
-    expect(db.statements[3].values).toEqual(['dana@example.test']);
+    expect(db.statements[3].text).toContain('FROM wa_subscribers');
+    expect(db.statements[3].values).toEqual(['dana@example.test', 'dana@example.test']);
   });
 
   it('rejects when the WhatsApp opt-out fails, after the email suppression already ran', async () => {

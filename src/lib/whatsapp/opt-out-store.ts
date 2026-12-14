@@ -49,9 +49,11 @@ export function postgresInboundDeps(
 
     async emailsForPhone(phone) {
       const rows = await sql`
-        SELECT DISTINCT LOWER(email) AS email
-        FROM wa_cart_sequences
-        WHERE phone = ${phone} AND email <> ''
+        SELECT DISTINCT LOWER(email) AS email FROM (
+          SELECT email FROM wa_cart_sequences WHERE phone = ${phone} AND email <> ''
+          UNION
+          SELECT email FROM wa_subscribers WHERE phone = ${phone} AND email <> ''
+        ) AS known_emails
       `;
       return rows.map((row) => String(row.email));
     },
