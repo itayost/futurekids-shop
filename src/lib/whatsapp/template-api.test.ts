@@ -4,6 +4,7 @@ import { TemplateApi } from './template-api';
 import { staticToken } from './token';
 
 const TOKEN = 'tok-secret';
+const FOOTER = { type: 'FOOTER', text: 'נשלח מ-KidCode. להסרה: הכפתור למטה או השיבו "הסר"' };
 
 function setup(responses: unknown[], appId: string | null = 'app-1') {
   const fetchImpl = vi.fn();
@@ -15,7 +16,7 @@ function setup(responses: unknown[], appId: string | null = 'app-1') {
 }
 
 describe('TemplateApi.create', () => {
-  it('sends the exact payload with an image, a name, a link button and the opt-out button', async () => {
+  it('sends the exact payload with an image, a name, the footer, a link button and the opt-out button', async () => {
     const { api, fetchImpl, sentJson } = setup([{ status: 'PENDING' }]);
     const result = await api.create({
       name: 'wa_20261220_k3x9ab',
@@ -36,6 +37,7 @@ describe('TemplateApi.create', () => {
       components: [
         { type: 'HEADER', format: 'IMAGE', example: { header_handle: ['4::aW'] } },
         { type: 'BODY', text: 'היי {{1}}, יש ספר חדש', example: { body_text: [['דנה']] } },
+        FOOTER,
         {
           type: 'BUTTONS',
           buttons: [
@@ -47,12 +49,13 @@ describe('TemplateApi.create', () => {
     });
   });
 
-  it('has no example without a name, no header without an image, and always the opt-out button', async () => {
+  it('has no example without a name, no header without an image, and always the footer and the opt-out button', async () => {
     const { api, sentJson } = setup([{ status: 'PENDING' }]);
     await api.create({ name: 'n', metaBody: 'טקסט', usesName: false, exampleName: 'דנה', button: null, headerHandle: null });
 
     expect(sentJson().components).toEqual([
       { type: 'BODY', text: 'טקסט' },
+      FOOTER,
       { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'הסרה מרשימה' }] },
     ]);
   });

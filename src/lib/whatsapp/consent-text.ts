@@ -7,3 +7,9 @@ export const POPUP_CONSENT_TEXT =
 export const POPUP_PHONE_HINT = 'מבצעים וספרים חדשים ישירות לוואטסאפ. אפשר להסיר בכל עת.';
 
 export const POPUP_PHONE_ERROR = 'זה לא נראה כמו מספר נייד. אפשר לתקן, או להשאיר ריק.';
+
+/**
+ * The footer of every marketing message: who sent it and how to stop. It starts
+ * in Hebrew so that the line runs right to left. Meta allows 60 characters.
+ */
+export const MARKETING_FOOTER_TEXT = 'נשלח מ-KidCode. להסרה: הכפתור למטה או השיבו "הסר"';

@@ -1,4 +1,5 @@
 import { toPreviewBody } from '@/lib/wa-marketing/compose';
+import { MARKETING_FOOTER_TEXT } from '@/lib/whatsapp/consent-text';
 import { OPT_OUT_BUTTON_LABEL } from '@/lib/whatsapp/opt-out-text';
 
 interface MessagePreviewProps {
@@ -22,6 +23,9 @@ export function MessagePreview({ body, imageUrl, buttonLabel }: MessagePreviewPr
       )}
       <p dir="auto" className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] px-1 text-gray-900">
         {toPreviewBody(body)}
+      </p>
+      <p dir="rtl" className="px-1 text-xs text-gray-600">
+        {MARKETING_FOOTER_TEXT}
       </p>
       {label !== '' && <span className={`${BUTTON} break-words`}>{label}</span>}
       <span className={BUTTON}>{OPT_OUT_BUTTON_LABEL}</span>

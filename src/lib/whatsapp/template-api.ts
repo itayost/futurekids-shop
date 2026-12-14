@@ -1,4 +1,5 @@
 import type { MarketingConfig } from './config';
+import { MARKETING_FOOTER_TEXT } from './consent-text';
 import { GraphClient } from './graph';
 import { OPT_OUT_BUTTON_LABEL } from './opt-out-text';
 import { accessTokenFor } from './token';
@@ -106,6 +107,7 @@ export class TemplateApi {
       text: input.metaBody,
       ...(input.usesName ? { example: { body_text: [[input.exampleName]] } } : {}),
     });
+    components.push({ type: 'FOOTER', text: MARKETING_FOOTER_TEXT });
 
     const buttons: unknown[] = [];
     if (input.button) buttons.push({ type: 'URL', text: input.button.label, url: input.button.url });
