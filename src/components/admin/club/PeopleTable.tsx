@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import type { Person } from '@/lib/admin/people';
 import { displayPhone, formatWhen } from '@/lib/admin/orders-text';
-import { personName, removedText, whoText } from '@/lib/admin/people-text';
+import { getsText, personName, removedText, whoText } from '@/lib/admin/people-text';
 import { personPath, removePath } from '@/lib/admin/path';
 import { Ltr } from '../Facts';
 import { CartTag } from './CartTag';
@@ -27,6 +27,7 @@ function Row({ person, now }: { person: Person; now: Date }) {
       </th>
       <td className={CELL}>{email ? <Ltr>{email}</Ltr> : none('אין')}</td>
       <td className={`${CELL} whitespace-nowrap`}>{phone ? <Ltr>{displayPhone(phone)}</Ltr> : none('אין')}</td>
+      <td className={`${CELL} whitespace-nowrap`}>{removed ? none('כלום') : getsText(person)}</td>
       <td className={CELL}>
         <span className="flex flex-col items-start">
           {ordersCount || none('עוד לא')}
@@ -58,10 +59,11 @@ export function PeopleTable({ people, now }: { people: Person[]; now: Date }) {
           <tr>
             <th scope="col" className={`${CELL} py-3`}>שם</th>
             <th scope="col" className={CELL}>מייל</th>
-            <th scope="col" className={`${CELL} w-[14%]`}>נייד</th>
-            <th scope="col" className={`${CELL} w-[15%]`}>הזמנות</th>
-            <th scope="col" className={`${CELL} w-[12%]`}>הצטרפות</th>
-            <th scope="col" className={`${CELL} w-[18%]`}>דיוור</th>
+            <th scope="col" className={`${CELL} w-[13%]`}>נייד</th>
+            <th scope="col" className={`${CELL} w-[13%]`}>מקבלים</th>
+            <th scope="col" className={`${CELL} w-[13%]`}>הזמנות</th>
+            <th scope="col" className={`${CELL} w-[10%]`}>הצטרפות</th>
+            <th scope="col" className={`${CELL} w-[16%]`}>דיוור</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-rule">

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { ChevronLeft } from 'lucide-react';
 import type { Person } from '@/lib/admin/people';
 import { displayPhone, formatWhen, ordersCount } from '@/lib/admin/orders-text';
-import { personName, reasonText } from '@/lib/admin/people-text';
+import { getsText, personName, reasonText } from '@/lib/admin/people-text';
 import { personPath } from '@/lib/admin/path';
 import { Ltr } from '../Facts';
 import { SHEET } from '../styles';
@@ -22,7 +22,7 @@ function Details({ person, now }: { person: Person; now: Date }) {
         {email && <span className={SMALL}><Ltr>{email}</Ltr></span>}
         {phone && (removed || !email) && <span className={SMALL}><Ltr>{displayPhone(phone)}</Ltr></span>}
         {removed && <span className={SMALL}>{reasonText(removed)}</span>}
-        {orders > 0 && !removed && <span className={SMALL}>{ordersCount(orders)}</span>}
+        {!removed && <span className={SMALL}>{[getsText(person), orders > 0 && ordersCount(orders)].filter(Boolean).join(', ')}</span>}
         <CartTag cart={cart} />
       </span>
       <span className={`${SMALL} shrink-0 whitespace-nowrap`}>{formatWhen(removed?.at ?? person.joinedAt, now, 'never')}</span>

@@ -26,10 +26,20 @@ export interface OptOutRow {
   emails: string[];
 }
 
+// A number that gets the WhatsApp messages: on the list, and did not leave.
+export interface SubscriberRow {
+  id: string;
+  phone: string;
+  // What was given with the number the last time it joined.
+  email: string;
+  name: string;
+  created_at: string;
+}
+
 export interface Person {
   // Unique in the list. Only the list itself uses it.
   key: string;
-  // Finds the person's page. null for a number that has no email with it.
+  // Finds the person's page. null for a number that left on its own.
   id: string | null;
   name: string;
   email: string | null;
@@ -38,34 +48,49 @@ export interface Person {
   joinedAt: string | null;
   cart: { total: number; at: string | null } | null;
   ordersCount: number;
+  whatsapp: boolean;
   // Set for whoever gets no marketing. An email on its own has no reason on
   // record.
   removed: { at: string; reason: RemovalReason | null } | null;
 }
 
-export type PeopleFilter = 'all' | 'cart' | 'removed';
+export type PeopleFilter = 'all' | 'whatsapp' | 'cart' | 'removed';
 
 // Blocking writes both dates in one statement, so equal dates mean the person
 // never joined.
 const hasJoined = ({ created_at, unsubscribed_at }: MemberRow) =>
   unsubscribed_at === null || Date.parse(unsubscribed_at) > Date.parse(created_at);
 
-function fromMember(member: MemberRow, optOuts: OptOutRow[]): Person {
+function fromMember(member: MemberRow, optOuts: OptOutRow[], subscriber: SubscriberRow | undefined): Person {
   // What the person did says more than the email link that came with it.
   const optOut = optOuts.find(({ reason }) => reason !== 'email-unsubscribe') ?? optOuts[0];
   const { unsubscribed_at: removedAt, cart_total: total } = member;
   return {
     key: member.id,
     id: member.id,
-    name: member.name || optOut?.name || '',
+    name: member.name || subscriber?.name || optOut?.name || '',
     email: member.email,
-    phone: member.phone ?? optOut?.phone ?? null,
+    phone: subscriber?.phone ?? member.phone ?? optOut?.phone ?? null,
     joinedAt: hasJoined(member) ? member.created_at : null,
     cart: total !== null && !removedAt ? { total, at: member.cart_updated_at } : null,
     ordersCount: member.orders_count,
+    whatsapp: subscriber !== undefined,
     removed: removedAt ? { at: removedAt, reason: optOut?.reason ?? null } : null,
   };
 }
+
+const fromSubscriber = ({ id, name, phone, created_at }: SubscriberRow): Person => ({
+  key: id,
+  id,
+  name,
+  email: null,
+  phone,
+  joinedAt: created_at,
+  cart: null,
+  ordersCount: 0,
+  whatsapp: true,
+  removed: null,
+});
 
 const fromOptOut = ({ phone, name, opted_out_at, reason }: OptOutRow): Person => ({
   key: phone,
@@ -76,35 +101,51 @@ const fromOptOut = ({ phone, name, opted_out_at, reason }: OptOutRow): Person =>
   joinedAt: null,
   cart: null,
   ordersCount: 0,
+  whatsapp: false,
   removed: { at: opted_out_at, reason },
 });
 
 // Everyone the owner can look up, one line each: an email and a number that
 // were removed together are one person. A number that left while its email
-// stayed is a line of its own, since that person still gets email.
-export function mergePeople(members: MemberRow[], optOuts: OptOutRow[]): Person[] {
+// stayed is a line of its own, since that person still gets email. So is every
+// number on the WhatsApp list beyond the first one of an email: each of them
+// gets the message.
+export function mergePeople(members: MemberRow[], optOuts: OptOutRow[], subscribers: SubscriberRow[]): Person[] {
   const removedEmails = new Set(members.filter((member) => member.unsubscribed_at).map((member) => member.email));
   const belongs = (optOut: OptOutRow) => optOut.emails.some((email) => removedEmails.has(email));
   const optOutsOf = (member: MemberRow) =>
     member.unsubscribed_at ? optOuts.filter(({ emails }) => emails.includes(member.email)) : [];
 
+  const active = new Set(members.filter((member) => !member.unsubscribed_at).map((member) => member.email));
+  const numberOf = new Map<string, SubscriberRow>();
+  for (const subscriber of subscribers) {
+    if (active.has(subscriber.email) && !numberOf.has(subscriber.email)) numberOf.set(subscriber.email, subscriber);
+  }
+
   return [
-    ...members.map((member) => fromMember(member, optOutsOf(member))),
+    ...members.map((member) => fromMember(member, optOutsOf(member), numberOf.get(member.email))),
+    ...subscribers.filter((subscriber) => numberOf.get(subscriber.email) !== subscriber).map(fromSubscriber),
     ...optOuts.filter((optOut) => !belongs(optOut)).map(fromOptOut),
   ];
 }
 
 const removedTime = ({ removed }: Person) => (removed ? Date.parse(removed.at) : 0);
+const joinedTime = ({ joinedAt }: Person) => (joinedAt ? Date.parse(joinedAt) : 0);
+const byTime = (time: (person: Person) => number) => (a: Person, b: Person) => time(b) - time(a);
 
 export function peopleInFilter(people: Person[], filter: PeopleFilter): Person[] {
-  if (filter === 'all') return people.filter((person) => person.joinedAt !== null);
-  if (filter === 'cart') return people.filter((person) => person.cart !== null);
-  return people.filter((person) => person.removed !== null).sort((a, b) => removedTime(b) - removedTime(a));
+  if (filter === 'removed') return people.filter((person) => person.removed !== null).sort(byTime(removedTime));
+  const isIn = {
+    all: (person: Person) => person.joinedAt !== null,
+    whatsapp: (person: Person) => person.whatsapp,
+    cart: (person: Person) => person.cart !== null,
+  }[filter];
+  return people.filter(isIn).sort(byTime(joinedTime));
 }
 
 export function countPeople(people: Person[]): Record<PeopleFilter, number> {
   const count = (filter: PeopleFilter) => peopleInFilter(people, filter).length;
-  return { all: count('all'), cart: count('cart'), removed: count('removed') };
+  return { all: count('all'), whatsapp: count('whatsapp'), cart: count('cart'), removed: count('removed') };
 }
 
 const LOOKS_LIKE_PHONE = /^[\d\s+().-]+$/;

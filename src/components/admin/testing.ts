@@ -45,6 +45,7 @@ export function aPerson(id: string, over: Partial<Person> = {}): Person {
     joinedAt: '2026-12-07T09:41:00.000Z',
     cart: null,
     ordersCount: 0,
+    whatsapp: false,
     removed: null,
     ...over,
   };
@@ -132,7 +133,7 @@ export function fakeAdminServer(
     const isKnown = server.people.some((person) => person[kind] === value);
     const blocked = aPerson(value, { id: null, name: '', email: null, phone: null, joinedAt: null, [kind]: value, removed });
     server.people = isKnown
-      ? server.people.map((person) => (person[kind] === value ? { ...person, cart: null, removed } : person))
+      ? server.people.map((person) => (person[kind] === value ? { ...person, cart: null, whatsapp: false, removed } : person))
       : [blocked, ...server.people];
     return answer(200, { removed: true });
   };
