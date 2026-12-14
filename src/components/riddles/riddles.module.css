@@ -20,7 +20,7 @@
 }
 
 .hand {
-  font-family: var(--font-hand), var(--font-rubik), sans-serif;
+  font-family: var(--font-hand-hebrew), var(--font-hand-latin), var(--font-rubik-hebrew), var(--font-rubik-latin), "Rubik Fallback", sans-serif;
   font-weight: 700;
 }
 

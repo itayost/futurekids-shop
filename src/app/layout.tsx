@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Rubik } from "next/font/google";
 import "./globals.css";
 import { CartProvider } from "@/components/CartProvider";
 import Navbar from "@/components/Navbar";
@@ -16,12 +15,7 @@ import HideOnAdmin from "@/components/HideOnAdmin";
 import { FreeShippingBar } from "@/components/FreeShippingBar";
 import { SaleBar } from "@/components/sale/SaleBar";
 import { PRICE_CLOCK_SCRIPT, PROMO_CSS } from "@/lib/price-clock";
-
-const rubik = Rubik({
-  variable: "--font-rubik",
-  subsets: ["latin", "hebrew"],
-  weight: ["400", "500", "700", "900"],
-});
+import { rubikVariables } from "@/fonts/rubik";
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://www.kidcode.org.il'),
@@ -86,7 +80,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: PRICE_CLOCK_SCRIPT }} />
         <style dangerouslySetInnerHTML={{ __html: PROMO_CSS }} />
       </head>
-      <body className={`${rubik.variable} font-sans antialiased min-h-screen flex flex-col`}>
+      <body className={`${rubikVariables} font-sans antialiased min-h-screen flex flex-col`}>
         <JsonLd />
         <HideOnAdmin>
           <MetaPixel />
