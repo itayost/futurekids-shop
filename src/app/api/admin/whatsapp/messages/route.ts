@@ -1,0 +1,123 @@
+import { NextResponse } from 'next/server';
+import { isAdmin, unauthorized } from '@/lib/admin-auth';
+import { describeError } from '@/lib/cart-sequence/redact';
+import { loadMarketingConfig } from '@/lib/whatsapp/config';
+import { GraphClient } from '@/lib/whatsapp/graph';
+import { TemplateApi, type MessageImage } from '@/lib/whatsapp/template-api';
+import { accessTokenFor } from '@/lib/whatsapp/token';
+import type { DraftProblem, MessageDraft } from '@/lib/wa-marketing/compose';
+import { MAX_IMAGE_BYTES, imagesEnabled, readImage, storeImage } from '@/lib/wa-marketing/images';
+import { listMessages, syncMessages } from '@/lib/wa-marketing/messages';
+import { submitMessage } from '@/lib/wa-marketing/submit';
+import type { MessagesPayload } from '@/lib/wa-marketing/types';
+
+export const maxDuration = 60;
+
+const POSITIVE_INTEGER = /^[1-9]\d*$/;
+
+const PROBLEM = {
+  imagesOff: { field: 'image', text: 'אי אפשר לצרף תמונה כרגע.' },
+  imageTooBig: { field: 'image', text: 'התמונה גדולה מדי: עד 4MB.' },
+  imageType: { field: 'image', text: 'התמונה צריכה להיות JPG או PNG.' },
+} as const satisfies Record<string, DraftProblem>;
+
+type MarketingConfigValue = NonNullable<ReturnType<typeof loadMarketingConfig>>;
+
+function templateApiFor(config: MarketingConfigValue): TemplateApi {
+  const graph = new GraphClient({ accessToken: accessTokenFor(config.token, config.phoneNumberId) });
+  return new TemplateApi({ graph, wabaId: config.wabaId, appId: config.appId });
+}
+
+function field(form: FormData, key: string): string {
+  const value = form.get(key);
+  return typeof value === 'string' ? value : '';
+}
+
+function badRequest(problems: DraftProblem[]) {
+  return NextResponse.json({ problems }, { status: 400 });
+}
+
+// Meta's answer is only a refresh: when it is not reachable the stored list is
+// still shown, and the page says the statuses may be out of date.
+export async function GET() {
+  if (!(await isAdmin())) return unauthorized();
+
+  const config = loadMarketingConfig();
+  let refreshed = false;
+  if (config) {
+    try {
+      await syncMessages(templateApiFor(config));
+      refreshed = true;
+    } catch (error) {
+      console.error('Admin WhatsApp messages refresh error:', describeError(error));
+    }
+  }
+
+  const payload: MessagesPayload = {
+    messages: await listMessages(),
+    refreshed,
+    imagesEnabled: imagesEnabled(config?.appId ?? null),
+  };
+  return NextResponse.json(payload);
+}
+
+export async function POST(request: Request) {
+  if (!(await isAdmin())) return unauthorized();
+
+  const config = loadMarketingConfig();
+  if (!config) return NextResponse.json({ error: 'WhatsApp is not configured' }, { status: 503 });
+
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    return NextResponse.json({ error: 'Invalid form' }, { status: 400 });
+  }
+
+  const replacesText = field(form, 'replacesId').trim();
+  if (replacesText !== '' && !POSITIVE_INTEGER.test(replacesText)) {
+    return NextResponse.json({ error: 'Invalid replacesId' }, { status: 400 });
+  }
+  const replacesId = replacesText === '' ? null : Number(replacesText);
+
+  const draft: MessageDraft = {
+    title: field(form, 'title'),
+    body: field(form, 'body'),
+    buttonLabel: field(form, 'buttonLabel'),
+    buttonUrl: field(form, 'buttonUrl'),
+  };
+
+  let image: MessageImage | null = null;
+  const file = form.get('image');
+  if (file instanceof File && file.size > 0) {
+    if (!imagesEnabled(config.appId)) return badRequest([PROBLEM.imagesOff]);
+    if (file.size > MAX_IMAGE_BYTES) return badRequest([PROBLEM.imageTooBig]);
+    image = readImage(new Uint8Array(await file.arrayBuffer()));
+    if (!image) return badRequest([PROBLEM.imageType]);
+  }
+
+  try {
+    const result = await submitMessage(
+      { draft, image, replacesId },
+      {
+        api: templateApiFor(config),
+        storeImage: async (toStore, name) => {
+          try {
+            return await storeImage(toStore, name);
+          } catch (error) {
+            console.error('Admin WhatsApp image storage error:', describeError(error));
+            throw error;
+          }
+        },
+        now: () => new Date(),
+      },
+    );
+
+    if (result.ok) return NextResponse.json({ id: result.id }, { status: 201 });
+    if ('problems' in result) return badRequest(result.problems);
+    return NextResponse.json({ metaError: result.metaError }, { status: 502 });
+  } catch (error) {
+    console.error('Admin WhatsApp message submit error:', describeError(error));
+    return NextResponse.json({ error: 'Failed to send the message' }, { status: 500 });
+  }
+}

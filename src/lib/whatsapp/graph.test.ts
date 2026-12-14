@@ -29,6 +29,17 @@ describe('GraphClient.request', () => {
     expect(init.headers).toEqual({ Authorization: 'Bearer tok', file_offset: '0' });
   });
 
+  it('uses the OAuth scheme when asked, and a caller header cannot replace Authorization', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(Response.json({}));
+    const graph = new GraphClient({ accessToken: staticToken('tok'), fetchImpl });
+
+    await graph.request({ action: 'a', method: 'POST', path: '/up', authScheme: 'OAuth' });
+    await graph.request({ action: 'b', method: 'POST', path: '/up', headers: { authorization: 'Bearer other', X: '1' } });
+
+    expect(fetchImpl.mock.calls[0][1].headers).toEqual({ Authorization: 'OAuth tok' });
+    expect(fetchImpl.mock.calls[1][1].headers).toEqual({ Authorization: 'Bearer tok', X: '1' });
+  });
+
   it('names the action, code, Meta detail and user message in a refusal', async () => {
     const fetchImpl = vi
       .fn()

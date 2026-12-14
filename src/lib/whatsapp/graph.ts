@@ -32,7 +32,10 @@ export interface GraphRequest {
   query?: Record<string, string>;
   json?: unknown;
   bytes?: Uint8Array;
+  /** Extra headers. Authorization is always set by the client and cannot be replaced here. */
   headers?: Record<string, string>;
+  /** "OAuth" is for Meta's resumable byte upload; everything else uses Bearer. */
+  authScheme?: 'Bearer' | 'OAuth';
   timeoutMs?: number; // default 15_000
 }
 
@@ -76,7 +79,11 @@ export class GraphClient {
     const url = new URL(`${GRAPH_ORIGIN}/${GRAPH_API_VERSION}${request.path}`);
     for (const [key, value] of Object.entries(request.query ?? {})) url.searchParams.set(key, value);
 
-    const headers: Record<string, string> = { Authorization: `Bearer ${accessToken}` };
+    const headers: Record<string, string> = {};
+    for (const [name, value] of Object.entries(request.headers ?? {})) {
+      if (name.toLowerCase() !== 'authorization') headers[name] = value;
+    }
+    headers.Authorization = `${request.authScheme ?? 'Bearer'} ${accessToken}`;
     let body: BodyInit | undefined;
     if (request.json !== undefined) {
       headers['Content-Type'] = 'application/json';
@@ -84,7 +91,6 @@ export class GraphClient {
     } else if (request.bytes) {
       body = request.bytes as unknown as BodyInit;
     }
-    Object.assign(headers, request.headers);
 
     const response = await this.fetchImpl(url.toString(), {
       method: request.method,
