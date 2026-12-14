@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { aMessage, aSend } from '@/components/admin/testing';
+import { aMessage, aSend } from '@/components/admin/whatsapp/testing';
 import { UNKNOWN_OUTCOME_NOTE } from '@/lib/wa-marketing/message-notes';
 import {
   attention,

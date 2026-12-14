@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextResponse } from 'next/server';
-import { aMessage, aSend } from '@/components/admin/testing';
+import { aMessage, aSend } from '@/components/admin/whatsapp/testing';
 
 const state = vi.hoisted(() => ({ admin: true, config: null as null | { dryRun: boolean } }));
 const store = vi.hoisted(() => ({ listMessages: vi.fn(), listCampaigns: vi.fn() }));

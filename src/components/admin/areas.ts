@@ -1,5 +1,5 @@
 import { MessageCircle, Package, Ticket, Users, type LucideIcon } from 'lucide-react';
-import { isFocusedPath } from '@/lib/admin/path';
+import { CLUB_PATH, COUPONS_PATH, ORDERS_PATH, WHATSAPP_PATH } from '@/lib/admin/path';
 
 export interface Area {
   href: string;
@@ -8,10 +8,10 @@ export interface Area {
 }
 
 export const AREAS: readonly Area[] = [
-  { href: '/admin', label: 'הזמנות', icon: Package },
-  { href: '/admin/members', label: 'מועדון', icon: Users },
-  { href: '/admin/coupons', label: 'קופונים', icon: Ticket },
-  { href: '/admin/whatsapp', label: 'וואטסאפ', icon: MessageCircle },
+  { href: ORDERS_PATH, label: 'הזמנות', icon: Package },
+  { href: CLUB_PATH, label: 'מועדון', icon: Users },
+  { href: COUPONS_PATH, label: 'קופונים', icon: Ticket },
+  { href: WHATSAPP_PATH, label: 'וואטסאפ', icon: MessageCircle },
 ];
 
 const [ORDERS, ...OTHERS] = AREAS;
@@ -19,6 +19,3 @@ const [ORDERS, ...OTHERS] = AREAS;
 // Every path that belongs to no other area is part of the orders.
 export const areaOf = (pathname: string): Area =>
   OTHERS.find(({ href }) => pathname === href || pathname.startsWith(`${href}/`)) ?? ORDERS;
-
-// The WhatsApp pages and the focused screens carry a heading of their own.
-export const ownsHeading = (pathname: string) => isFocusedPath(pathname) || areaOf(pathname).href === '/admin/whatsapp';

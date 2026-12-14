@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { aMessage, aSend } from '@/components/admin/testing';
-import { NOT_SENT_NOTE, UNKNOWN_OUTCOME_NOTE } from '@/lib/wa-marketing/message-notes';
+import { aMessage, aSend } from '@/components/admin/whatsapp/testing';
+import { MANUAL_PAUSE_NOTE, NOT_SENT_NOTE, PAYMENT_NOTE, UNKNOWN_OUTCOME_NOTE } from '@/lib/wa-marketing/message-notes';
 import type { SequenceRow } from '@/lib/cart-sequence/admin-types';
 import {
+  alreadyGotText,
   charsLeftText,
   durationText,
   firstLine,
@@ -11,6 +12,8 @@ import {
   refusalText,
   reminderText,
   remindersSummary,
+  sendingTitle,
+  stoppedReason,
   toPeople,
   waitingText,
 } from './whatsapp-text';
@@ -68,6 +71,26 @@ describe('refusalText', () => {
     expect(refusalText({ status: 'rejected', statusNote: 'BRAND_NEW' })).toBe('הסיבה ש-Meta נתנה: BRAND_NEW');
     expect(refusalText({ status: 'unavailable', statusNote: 'PAUSED' })).toBe('Meta השהתה אותה, בדרך כלל אחרי שאנשים סימנו אותה כלא רצויה.');
     expect(refusalText({ status: 'unavailable', statusNote: 'Meta כבר לא מציגה את ההודעה.' })).toBe('Meta כבר לא מציגה את ההודעה.');
+  });
+});
+
+describe('a send', () => {
+  test('how far it got', () => {
+    expect(sendingTitle(aSend(1, 1, { counts: { sent: 84, waiting: 44 } }))).toBe('84 מתוך 128 כבר קיבלו');
+    expect(sendingTitle(aSend(1, 1, { dryRun: true, counts: { trial: 84, waiting: 44 } }))).toBe('תרגול: 84 מתוך 128');
+  });
+
+  test('why it stopped, as the owner would say it', () => {
+    expect(stoppedReason(aSend(1, 1, { note: PAYMENT_NOTE }))).toBe('Meta לא קיבלה את התשלום.');
+    expect(stoppedReason(aSend(1, 1, { note: MANUAL_PAUSE_NOTE }))).toBe('עצרת את השליחה.');
+    expect(stoppedReason(aSend(1, 1, { note: 'Meta עצרה את השליחה (קוד 368).' }))).toBe('Meta עצרה את השליחה (קוד 368).');
+  });
+
+  test('who will not get it twice', () => {
+    expect(alreadyGotText(aSend(1, 1, { counts: { sent: 84 } }))).toBe('84 אנשים כבר קיבלו, והם לא יקבלו שוב.');
+    expect(alreadyGotText(aSend(1, 1, { counts: { sent: 1 } }))).toBe('אדם אחד כבר קיבל, ולא יקבל שוב.');
+    expect(alreadyGotText(aSend(1, 1))).toBe('עוד אף אחד לא קיבל.');
+    expect(alreadyGotText(aSend(1, 1, { dryRun: true, counts: { trial: 84 } }))).toBe('זה תרגול: אף אחד לא קיבל.');
   });
 });
 

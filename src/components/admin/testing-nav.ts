@@ -21,10 +21,15 @@ const subscribe = (listener: () => void) => {
 
 export const usePath = () => useSyncExternalStore(subscribe, nav.path);
 
-const ID = 3;
+// The admin pages about one thing are /admin/<area>/<id>, and about one
+// message /admin/whatsapp/messages/<id>.
+const idIn = (pathname: string) => pathname.replace('/whatsapp/messages/', '/messages/').split('/')[3];
+
+const router = { push: nav.go, replace: nav.go };
+
 export const navigation = {
-  usePathname: usePath,
-  useRouter: () => ({ push: nav.go }),
-  // The admin pages about one thing are /admin/<area>/<id>.
-  useParams: () => ({ id: usePath().split('/')[ID] }),
+  usePathname: () => usePath().split('?')[0],
+  useRouter: () => router,
+  useParams: () => ({ id: idIn(usePath().split('?')[0]) }),
+  useSearchParams: () => new URLSearchParams(usePath().split('?')[1]),
 };

@@ -1,12 +1,20 @@
 export const isAdminPath = (pathname: string) => pathname === '/admin' || pathname.startsWith('/admin/');
 
+export const ORDERS_PATH = '/admin';
+
 export const CLUB_PATH = '/admin/members';
 export const BLOCK_PATH = `${CLUB_PATH}/block`;
+export const CLUB_WHATSAPP_PATH = `${CLUB_PATH}?show=whatsapp`;
 
 export const COUPONS_PATH = '/admin/coupons';
 export const NEW_COUPON_PATH = `${COUPONS_PATH}/new`;
 
-const FOCUSED_UNDER = ['/admin/orders/', `${CLUB_PATH}/`, `${COUPONS_PATH}/`];
+export const WHATSAPP_PATH = '/admin/whatsapp';
+export const MESSAGES_PATH = `${WHATSAPP_PATH}/messages`;
+export const NEW_MESSAGE_PATH = `${MESSAGES_PATH}/new`;
+export const REMINDERS_PATH = `${WHATSAPP_PATH}/reminders`;
+
+const FOCUSED_UNDER = ['/admin/orders/', `${CLUB_PATH}/`, `${COUPONS_PATH}/`, `${MESSAGES_PATH}/`];
 
 // Screens for one task. On a phone they swap the title and the menu for a
 // single way back.
@@ -21,3 +29,7 @@ export const removePath = (id: string) => `${personPath(id)}/remove`;
 
 export const couponPath = (id: string) => `${COUPONS_PATH}/${encodeURIComponent(id)}`;
 export const editCouponPath = (id: string) => `${couponPath(id)}/edit`;
+
+export const messagePath = (id: number) => `${MESSAGES_PATH}/${id}`;
+export const editMessagePath = (id: number) => `${messagePath(id)}/edit`;
+export const sendMessagePath = (id: number) => `${messagePath(id)}/send`;

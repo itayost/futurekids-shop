@@ -1,7 +1,7 @@
 import { israelDay } from '@/lib/israel-time';
 import type { ReminderStats, SequenceRow } from '@/lib/cart-sequence/admin-types';
 import { toPreviewBody } from '@/lib/wa-marketing/compose';
-import { NOT_SENT_NOTE } from '@/lib/wa-marketing/message-notes';
+import { MANUAL_PAUSE_NOTE, NOT_SENT_NOTE, PAYMENT_NOTE } from '@/lib/wa-marketing/message-notes';
 import type { CampaignRow, CampaignsPayload, MarketingMessage } from '@/lib/wa-marketing/types';
 import { formatWhen } from './orders-text';
 import { peopleCount } from './people-text';
@@ -14,6 +14,8 @@ export const messageName = ({ title }: Pick<MarketingMessage, 'title'>) => title
 export const toPeople = (count: number) => (count === 1 ? 'לאדם אחד' : `ל-${peopleCount(count)}`);
 
 const peopleWait = (count: number) => `${peopleCount(count)} ${count === 1 ? 'מחכה' : 'מחכים'}`;
+
+export const messagesWaiting = (count: number) => (count === 1 ? 'הודעה אחת שמחכה לך' : `${count} הודעות שמחכות לך`);
 
 export const firstLine = ({ body }: Pick<MarketingMessage, 'body'>) => toPreviewBody(body.trim()).split('\n')[0];
 
@@ -38,7 +40,7 @@ export function listLine(message: MarketingMessage, state: Omit<SendingState, 'm
     case 'draft':
       return draftLine(message, now);
     case 'sending':
-      return `בשליחה: ${send!.counts.sent + send!.counts.trial} מתוך ${sendSize(send!)}`;
+      return `בשליחה: ${gotIt(send!)} מתוך ${sendSize(send!)}`;
     case 'stopped':
       return `השליחה נעצרה. ${peopleWait(send!.counts.waiting)}`;
     case 'sent': {
@@ -52,6 +54,26 @@ function draftLine({ statusNote, updatedAt }: MarketingMessage, now: Date): stri
   if (statusNote === NOT_SENT_NOTE) return 'לא הגיעה ל-Meta. אפשר לשלוח שוב';
   if (statusNote) return 'Meta לא קיבלה אותה. צריך לתקן';
   return `נשמרה ${formatWhen(updatedAt, now)}, עוד לא נשלחה לאישור`;
+}
+
+const gotIt = ({ counts }: CampaignRow) => counts.sent + counts.trial;
+
+export function sendingTitle(send: CampaignRow): string {
+  const part = `${gotIt(send)} מתוך ${sendSize(send)}`;
+  return send.dryRun ? `תרגול: ${part}` : `${part} כבר קיבלו`;
+}
+
+const STOPPED: Record<string, string> = {
+  [PAYMENT_NOTE]: 'Meta לא קיבלה את התשלום.',
+  [MANUAL_PAUSE_NOTE]: 'עצרת את השליחה.',
+};
+
+export const stoppedReason = ({ note }: Pick<CampaignRow, 'note'>) => STOPPED[note] ?? note;
+
+export function alreadyGotText({ dryRun, counts }: CampaignRow): string {
+  if (dryRun) return 'זה תרגול: אף אחד לא קיבל.';
+  if (counts.sent === 0) return 'עוד אף אחד לא קיבל.';
+  return counts.sent === 1 ? 'אדם אחד כבר קיבל, ולא יקבל שוב.' : `${counts.sent} אנשים כבר קיבלו, והם לא יקבלו שוב.`;
 }
 
 // Meta's codes for a rejection.

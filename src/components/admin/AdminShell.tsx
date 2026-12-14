@@ -6,6 +6,7 @@ import { isFocusedPath } from '@/lib/admin/path';
 import { AdminHeader } from './AdminHeader';
 import { AdminLogin } from './AdminLogin';
 import { AdminMenu } from './AdminMenu';
+import { AttentionProvider } from './AttentionProvider';
 import { OrdersProvider } from './orders/OrdersProvider';
 import { ERROR } from './styles';
 import { SignedOutContext } from './useLoaded';
@@ -54,8 +55,8 @@ function Frame({ onSignedOut, children }: { onSignedOut: () => void; children: R
 }
 
 // The frame of every admin page: one login, one menu, and one copy of the
-// orders for the pages and for the number on the menu. The API checks the
-// session on its own; this only decides what to show.
+// what the menu counts. The API checks the session on its own; this only decides
+// what to show.
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session>('checking');
 
@@ -82,7 +83,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       {session === 'in' && (
         <SignedOutContext value={signedOut}>
           <OrdersProvider>
-            <Frame onSignedOut={signedOut}>{children}</Frame>
+            <AttentionProvider>
+              <Frame onSignedOut={signedOut}>{children}</Frame>
+            </AttentionProvider>
           </OrdersProvider>
         </SignedOutContext>
       )}
