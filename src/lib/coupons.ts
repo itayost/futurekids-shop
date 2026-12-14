@@ -1,6 +1,7 @@
 import type { Product } from '@/types';
 import { computeBundleDiscount } from './bundle-discount';
 import { normalizeCartItems } from './cart-snapshot';
+import { israelDay } from './israel-time';
 import { isCouponExcluded } from './promo';
 import { SALE, isSaleActive } from './sale';
 
@@ -15,6 +16,7 @@ export interface Coupon {
   max_uses: number | null;
   used_count: number;
   active: boolean;
+  // Any moment of the last day it works.
   expires_at: string | null;
 }
 
@@ -40,7 +42,7 @@ export function parseCouponRow(row: Record<string, unknown>): Coupon {
     max_uses: row.max_uses == null ? null : Number(row.max_uses),
     used_count: Number(row.used_count),
     active: Boolean(row.active),
-    expires_at: row.expires_at == null ? null : String(row.expires_at),
+    expires_at: row.expires_at == null ? null : new Date(row.expires_at as string | Date).toISOString(),
   };
 }
 
@@ -79,14 +81,23 @@ const SALE_MESSAGE = `במבצע ${SALE.name} המחירים כבר כוללים
 
 const fail = (message: string): CouponValidation => ({ valid: false, discount: 0, code: null, message });
 
+// A coupon with an end date works until that day is over in Israel. The admin
+// picks a day, which is stored as a moment at its start, so days are compared
+// and not moments.
+export const isExpired = ({ expires_at }: Pick<Coupon, 'expires_at'>, now: Date) =>
+  expires_at !== null && israelDay(now) > israelDay(new Date(expires_at));
+
+export const isUsedUp = ({ max_uses, used_count }: Pick<Coupon, 'max_uses' | 'used_count'>) =>
+  max_uses !== null && used_count >= max_uses;
+
 // What is wrong with the code itself, whatever the cart holds; a usable
 // coupon comes back narrowed.
 function checkCouponCode(coupon: Coupon | null, now: Date): { coupon: Coupon } | { error: string } {
   if (isSaleActive(now.getTime())) return { error: SALE_MESSAGE };
   if (!coupon) return { error: 'קוד קופון לא תקין' };
   if (!coupon.active) return { error: 'הקופון אינו פעיל' };
-  if (coupon.expires_at && new Date(coupon.expires_at) <= now) return { error: 'תוקף הקופון פג' };
-  if (coupon.max_uses != null && coupon.used_count >= coupon.max_uses) return { error: 'הקופון מוצה' };
+  if (isExpired(coupon, now)) return { error: 'תוקף הקופון פג' };
+  if (isUsedUp(coupon)) return { error: 'הקופון מוצה' };
   return { coupon };
 }
 
