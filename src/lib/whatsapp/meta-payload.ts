@@ -95,11 +95,16 @@ export interface FailedDelivery {
   code: number | null;
 }
 
+/** The error_code column is int4: a code outside it could never be saved, and Meta would repeat the report. */
+const INT4_MIN = -2147483648;
+const INT4_MAX = 2147483647;
+
 function failureCode(status: UnknownRecord): number | null {
   if (!Array.isArray(status.errors) || status.errors.length === 0) return null;
   const first: unknown = status.errors[0];
   if (!isRecord(first)) return null;
-  return typeof first.code === 'number' && Number.isInteger(first.code) ? first.code : null;
+  const { code } = first;
+  return typeof code === 'number' && Number.isInteger(code) && code >= INT4_MIN && code <= INT4_MAX ? code : null;
 }
 
 function parseFailedStatus(raw: unknown, phoneNumberId: string): FailedDelivery[] {

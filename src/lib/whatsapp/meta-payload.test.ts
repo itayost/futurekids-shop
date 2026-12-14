@@ -209,7 +209,36 @@ describe('parseFailedDeliveries', () => {
     }
   });
 
-  it('does not disturb message parsing of the same body', () => {
-    expect(parseMetaWebhook(withStatuses([{ id: 'w', status: 'failed' }]))).toEqual([]);
+  it('a code outside the int4 range counts as null', () => {
+    const body = withStatuses([
+      { id: 'a', status: 'failed', errors: [{ code: 2147483648 }] },
+      { id: 'b', status: 'failed', errors: [{ code: -2147483649 }] },
+      { id: 'c', status: 'failed', errors: [{ code: 2147483647 }] },
+      { id: 'd', status: 'failed', errors: [{ code: -2147483648 }] },
+      { id: 'e', status: 'failed', errors: [{ code: 1e21 }] },
+    ]);
+    expect(parseFailedDeliveries(body).map((f) => f.code)).toEqual([null, null, 2147483647, -2147483648, null]);
+  });
+
+  it('malformed statuses beside a good one and a removal message in the same value drop neither', () => {
+    const body = {
+      object: 'whatsapp_business_account',
+      entry: [
+        {
+          changes: [
+            {
+              field: 'messages',
+              value: {
+                metadata: { phone_number_id: OWN_NUMBER_ID },
+                messages: [{ id: 'm1', from: '972501234567', type: 'text', text: { body: 'הסר' } }],
+                statuses: [null, 7, { status: 'failed' }, { id: 'good', status: 'failed', errors: [{ code: 131049 }] }],
+              },
+            },
+          ],
+        },
+      ],
+    };
+    expect(parseMetaWebhook(body).map((m) => m.text)).toEqual(['הסר']);
+    expect(parseFailedDeliveries(body)).toEqual([{ wamid: 'good', phoneNumberId: OWN_NUMBER_ID, code: 131049 }]);
   });
 });

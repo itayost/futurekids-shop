@@ -256,6 +256,41 @@ describe('WhatsApp webhook route', () => {
       expect(db.statements.filter((s) => s.text.includes('SELECT campaign_id, phone FROM campaign_recipients'))).toHaveLength(2);
     });
 
+    const mixedBody = {
+      object: 'whatsapp_business_account',
+      entry: [
+        {
+          changes: [
+            {
+              field: 'messages',
+              value: {
+                metadata: { phone_number_id: OWN_ID },
+                // The failed status comes first in the body on purpose: order in the body must not matter.
+                statuses: [{ id: 'wamid.a', status: 'failed', errors: [{ code: 131049 }] }],
+                messages: [{ id: 'w1', from: '972501234567', type: 'text', text: { body: 'הסר' } }],
+              },
+            },
+          ],
+        },
+      ],
+    };
+
+    it('POST handles inbound messages before failed deliveries', async () => {
+      db.sentRows = [{ campaign_id: 5, phone: '+972501234567' }];
+      expect((await post(mixedBody)).status).toBe(200);
+      const optOutAt = db.statements.findIndex((s) => s.text.includes('INSERT INTO wa_opt_outs'));
+      const recipientsAt = db.statements.findIndex((s) => s.text.includes('campaign_recipients'));
+      expect(optOutAt).toBeGreaterThanOrEqual(0);
+      expect(recipientsAt).toBeGreaterThan(optOutAt);
+    });
+
+    it('POST still writes a failed delivery when an inbound message of the same body fails, and answers 500', async () => {
+      db.failOptOut = true;
+      db.sentRows = [{ campaign_id: 5, phone: '+972501234567' }];
+      expect((await post(mixedBody)).status).toBe(500);
+      expect(failureWrites()).toHaveLength(1);
+    });
+
     it('POST ignores a failed delivery for another number and answers 200', async () => {
       expect((await post(failedStatus('wamid.abc', 131049, 'other-id'))).status).toBe(200);
       expect(db.statements).toHaveLength(0);

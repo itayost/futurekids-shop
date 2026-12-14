@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const fault = vi.hoisted(() => ({ failPauseOnce: false }));
+const fault = vi.hoisted(() => ({ failOnce: null as string | null }));
 
 vi.mock('@/lib/db', async () => {
   const helpers = await import('./campaigns.test-helpers');
   return {
     sql: (s: TemplateStringsArray, ...v: unknown[]) => {
-      if (fault.failPauseOnce && s.join('?').includes("SET status = 'paused'")) {
-        fault.failPauseOnce = false;
+      if (fault.failOnce !== null && s.join('?').includes(fault.failOnce)) {
+        fault.failOnce = null;
         return Promise.reject(new Error('db down'));
       }
       return helpers.sql(s, ...v);
@@ -32,13 +32,13 @@ import {
 const OWN = 'own-id';
 
 /** Starts a campaign and sends it to everyone, giving each person the message id `wamid.<phone>`. */
-async function sendToAll(name: string, phones: string[], dryRun = false) {
+async function sendToAll(name: string, phones: string[]) {
   const { claimNext, markSent } = await import('./campaigns');
   const m = await addMessage(name);
   await addPeople(...phones);
-  const id = await start(m, phones.length, dryRun);
+  const id = await start(m, phones.length);
   for (let i = 0; i < phones.length; i++) {
-    const claimed = (await claimNext(dryRun))!;
+    const claimed = (await claimNext(false))!;
     await markSent(claimed, 'wamid.' + claimed.phone);
   }
   return { id, m };
@@ -57,7 +57,7 @@ const blocked = async (phone: string) =>
 describe('Meta failed deliveries', () => {
   useCampaignDb();
   beforeEach(() => {
-    fault.failPauseOnce = false;
+    fault.failOnce = null;
     vi.restoreAllMocks();
     vi.spyOn(console, 'info').mockImplementation(() => {});
   });
@@ -158,7 +158,7 @@ describe('Meta failed deliveries', () => {
     expect(console.info).not.toHaveBeenCalled();
   });
 
-  it('a message of a trial campaign or one not in status sent is left alone', async () => {
+  it('a message that is not in status sent is left alone', async () => {
     const { id } = await sendToAll('wa_1', [A]);
     await sql`UPDATE campaign_recipients SET status = 'unknown' WHERE campaign_id = ${id}`;
     await handleFailedDelivery(failure(A, 131050), OWN);
@@ -178,7 +178,7 @@ describe('Meta failed deliveries', () => {
 
   it('when the pause fails, the same report arriving again still pauses and fails the person', async () => {
     const { id } = await sendToAll('wa_1', [A]);
-    fault.failPauseOnce = true;
+    fault.failOnce = "SET status = 'paused'";
     await expect(handleFailedDelivery(failure(A, 131042), OWN)).rejects.toThrow('db down');
     expect((await row(id, A)).status).toBe('sent');
     expect((await campaignOf(id)).status).toBe('sending');
@@ -186,6 +186,28 @@ describe('Meta failed deliveries', () => {
     await handleFailedDelivery(failure(A, 131042), OWN);
     expect((await row(id, A)).status).toBe('failed');
     expect((await campaignOf(id)).status).toBe('paused');
+  });
+
+  it('when the block fails, the same report arriving again blocks the number and fails the person', async () => {
+    const { id } = await sendToAll('wa_1', [A]);
+    fault.failOnce = 'INSERT INTO wa_opt_outs';
+    await expect(handleFailedDelivery(failure(A, 131050), OWN)).rejects.toThrow('db down');
+    expect((await row(id, A)).status).toBe('sent');
+    expect(await blocked(A)).toBe(false);
+
+    await handleFailedDelivery(failure(A, 131050), OWN);
+    expect(await blocked(A)).toBe(true);
+    expect((await row(id, A)).status).toBe('failed');
+  });
+
+  it('when the final write fails, the same report arriving again fails the person', async () => {
+    const { id } = await sendToAll('wa_1', [A]);
+    fault.failOnce = "SET status = 'failed'";
+    await expect(handleFailedDelivery(failure(A, 131049), OWN)).rejects.toThrow('db down');
+    expect((await row(id, A)).status).toBe('sent');
+
+    await handleFailedDelivery(failure(A, 131049), OWN);
+    expect(await row(id, A)).toMatchObject({ status: 'failed', error_code: 131049 });
   });
 
   it('findSentMessage finds only a row in status sent', async () => {
