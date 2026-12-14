@@ -25,6 +25,8 @@ export function anOrder(id: string, over: Partial<AdminOrder> = {}): AdminOrder 
     pickup_point_name: null,
     bundle_discount: null,
     bundle_name: null,
+    coupon_code: null,
+    coupon_discount: null,
     items: [{ id: `${id}-1`, productId: 'ai-book', productName: 'בינה מלאכותית לילדים', quantity: 1, price: 89 }],
     ...over,
   };

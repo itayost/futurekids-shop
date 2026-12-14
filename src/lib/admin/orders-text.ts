@@ -14,17 +14,19 @@ function israeliDay(date: Date): { year: string; label: string } {
 
 const sameDay = (a: Date, b: Date) => dayParts.format(a) === dayParts.format(b);
 
-// "היום, 11:41", "אתמול, 21:05", "2.12", "30.12.2025".
-export function formatWhen(iso: string | null, now: Date, { hour = true } = {}): string {
+// "היום, 11:41", "אתמול, 21:05", "2.12", "30.12.2025". The hour matters for
+// the last two days; `hour` keeps it always or drops it.
+export function formatWhen(iso: string | null, now: Date, hour: 'recent' | 'always' | 'never' = 'recent'): string {
   const date = new Date(iso ?? NaN);
   if (Number.isNaN(date.getTime())) return '';
 
-  const time = hour ? `, ${hourOf.format(date)}` : '';
+  const time = hour === 'never' ? '' : `, ${hourOf.format(date)}`;
   if (sameDay(date, now)) return `היום${time}`;
   if (sameDay(date, new Date(now.getTime() - DAY_MS))) return `אתמול${time}`;
 
   const { year, label } = israeliDay(date);
-  return year === israeliDay(now).year ? label : `${label}.${year}`;
+  const day = year === israeliDay(now).year ? label : `${label}.${year}`;
+  return hour === 'always' ? `${day}${time}` : day;
 }
 
 // The states as the owner picks them when changing an order by hand.
@@ -37,7 +39,7 @@ export const STATUS_NAMES: Record<OrderStatus, string> = {
 };
 
 export function statusLabel({ status, shipped_at }: Pick<AdminOrder, 'status' | 'shipped_at'>, now: Date): string {
-  const sentOn = status === 'SHIPPED' ? formatWhen(shipped_at, now, { hour: false }) : '';
+  const sentOn = status === 'SHIPPED' ? formatWhen(shipped_at, now, 'never') : '';
   return sentOn ? `${STATUS_NAMES.SHIPPED} ${sentOn}` : STATUS_NAMES[status];
 }
 
@@ -66,13 +68,20 @@ export function itemsText(items: { productName: string; quantity: number }[]): s
     .join(', ');
 }
 
-export function shippingText({
-  shipping_method,
+const WAYS: Record<string, string> = { delivery: 'עד הבית', 'pickup-point': 'נקודת חלוקה' };
+
+export const shippingText = ({ shipping_method, city }: Pick<AdminOrder, 'shipping_method' | 'city'>) =>
+  [WAYS[shipping_method ?? ''] ?? 'בלי דרך משלוח', city].filter(Boolean).join(', ');
+
+// Where the parcel goes. The checkout writes a pickup point's name into the
+// address, older orders may not have it there.
+export function placeText({
+  address,
   city,
-  pickup_point_name,
-}: Pick<AdminOrder, 'shipping_method' | 'city' | 'pickup_point_name'>): string {
-  if (shipping_method === 'pickup-point') return ['נקודת חלוקה', pickup_point_name].filter(Boolean).join(', ');
-  return [shipping_method === 'delivery' ? 'עד הבית' : 'בלי דרך משלוח', city].filter(Boolean).join(', ');
+  pickup_point_name: point,
+}: Pick<AdminOrder, 'address' | 'city' | 'pickup_point_name'>): string {
+  const missing = point && !address?.includes(point) ? point : null;
+  return [missing, address, city].filter(Boolean).join(', ') || 'אין כתובת רשומה';
 }
 
 export function formatMoney(amount: number | string | null): string {

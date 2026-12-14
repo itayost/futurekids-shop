@@ -52,6 +52,8 @@ export async function GET() {
         o.pickup_point_name,
         o.bundle_discount,
         o.bundle_name,
+        o.coupon_code,
+        o.coupon_discount,
         COALESCE(
           json_agg(
             json_build_object(

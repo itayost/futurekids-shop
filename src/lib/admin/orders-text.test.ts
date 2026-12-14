@@ -6,6 +6,7 @@ import {
   formatWhen,
   itemsText,
   ordersCount,
+  placeText,
   queueText,
   shippingText,
   statusLabel,
@@ -27,8 +28,9 @@ describe('formatWhen', () => {
     expect(formatWhen('2025-12-30T09:00:00.000Z', NOW)).toBe('30.12.2025');
   });
 
-  test('can leave the hour out', () => {
-    expect(formatWhen('2026-12-14T09:41:00.000Z', NOW, { hour: false })).toBe('היום');
+  test('can leave the hour out, or keep it on an old date', () => {
+    expect(formatWhen('2026-12-14T09:41:00.000Z', NOW, 'never')).toBe('היום');
+    expect(formatWhen('2026-12-02T09:00:00.000Z', NOW, 'always')).toBe('2.12, 11:00');
   });
 
   test('returns nothing for a missing or broken date', () => {
@@ -73,13 +75,24 @@ test('itemsText lists titles and counts copies', () => {
   expect(itemsText([])).toBe('אין פריטים רשומים');
 });
 
-describe('shippingText', () => {
-  const base = { shipping_method: 'delivery', city: 'רמת גן', pickup_point_name: null };
-  test('names the way and the place', () => {
-    expect(shippingText(base)).toBe('עד הבית, רמת גן');
-    expect(shippingText({ ...base, shipping_method: 'pickup-point', pickup_point_name: 'סופר הדוגמה, חיפה' })).toBe('נקודת חלוקה, סופר הדוגמה, חיפה');
-    expect(shippingText({ ...base, shipping_method: 'pickup-point' })).toBe('נקודת חלוקה');
-    expect(shippingText({ ...base, shipping_method: null })).toBe('בלי דרך משלוח, רמת גן');
+test('shippingText names the way and the city', () => {
+  expect(shippingText({ shipping_method: 'delivery', city: 'רמת גן' })).toBe('עד הבית, רמת גן');
+  expect(shippingText({ shipping_method: 'pickup-point', city: 'חיפה' })).toBe('נקודת חלוקה, חיפה');
+  expect(shippingText({ shipping_method: null, city: '' })).toBe('בלי דרך משלוח');
+});
+
+describe('placeText', () => {
+  const home = { shipping_method: 'delivery', address: 'רחוב הדוגמה 1', city: 'רמת גן', pickup_point_name: null };
+  test('gives the full address', () => {
+    expect(placeText(home)).toBe('רחוב הדוגמה 1, רמת גן');
+  });
+  test('names the pickup point once', () => {
+    const point = { ...home, shipping_method: 'pickup-point', city: 'חיפה', pickup_point_name: 'סופר הדוגמה' };
+    expect(placeText({ ...point, address: 'סופר הדוגמה - הרצל 5' })).toBe('סופר הדוגמה - הרצל 5, חיפה');
+    expect(placeText({ ...point, address: 'הרצל 5' })).toBe('סופר הדוגמה, הרצל 5, חיפה');
+  });
+  test('says when there is no address', () => {
+    expect(placeText({ ...home, address: '', city: '' })).toBe('אין כתובת רשומה');
   });
 });
 

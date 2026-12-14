@@ -34,6 +34,8 @@ export interface AdminOrder {
   pickup_point_name: string | null;
   bundle_discount: number | string | null;
   bundle_name: string | null;
+  coupon_code: string | null;
+  coupon_discount: number | string | null;
   items: AdminOrderItem[];
 }
 
