@@ -46,7 +46,9 @@ export default function ClubPage() {
               onChange={(next) => setView({ ...view, filter: next })}
             />
           )}
-          <ExportButton people={people} className="ms-auto hidden md:inline-flex" />
+          <div className="ms-auto hidden md:block">
+            <ExportButton people={people} />
+          </div>
         </div>
         {isSearching ? (
           <Found people={people} query={query} now={now} onClear={() => setView({ ...view, query: '' })} />
@@ -64,7 +66,9 @@ export default function ClubPage() {
             )}
           </>
         )}
-        <ExportButton people={people} className="md:hidden" />
+        <div className="grid md:hidden">
+          <ExportButton people={people} />
+        </div>
       </>
     );
   };

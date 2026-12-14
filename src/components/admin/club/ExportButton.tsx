@@ -10,10 +10,10 @@ const toRow = ({ email, name, joinedAt, removed }: Person) =>
   email ? [{ email, first_name: name || null, created_at: joinedAt, unsubscribed_at: removed?.at ?? null }] : [];
 
 // Everyone with an email, whatever the list shows right now.
-export function ExportButton({ people, className }: { people: Person[]; className: string }) {
+export function ExportButton({ people }: { people: Person[] }) {
   const save = () => saveFile(new Blob([buildMembersCsv(people.flatMap(toRow))], { type: 'text/csv;charset=utf-8' }), 'club-members.csv');
   return (
-    <button type="button" onClick={save} className={`${SECOND} ${className}`}>
+    <button type="button" onClick={save} className={SECOND}>
       <Download aria-hidden className="h-5 w-5" />
       להוריד את הרשימה לאקסל
     </button>

@@ -2,7 +2,7 @@
 
 import { couponState, type CouponState } from '@/lib/admin/coupons';
 import { isExpired, type Coupon } from '@/lib/coupons';
-import { ERROR, SHEET } from '../styles';
+import { ERROR } from '../styles';
 import { useAction } from '../useAction';
 import { CouponSwitch } from './CouponSwitch';
 import { useCoupons } from './CouponsProvider';
@@ -29,7 +29,7 @@ export function CouponStatus({ coupon, now }: { coupon: Coupon; now: Date }) {
           השינוי לא נשמר. כדאי לנסות שוב.
         </p>
       )}
-      <div className={`${SHEET} flex items-center gap-3 px-3.5 py-2`}>
+      <div className="flex items-center gap-3 rounded-[14px] border-2 border-ink bg-white px-3.5 py-2">
         <div className="min-w-0 flex-1 py-1.5">
           <p className="text-[17px] font-black leading-snug text-ink-strong">{TITLE[state]}</p>
           <p className="text-[15px] leading-normal">{explain(coupon, state, now)}</p>
