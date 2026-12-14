@@ -21,7 +21,7 @@ function phonesOfEmail(normalized: string) {
  *
  * The email suppression runs first so it lands even if a WhatsApp statement
  * fails. Errors propagate so the caller can be retried; every statement is
- * idempotent.
+ * idempotent. A repeat keeps the date of the first removal.
  */
 export async function unsubscribeEmailFromClub(email: string): Promise<void> {
   const normalized = email.trim().toLowerCase();
@@ -29,7 +29,7 @@ export async function unsubscribeEmailFromClub(email: string): Promise<void> {
   await sql`
     INSERT INTO club_members (email, unsubscribed_at)
     VALUES (${normalized}, NOW())
-    ON CONFLICT (email) DO UPDATE SET unsubscribed_at = NOW()
+    ON CONFLICT (email) DO UPDATE SET unsubscribed_at = COALESCE(club_members.unsubscribed_at, NOW())
   `;
   await sql`DELETE FROM member_carts WHERE email = ${normalized}`;
 

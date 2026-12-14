@@ -12,7 +12,7 @@ describe('buildMembersCsv', () => {
   test('starts with a BOM and a Hebrew header row', () => {
     const csv = buildMembersCsv([]);
     expect(csv.startsWith('﻿')).toBe(true);
-    expect(csv).toContain('אימייל,שם פרטי,תאריך הצטרפות,סטטוס');
+    expect(csv).toContain('אימייל,שם,תאריך הצטרפות,סטטוס');
   });
 
   test('maps status and empty first name', () => {
@@ -24,6 +24,11 @@ describe('buildMembersCsv', () => {
     expect(csv).toContain('פעיל');
     expect(csv).toContain('gone@example.com,,');
     expect(csv).toContain('הוסר');
+  });
+
+  test('leaves the joining date of someone who never joined empty', () => {
+    const csv = buildMembersCsv([{ ...BASE, first_name: null, created_at: null, unsubscribed_at: '2026-07-30T13:00:00Z' }]);
+    expect(csv).toContain('user@example.com,,,הוסר');
   });
 
   test('escapes commas, quotes and newlines per RFC 4180', () => {

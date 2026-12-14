@@ -4,6 +4,9 @@ import { isAdmin } from '@/lib/admin-auth';
 import { convertCartSequencesForOrder, stopCartSequencesForOrder } from '@/lib/cart-sequence/convert';
 import { describeError } from '@/lib/cart-sequence/redact';
 
+const STATUSES = ['PENDING', 'PAID', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
+const MAX_ORDERS_PER_UPDATE = 500;
+
 interface OrderItem {
   productId: string;
   name: string;
@@ -41,12 +44,16 @@ export async function GET() {
         o.total,
         o.created_at,
         o.paid_at,
+        o.shipped_at,
+        o.exported_at,
         o.shipping_method,
         o.shipping_cost,
         o.pickup_point_code,
         o.pickup_point_name,
         o.bundle_discount,
         o.bundle_name,
+        o.coupon_code,
+        o.coupon_discount,
         COALESCE(
           json_agg(
             json_build_object(
@@ -75,57 +82,74 @@ export async function GET() {
   }
 }
 
-// Update order status
+interface StatusUpdate {
+  ids: string[];
+  status: string;
+  // Change only orders that are still in this status.
+  from: string | null;
+}
+
+function parseStatusUpdate(body: unknown): StatusUpdate | null {
+  const { orderId, orderIds, status, from } = (body ?? {}) as Record<string, unknown>;
+  const ids = orderIds ?? [orderId];
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_ORDERS_PER_UPDATE) return null;
+  if (!ids.every((id): id is string => typeof id === 'string' && id !== '')) return null;
+  if (typeof status !== 'string' || !STATUSES.includes(status)) return null;
+  if (from !== undefined && (typeof from !== 'string' || !STATUSES.includes(from))) return null;
+  return { ids, status, from: from ?? null };
+}
+
+// The status change already succeeded; a reminder update failure must not
+// report it as failed.
+async function updateReminders(ids: string[], status: string): Promise<void> {
+  const isPaid = status === 'PAID' || status === 'SHIPPED' || status === 'DELIVERED';
+  if (!isPaid && status !== 'CANCELLED') return;
+
+  const update = isPaid ? convertCartSequencesForOrder : stopCartSequencesForOrder;
+  const results = await Promise.allSettled(ids.map((id) => update(id)));
+  for (const result of results) {
+    if (result.status === 'rejected') {
+      console.error('WhatsApp reminder stop failed (admin status):', describeError(result.reason));
+    }
+  }
+}
+
+// Update the status of one order or of several. The customer is not messaged.
 export async function PATCH(request: NextRequest) {
   try {
     if (!(await isAdmin())) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { orderId, status } = await request.json();
-
-    if (!orderId || !status) {
-      return NextResponse.json(
-        { error: 'Missing orderId or status' },
-        { status: 400 }
-      );
+    const update = parseStatusUpdate(await request.json().catch(() => null));
+    if (!update) {
+      return NextResponse.json({ error: 'Invalid order ids or status' }, { status: 400 });
     }
+    const { ids, status, from } = update;
 
-    const validStatuses = ['PENDING', 'PAID', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
-    if (!validStatuses.includes(status)) {
-      return NextResponse.json(
-        { error: 'Invalid status' },
-        { status: 400 }
-      );
-    }
-
-    const result = await sql`
+    // The sent date is set once, kept on delivery, and dropped when the order
+    // goes back to a state before shipping. An order that leaves the shipping
+    // flow forgets its Chita file too: if it returns, it needs a new one.
+    const orders = await sql`
       UPDATE orders
-      SET status = ${status}
-      WHERE id = ${orderId}
-      RETURNING id, status
+      SET status = ${status},
+          shipped_at = CASE
+            WHEN ${status === 'SHIPPED'}::boolean THEN COALESCE(shipped_at, NOW())
+            WHEN ${status === 'DELIVERED'}::boolean THEN shipped_at
+          END,
+          exported_at = CASE WHEN ${status !== 'CANCELLED' && status !== 'PENDING'}::boolean THEN exported_at END
+      WHERE id = ANY(${ids})
+        AND (${from}::text IS NULL OR status = ${from})
+      RETURNING id, status, shipped_at
     `;
 
-    if (result.length === 0) {
-      return NextResponse.json(
-        { error: 'Order not found' },
-        { status: 404 }
-      );
+    if (orders.length === 0) {
+      return NextResponse.json({ error: 'Order not found' }, { status: 404 });
     }
 
-    // The status change already succeeded; a reminder update failure must not
-    // report it as failed.
-    try {
-      if (status === 'PAID' || status === 'SHIPPED' || status === 'DELIVERED') {
-        await convertCartSequencesForOrder(orderId);
-      } else if (status === 'CANCELLED') {
-        await stopCartSequencesForOrder(orderId);
-      }
-    } catch (err) {
-      console.error('WhatsApp reminder stop failed (admin status):', describeError(err));
-    }
+    await updateReminders(orders.map((order) => String(order.id)), status);
 
-    return NextResponse.json({ success: true, order: result[0] });
+    return NextResponse.json({ success: true, orders });
   } catch (error) {
     console.error('Error updating order:', error);
     return NextResponse.json(

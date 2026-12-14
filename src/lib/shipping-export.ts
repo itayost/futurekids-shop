@@ -125,21 +125,28 @@ export interface ChitaCsvOptions {
   getProduct?: PreorderLookup;
 }
 
+// The orders a file holds. An order holding a pre-order book ships whole, as
+// one parcel, once the book is released and its catalog entry drops `preorder`,
+// or when the admin asks for pre-orders explicitly.
+export function exportableOrders(
+  orders: ExportOrder[],
+  { includePreorders = false, getProduct = getProductById }: ChitaCsvOptions = {}
+): ExportOrder[] {
+  if (includePreorders) return orders;
+  return orders.filter(
+    (order) => classifyOrderShipping((order.items || []).map((item) => item.productId), getProduct) === 'regular'
+  );
+}
+
 export function buildChitaCsv(
   orders: ExportOrder[],
   type: 'delivery' | 'pickup-point',
   pointsByCode: Map<string, PickupPoint>,
-  { includePreorders = false, getProduct = getProductById }: ChitaCsvOptions = {}
+  options: ChitaCsvOptions = {}
 ): string {
   const rows: string[] = [HEADER];
 
-  for (const order of orders) {
-    // An order holding a pre-order book ships whole, as one parcel, once the
-    // book is released and its catalog entry drops `preorder`, or when the
-    // admin asks for pre-orders explicitly.
-    const shipping = classifyOrderShipping((order.items || []).map((item) => item.productId), getProduct);
-    if (shipping !== 'regular' && !includePreorders) continue;
-
+  for (const order of exportableOrders(orders, options)) {
     const name = `${order.first_name} ${order.last_name}`.trim();
     let cityName = '';
     let streetName = '';

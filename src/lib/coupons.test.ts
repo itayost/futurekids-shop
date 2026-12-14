@@ -32,6 +32,13 @@ describe('parseCouponRow', () => {
     expect(c.min_subtotal).toBe(150);
     expect(c.used_count).toBe(3);
   });
+
+  it('writes the end date the same way for a date object and for text', () => {
+    const row = { id: 'abc', code: 'A', discount_type: 'fixed', discount_value: 1, used_count: 0, active: true };
+    const iso = '2026-12-31T00:00:00.000Z';
+    expect(parseCouponRow({ ...row, expires_at: new Date(iso) }).expires_at).toBe(iso);
+    expect(parseCouponRow({ ...row, expires_at: '2026-12-31T00:00:00Z' }).expires_at).toBe(iso);
+  });
 });
 
 describe('computeCouponDiscount', () => {
@@ -61,6 +68,15 @@ describe('validateCoupon', () => {
     expect(validateCoupon({ ...base, active: false }, 315, 0, now).valid).toBe(false));
   it('rejects expired', () =>
     expect(validateCoupon({ ...base, expires_at: '2026-07-14T00:00:00Z' }, 315, 0, now).valid).toBe(false));
+  // The admin picks a day, stored as midnight UTC at its start. The coupon
+  // works until that day ends in Israel.
+  it.each([
+    ['winter', '2026-12-31T00:00:00Z', '2026-12-31T21:59:00Z', '2026-12-31T22:00:00Z'],
+    ['summer', '2026-08-31T00:00:00Z', '2026-08-31T20:59:00Z', '2026-08-31T21:00:00Z'],
+  ])('lasts through the end date in Israel, in %s', (_season, expires_at, lastMinute, midnight) => {
+    expect(validateCoupon({ ...base, expires_at }, 315, 0, new Date(lastMinute)).valid).toBe(true);
+    expect(validateCoupon({ ...base, expires_at }, 315, 0, new Date(midnight)).message).toBe('תוקף הקופון פג');
+  });
   it('rejects when used up', () =>
     expect(validateCoupon({ ...base, max_uses: 5, used_count: 5 }, 315, 0, now).valid).toBe(false));
   it('rejects below minimum', () =>
