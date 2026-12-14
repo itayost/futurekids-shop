@@ -258,20 +258,71 @@ export async function findSentMessage(wamid: string): Promise<{ campaignId: numb
   return { campaignId: Number(rows[0].campaign_id), phone: rows[0].phone as string };
 }
 
+/** The person a late report was about, and what became of them. */
+export interface UndeliveredPerson {
+  campaignId: number;
+  phone: string;
+  status: 'queued' | 'failed';
+}
+
+function undeliveredPerson(rows: Record<string, unknown>[]): UndeliveredPerson | null {
+  if (rows.length === 0) return null;
+  const [row] = rows;
+  return {
+    campaignId: Number(row.campaign_id),
+    phone: row.phone as string,
+    status: row.status as UndeliveredPerson['status'],
+  };
+}
+
+const undeliveredNote = (code: number | null): string =>
+  code === null ? 'Meta דיווחה שההודעה לא נמסרה.' : `Meta דיווחה שההודעה לא נמסרה (קוד ${code}).`;
+
 /**
  * Meta reported, after accepting it, that the message was not delivered. Only a
  * row still in status sent changes, so a repeated report changes nothing.
  */
-export async function failSentMessage(
-  wamid: string,
-  code: number | null,
-): Promise<{ campaignId: number; phone: string } | null> {
-  const note = code === null ? 'Meta דיווחה שההודעה לא נמסרה.' : `Meta דיווחה שההודעה לא נמסרה (קוד ${code}).`;
-  const rows = await sql`
+export async function failSentMessage(wamid: string, code: number | null): Promise<UndeliveredPerson | null> {
+  return undeliveredPerson(await sql`
     UPDATE campaign_recipients
-    SET status = 'failed', error_code = ${code}::int, last_error = ${note}
+    SET status = 'failed', error_code = ${code}::int, last_error = ${undeliveredNote(code)}
     WHERE whatsapp_message_id = ${wamid} AND status = 'sent'
-    RETURNING campaign_id, phone`;
-  if (rows.length === 0) return null;
-  return { campaignId: Number(rows[0].campaign_id), phone: rows[0].phone as string };
+    RETURNING campaign_id, phone, status`);
+}
+
+/**
+ * The same report, when the reason is the account (no payment method, a lock):
+ * nobody can be reached, so the campaign pauses with `note`, and the person waits
+ * in it again, or is failed after MAX_ATTEMPTS claims. A finished campaign opens
+ * again for this. It stays finished, and the person is failed, when another
+ * campaign of the same message and mode is open: the index allows one.
+ *
+ * One statement, pause first. The campaign and the person change together or not
+ * at all: nobody is left waiting in a finished campaign, and after a failed write
+ * Meta's repeated report does the whole job. Only a row in status sent counts, as
+ * above: the old message id stays on a person who waits or is being sent to again.
+ */
+export async function pauseAndRequeueSent(
+  wamid: string,
+  code: number,
+  note: string,
+): Promise<UndeliveredPerson | null> {
+  return undeliveredPerson(await sql`
+    WITH held AS (
+      UPDATE campaigns c SET status = 'paused', note = ${note}, finished_at = NULL
+      FROM campaign_recipients s
+      WHERE s.whatsapp_message_id = ${wamid} AND s.status = 'sent' AND c.id = s.campaign_id
+        AND (c.status <> 'done' OR NOT EXISTS (
+          SELECT 1 FROM campaigns other
+          WHERE other.template_id = c.template_id AND other.dry_run = c.dry_run
+            AND other.id <> c.id AND other.status <> 'done'))
+      RETURNING c.id
+    )
+    UPDATE campaign_recipients r
+    SET status = CASE WHEN EXISTS (SELECT 1 FROM held) AND r.attempts < ${MAX_ATTEMPTS}::int
+                      THEN 'queued' ELSE 'failed' END,
+        sent_at = CASE WHEN EXISTS (SELECT 1 FROM held) THEN NULL ELSE r.sent_at END,
+        error_code = ${code}::int, last_error = ${undeliveredNote(code)}
+    WHERE r.whatsapp_message_id = ${wamid} AND r.status = 'sent'
+    RETURNING r.campaign_id, r.phone, r.status`);
 }

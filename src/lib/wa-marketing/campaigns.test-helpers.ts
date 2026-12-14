@@ -63,3 +63,16 @@ export async function start(messageId: number, count: number, dryRun = false): P
   if (id === null) throw new Error('test setup: campaign was not created');
   return id;
 }
+
+/** Starts a real campaign and sends it to everyone; each person's message id is `wamid.<phone>`. */
+export async function sendToAll(name: string, phones: string[]): Promise<{ id: number; m: number }> {
+  const { claimNext, markSent } = await import('./campaigns');
+  const m = await addMessage(name);
+  await addPeople(...phones);
+  const id = await start(m, phones.length);
+  for (let i = 0; i < phones.length; i++) {
+    const claimed = (await claimNext(false))!;
+    await markSent(claimed, 'wamid.' + claimed.phone);
+  }
+  return { id, m };
+}

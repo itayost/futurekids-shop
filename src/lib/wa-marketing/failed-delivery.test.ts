@@ -15,34 +15,12 @@ vi.mock('@/lib/db', async () => {
   };
 });
 
+import { wamidRef } from '@/lib/whatsapp/log-ref';
 import { failSentMessage, findSentMessage } from './campaigns';
 import { handleFailedDelivery } from './failed-delivery';
-import {
-  A,
-  B,
-  addMessage,
-  addPeople,
-  optOut,
-  row,
-  sql,
-  start,
-  useCampaignDb,
-} from './campaigns.test-helpers';
+import { A, B, optOut, row, sendToAll, sql, start, useCampaignDb } from './campaigns.test-helpers';
 
 const OWN = 'own-id';
-
-/** Starts a campaign and sends it to everyone, giving each person the message id `wamid.<phone>`. */
-async function sendToAll(name: string, phones: string[]) {
-  const { claimNext, markSent } = await import('./campaigns');
-  const m = await addMessage(name);
-  await addPeople(...phones);
-  const id = await start(m, phones.length);
-  for (let i = 0; i < phones.length; i++) {
-    const claimed = (await claimNext(false))!;
-    await markSent(claimed, 'wamid.' + claimed.phone);
-  }
-  return { id, m };
-}
 
 const failure = (phone: string, code: number | null, phoneNumberId = OWN) => ({
   wamid: 'wamid.' + phone,
@@ -54,12 +32,14 @@ const campaignOf = async (id: number) => (await sql`SELECT status, note FROM cam
 const blocked = async (phone: string) =>
   (await sql`SELECT 1 FROM wa_opt_outs WHERE phone = ${phone}`).length > 0;
 
+// Payment and account codes put the person back in the queue: failed-delivery.account.test.ts.
 describe('Meta failed deliveries', () => {
   useCampaignDb();
   beforeEach(() => {
     fault.failOnce = null;
     vi.restoreAllMocks();
     vi.spyOn(console, 'info').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
 
   it('131049 turns the person from sent to failed, with the code and the note', async () => {
@@ -114,21 +94,6 @@ describe('Meta failed deliveries', () => {
     expect((await campaignOf(id)).status).toBe('sending');
   });
 
-  it('131042 also pauses the campaign, with the payment note', async () => {
-    const { pauseNote } = await import('./failures');
-    const { id } = await sendToAll('wa_1', [A]);
-    await handleFailedDelivery(failure(A, 131042), OWN);
-    expect((await row(id, A)).status).toBe('failed');
-    expect(await campaignOf(id)).toEqual({ status: 'paused', note: pauseNote(131042) });
-  });
-
-  it('any account-kind code pauses the campaign, not only 131042', async () => {
-    const { pauseNote } = await import('./failures');
-    const { id } = await sendToAll('wa_1', [A]);
-    await handleFailedDelivery(failure(A, 131031), OWN);
-    expect(await campaignOf(id)).toEqual({ status: 'paused', note: pauseNote(131031) });
-  });
-
   it('a retry-later code marks the person failed and pauses nothing', async () => {
     const { id } = await sendToAll('wa_1', [A]);
     await handleFailedDelivery(failure(A, 131056), OWN);
@@ -136,26 +101,41 @@ describe('Meta failed deliveries', () => {
     expect((await campaignOf(id)).status).toBe('sending');
   });
 
-  it('a finished or paused campaign keeps its state when a late account failure arrives', async () => {
-    const { id } = await sendToAll('wa_1', [A, B]);
-    await sql`UPDATE campaigns SET status = 'done', note = 'kept' WHERE id = ${id}`;
-    await handleFailedDelivery(failure(A, 131042), OWN);
-    expect(await campaignOf(id)).toEqual({ status: 'done', note: 'kept' });
-    expect((await row(id, A)).status).toBe('failed');
-
-    await sql`UPDATE campaigns SET status = 'paused', note = 'by hand' WHERE id = ${id}`;
-    await handleFailedDelivery(failure(B, 131042), OWN);
-    expect(await campaignOf(id)).toEqual({ status: 'paused', note: 'by hand' });
-  });
-
-  it('a report for another number, or for a message that is not a campaign, changes nothing', async () => {
+  it('a report for another number changes nothing and is not logged', async () => {
     const { id } = await sendToAll('wa_1', [A]);
     await handleFailedDelivery(failure(A, 131050, 'other-id'), OWN);
-    await handleFailedDelivery({ wamid: 'wamid.cart-reminder', phoneNumberId: OWN, code: 131050 }, OWN);
     expect((await row(id, A)).status).toBe('sent');
     expect(await blocked(A)).toBe(false);
-    expect((await sql`SELECT count(*) AS n FROM wa_opt_outs`)[0].n).toBe(0);
     expect(console.info).not.toHaveBeenCalled();
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it.each([131050, 131049, 131042, null])(
+    'a report with code %s for a message that is no campaign message changes nothing and leaves one line',
+    async (code) => {
+      const { id } = await sendToAll('wa_1', [A]);
+      const wamid = 'wamid.cart-reminder' + A;
+      await handleFailedDelivery({ wamid, phoneNumberId: OWN, code }, OWN);
+      expect((await row(id, A)).status).toBe('sent');
+      expect((await campaignOf(id)).status).toBe('sending');
+      expect(await sql`SELECT phone FROM wa_opt_outs`).toEqual([]);
+      expect(console.info).not.toHaveBeenCalled();
+      const lines = vi.mocked(console.warn).mock.calls.map((c) => c.join(' '));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain(String(code ?? 'none'));
+      expect(lines[0]).toContain(wamidRef(wamid));
+      expect(lines[0]).not.toContain(wamid);
+      expect(lines[0]).not.toContain(A);
+    },
+  );
+
+  it('a report that was already handled leaves one line too', async () => {
+    await sendToAll('wa_1', [A]);
+    await handleFailedDelivery(failure(A, 131049), OWN);
+    expect(console.warn).not.toHaveBeenCalled();
+    await handleFailedDelivery(failure(A, 131049), OWN);
+    expect(console.info).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledTimes(1);
   });
 
   it('a message that is not in status sent is left alone', async () => {
@@ -168,24 +148,11 @@ describe('Meta failed deliveries', () => {
 
   it('the same report twice changes nothing the second time', async () => {
     const { id } = await sendToAll('wa_1', [A]);
-    await handleFailedDelivery(failure(A, 131042), OWN);
-    await sql`UPDATE campaigns SET status = 'sending', note = '' WHERE id = ${id}`;
-    await handleFailedDelivery(failure(A, 131042), OWN);
-    expect(await campaignOf(id)).toEqual({ status: 'sending', note: '' });
-    expect(await failSentMessage('wamid.' + A, 131042)).toBeNull();
-    expect(console.info).toHaveBeenCalledTimes(1);
-  });
-
-  it('when the pause fails, the same report arriving again still pauses and fails the person', async () => {
-    const { id } = await sendToAll('wa_1', [A]);
-    fault.failOnce = "SET status = 'paused'";
-    await expect(handleFailedDelivery(failure(A, 131042), OWN)).rejects.toThrow('db down');
-    expect((await row(id, A)).status).toBe('sent');
-    expect((await campaignOf(id)).status).toBe('sending');
-
-    await handleFailedDelivery(failure(A, 131042), OWN);
-    expect((await row(id, A)).status).toBe('failed');
-    expect((await campaignOf(id)).status).toBe('paused');
+    await handleFailedDelivery(failure(A, 131049), OWN);
+    const before = await row(id, A);
+    await handleFailedDelivery(failure(A, 131026), OWN);
+    expect(await row(id, A)).toEqual(before);
+    expect(await failSentMessage('wamid.' + A, 131026)).toBeNull();
   });
 
   it('when the block fails, the same report arriving again blocks the number and fails the person', async () => {
