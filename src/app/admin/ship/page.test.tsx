@@ -98,6 +98,22 @@ describe('the shipping steps', () => {
     expect(server.changes()[0].body).toEqual({ type: 'delivery', again: true, preorders: false });
   });
 
+  it('counts only the last file, and still marks an order left from an earlier one', async () => {
+    open([{ ...dana, exported_at: IN_FILE }, { ...michal, exported_at: '2026-12-01T09:00:00.000Z' }]);
+    expect(await screen.findByText(/יש בו הזמנה אחת/)).toBeTruthy();
+    expect(await button('לסמן 2 הזמנות כנשלחו')).toBeTruthy();
+  });
+
+  it('finds the file again when the download broke after it was recorded', async () => {
+    const server = open([dana]);
+    const create = await button('עד הבית, הזמנה אחת');
+    server.failNext = { path: '/api/admin/orders/export', method: 'POST', status: 500 };
+    server.orders = [{ ...dana, exported_at: IN_FILE }];
+    fireEvent.click(create);
+    expect((await screen.findByRole('alert')).textContent).toContain('הקובץ לא ירד');
+    expect(await button('להוריד שוב')).toBeTruthy();
+  });
+
   it('tells the truth when an order was cancelled in the meantime', async () => {
     const server = open([{ ...dana, exported_at: IN_FILE }, { ...michal, exported_at: IN_FILE }]);
     await button('לסמן 2 הזמנות כנשלחו');

@@ -16,7 +16,7 @@ import { customerName, type AdminOrder, type OrderStatus } from '@/lib/admin/ord
 
 const BACK = { href: '/admin', label: 'להזמנות' };
 
-function Order({ order }: { order: AdminOrder }) {
+function Order({ order, onDeleted }: { order: AdminOrder; onDeleted: () => void }) {
   const { now, changeStatus, removeOrder, setNotice } = useOrders();
   const { busy, failed, run } = useAction();
   // The order left its status in another tab before this one changed it.
@@ -32,6 +32,7 @@ function Order({ order }: { order: AdminOrder }) {
   const remove = () =>
     run(async () => {
       await removeOrder(order.id);
+      onDeleted();
       setNotice({ text: `ההזמנה של ${customerName(order)} נמחקה` });
       router.push(BACK.href);
     });
@@ -60,19 +61,22 @@ function Order({ order }: { order: AdminOrder }) {
 export default function OrderPage() {
   const { id } = useParams<{ id: string }>();
   const { orders, setNotice } = useOrders();
+  // Holds the title while the list opens.
+  const [isDeleted, setIsDeleted] = useState(false);
   const order = orders?.find((candidate) => candidate.id === id);
 
   // What the list announced belongs to the list.
   useEffect(() => setNotice(null), [setNotice]);
 
-  const title = order ? customerName(order) : orders ? 'ההזמנה לא נמצאה' : 'הזמנה';
+  const missing = isDeleted ? 'ההזמנה נמחקה' : 'ההזמנה לא נמצאה';
+  const title = order ? customerName(order) : orders ? missing : 'הזמנה';
   return (
     <>
       <PageHeader title={title} back={BACK} />
       <div className="mx-auto flex max-w-2xl flex-col gap-[18px] px-4 pt-5 md:px-0">
         <LoadState />
-        {order && <Order order={order} />}
-        {orders && !order && <p className="leading-normal">יכול להיות שהיא נמחקה. אפשר לחפש אותה ברשימת ההזמנות לפי שם, מייל או נייד.</p>}
+        {order && <Order order={order} onDeleted={() => setIsDeleted(true)} />}
+        {orders && !order && !isDeleted && <p className="leading-normal">יכול להיות שהיא נמחקה. אפשר לחפש אותה ברשימת ההזמנות לפי שם, מייל או נייד.</p>}
       </div>
     </>
   );

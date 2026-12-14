@@ -24,14 +24,14 @@ Two nullable columns on `orders`, added by `scripts/add-order-shipping-dates.mjs
 
 | Column | Set | Cleared |
 |---|---|---|
-| `exported_at` | when the order goes into a downloaded Chita file | never |
+| `exported_at` | when the order goes into a downloaded Chita file | when it goes back to PENDING or CANCELLED: if it returns, it needs a new file |
 | `shipped_at` | when the status becomes SHIPPED | when it goes back to PENDING, PAID or CANCELLED |
 
 The script runs **before** the deploy: the new code reads both columns. The old code ignores them, so running it early is safe.
 
 ## Decisions
 
-- **A file holds exact orders.** "Download" exports paid orders that were never in a file; "download again" exports those that were. An order that arrives between the download and the marking is neither marked nor exported twice.
+- **A file holds exact orders.** "Download" exports paid orders that were never in a file; "download again" gives the last file of that type, with its date unchanged, so orders left from an earlier file are not uploaded twice. An order that arrives between the download and the marking is neither marked nor exported twice.
 - **Bulk changes carry the status they start from** (`from`). An order that was cancelled in another tab is not turned into a sent one.
 - **The export is a POST.** It now writes, so it must not run from a prefetch or a pasted link.
 - **Orders waiting for a pre-order book** are outside the count and the files until the option is ticked, as today.

@@ -93,6 +93,8 @@ export interface ShippingQueue {
   fresh: ByType;
   // Paid and already in a downloaded file: what is left is to mark them.
   inFiles: ByType;
+  // The orders of the last file of each type: what downloading again gives.
+  lastFiles: ByType;
   // Paid, with no shipping method on record, so no file includes them.
   other: AdminOrder[];
   // Paid, but waiting for a pre-order book.
@@ -114,6 +116,17 @@ const byType = (orders: AdminOrder[]): ByType => ({
   'pickup-point': ofType(orders, 'pickup-point'),
 });
 
+const latestFile = (orders: AdminOrder[]) =>
+  orders.reduce<string | null>(
+    (latest, { exported_at: at }) => (at && (!latest || Date.parse(at) > Date.parse(latest)) ? at : latest),
+    null
+  );
+
+const lastFile = (orders: AdminOrder[]) => {
+  const at = latestFile(orders);
+  return orders.filter((order) => order.exported_at === at);
+};
+
 export function shippingQueue(
   orders: AdminOrder[],
   { includePreorders = false, getProduct }: QueueOptions = {}
@@ -132,12 +145,10 @@ export function shippingQueue(
   return {
     fresh: byType(ready.filter((order) => !order.exported_at)),
     inFiles,
+    lastFiles: { delivery: lastFile(inFiles.delivery), 'pickup-point': lastFile(inFiles['pickup-point']) },
     other,
     held,
     readyCount: ready.length,
-    filesAt: exported.reduce<string | null>(
-      (latest, { exported_at: at }) => (at && (!latest || Date.parse(at) > Date.parse(latest)) ? at : latest),
-      null
-    ),
+    filesAt: latestFile(exported),
   };
 }

@@ -128,14 +128,16 @@ export async function PATCH(request: NextRequest) {
     const { ids, status, from } = update;
 
     // The sent date is set once, kept on delivery, and dropped when the order
-    // goes back to a state before shipping.
+    // goes back to a state before shipping. An order that leaves the shipping
+    // flow forgets its Chita file too: if it returns, it needs a new one.
     const orders = await sql`
       UPDATE orders
       SET status = ${status},
           shipped_at = CASE
             WHEN ${status === 'SHIPPED'}::boolean THEN COALESCE(shipped_at, NOW())
             WHEN ${status === 'DELIVERED'}::boolean THEN shipped_at
-          END
+          END,
+          exported_at = CASE WHEN ${status !== 'CANCELLED' && status !== 'PENDING'}::boolean THEN exported_at END
       WHERE id = ANY(${ids})
         AND (${from}::text IS NULL OR status = ${from})
       RETURNING id, status, shipped_at

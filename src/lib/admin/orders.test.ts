@@ -114,6 +114,17 @@ describe('shippingQueue', () => {
     expect(queue.readyCount).toBe(3);
   });
 
+  test('tells the last file of each type from the ones before it', () => {
+    const queue = shippingQueue([
+      order('monday', { exported_at: '2026-12-13T09:00:00.000Z' }),
+      order('today', { exported_at: '2026-12-14T09:00:00.000Z' }),
+      order('point', { exported_at: '2026-12-13T09:00:00.000Z', shipping_method: 'pickup-point' }),
+    ]);
+    expect(ids(queue.inFiles.delivery)).toEqual(['monday', 'today']);
+    expect(ids(queue.lastFiles.delivery)).toEqual(['today']);
+    expect(ids(queue.lastFiles['pickup-point'])).toEqual(['point']);
+  });
+
   test('holds an order that waits for its book until it is asked for', () => {
     const all = [order('home'), waiting('held')];
     const closed = shippingQueue(all, { getProduct });

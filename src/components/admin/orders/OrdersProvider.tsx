@@ -98,7 +98,6 @@ export function OrdersProvider({ onSignedOut, children }: { onSignedOut: () => v
   }, [guarded]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the first load; state is set only after the answer
     void reload();
     const refresh = () => {
       if (document.visibilityState === 'visible' && Date.now() - loadedAt.current > STALE_AFTER_MS) void reload();
@@ -138,9 +137,12 @@ export function OrdersProvider({ onSignedOut, children }: { onSignedOut: () => v
 
   const downloadFile = useCallback(
     async (asked: FileRequest) => {
-      const saved = await guarded(downloadChitaFile(asked));
-      await reload();
-      return saved;
+      try {
+        return await guarded(downloadChitaFile(asked));
+      } finally {
+        // Also when the download broke: the file may be recorded already.
+        await reload();
+      }
     },
     [guarded, reload]
   );

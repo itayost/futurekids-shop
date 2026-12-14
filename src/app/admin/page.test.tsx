@@ -127,6 +127,18 @@ describe('the orders list', () => {
     expect(screen.getByText('אין הזמנות שמחכות לשליחה')).toBeTruthy();
   });
 
+  it('drops a failed undo together with the notice it belongs to', async () => {
+    const server = open([dana, yoav]);
+    fireEvent.click(await screen.findByRole('button', { name: 'לסמן את ההזמנה של דנה כהן כנשלחה' }));
+    server.failNext = { path: '/api/orders', method: 'PATCH', status: 500 };
+    fireEvent.click(await screen.findByRole('button', { name: 'לבטל' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('הביטול לא הצליח');
+
+    fireEvent.click(screen.getByRole('button', { name: 'לסמן את ההזמנה של יואב לוי כנשלחה' }));
+    expect(await screen.findByText('ההזמנה של יואב לוי סומנה כנשלחה')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('says when marking did not work and leaves the order waiting', async () => {
     const server = open([dana]);
     server.failNext = { path: '/api/orders', method: 'PATCH', status: 500 };

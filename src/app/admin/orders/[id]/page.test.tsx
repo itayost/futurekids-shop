@@ -109,6 +109,7 @@ describe('the order page', () => {
     fireEvent.click(await button('למחוק לתמיד'));
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/admin'));
     expect(server.orders).toHaveLength(0);
+    expect(screen.getByRole('heading', { name: 'ההזמנה נמחקה' })).toBeTruthy();
   });
 
   it('reads well for an old order with little on record', async () => {

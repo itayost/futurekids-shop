@@ -14,16 +14,15 @@ const FILES: { type: ShippingType; label: string }[] = [
   { type: 'pickup-point', label: 'נקודות חלוקה' },
 ];
 
-// Step 1. New orders get a new file; the files already downloaded can be
-// downloaded again as they were.
+// Step 1. New orders get a new file; the last files can be downloaded again.
 export function FilesStep({ queue, includePreorders }: { queue: ShippingQueue; includePreorders: boolean }) {
   const { now, downloadFile } = useOrders();
   const { busy, failed, run } = useAction();
   const [empty, setEmpty] = useState(false);
 
   const fresh = FILES.filter(({ type }) => queue.fresh[type].length > 0);
-  const saved = FILES.filter(({ type }) => queue.inFiles[type].length > 0);
-  const savedCount = saved.reduce((sum, { type }) => sum + queue.inFiles[type].length, 0);
+  const saved = FILES.filter(({ type }) => queue.lastFiles[type].length > 0);
+  const savedCount = saved.reduce((sum, { type }) => sum + queue.lastFiles[type].length, 0);
 
   const download = (type: ShippingType, again: boolean) =>
     run(async () => setEmpty(!(await downloadFile({ type, again, preorders: includePreorders }))));
