@@ -36,3 +36,19 @@ export interface MessagesPayload {
   refreshed: boolean;
   imagesEnabled: boolean;
 }
+
+export type CampaignStatus = 'sending' | 'paused' | 'done';
+
+/** One campaign as the admin page shows it. */
+export interface CampaignRow {
+  id: number;
+  messageId: number;
+  /** The message's title. */
+  title: string;
+  status: CampaignStatus;
+  /** A trial campaign reaches nobody. */
+  dryRun: boolean;
+  note: string;
+  createdAt: string;
+  counts: { waiting: number; sent: number; trial: number; failed: number; unknown: number; skipped: number };
+}
