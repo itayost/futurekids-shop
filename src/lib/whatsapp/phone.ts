@@ -4,6 +4,12 @@ export type PhoneResult =
 
 const MOBILE_PREFIXES = ['50', '51', '52', '53', '54', '55', '56', '57', '58', '59'];
 const COUNTRY_CODE = '972';
+/**
+ * What people put between the digits, and what a paste from a chat or a contact
+ * card adds unseen: spaces, brackets, every kind of dash, and invisible
+ * characters such as direction marks.
+ */
+const SEPARATORS = /[\s().\p{Pd}\p{Cf}\u2212]/gu;
 const MASK_VISIBLE_PREFIX = 6;
 const MASK_VISIBLE_SUFFIX = 3;
 
@@ -15,7 +21,7 @@ const MASK_VISIBLE_SUFFIX = 3;
 export function normalizeIsraeliMobile(raw: string | null | undefined): PhoneResult {
   if (!raw) return { ok: false, reason: 'empty' };
 
-  const compact = raw.replace(/[\s\-().]/g, '');
+  const compact = raw.replace(SEPARATORS, '');
 
   let local: string;
   if (compact.startsWith(`+${COUNTRY_CODE}`)) local = `0${compact.slice(4)}`;
