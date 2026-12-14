@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 
 interface SendConfirmProps {
   /** People the message would reach now, from the server. */
@@ -9,9 +9,9 @@ interface SendConfirmProps {
   /** The server's mode: nobody receives the message. */
   dryRun: boolean;
   sending: boolean;
-  /** Something that changed and needs a second look, such as a new count. */
-  notice: string | null;
   error: string | null;
+  /** Put the cursor in the number when the form appears: set after a reset, not on the first load. */
+  focusOnMount: boolean;
   onSend: () => void;
 }
 
@@ -28,9 +28,14 @@ function sendingLine(count: number): string {
  * people. The number is never filled in, so a send is a deliberate act. A new
  * count remounts this component (key), which clears what was typed.
  */
-export function SendConfirm({ count, dailyCap, dryRun, sending, notice, error, onSend }: SendConfirmProps) {
+export function SendConfirm({ count, dailyCap, dryRun, sending, error, focusOnMount, onSend }: SendConfirmProps) {
   const [typed, setTyped] = useState('');
   const inputId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (focusOnMount) inputRef.current?.focus();
+  }, [focusOnMount]);
   const matches = typed.trim() === String(count);
   const ready = matches && !sending;
 
@@ -43,22 +48,12 @@ export function SendConfirm({ count, dailyCap, dryRun, sending, notice, error, o
     return (
       <div className="space-y-3">
         <p className="font-bold">כל מי שברשימה כבר קיבל את ההודעה הזאת, או שהרשימה ריקה.</p>
-        {notice && (
-          <p role="status" className="rounded-xl border-4 border-[#545454] bg-amber-50 p-3 font-bold">
-            {notice}
-          </p>
-        )}
       </div>
     );
   }
 
   return (
     <form onSubmit={submit} className="space-y-3">
-      {notice && (
-        <p role="status" className="rounded-xl border-4 border-[#545454] bg-amber-50 p-3 font-bold">
-          {notice}
-        </p>
-      )}
       <p className="font-bold">{sendingLine(count)}</p>
       {count > dailyCap && (
         <p className="text-gray-700">
@@ -73,6 +68,7 @@ export function SendConfirm({ count, dailyCap, dryRun, sending, notice, error, o
         </label>
         <input
           id={inputId}
+          ref={inputRef}
           type="text"
           inputMode="numeric"
           dir="ltr"

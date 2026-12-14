@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CampaignRow, CampaignsPayload, MarketingMessage, MessagesPayload } from '@/lib/wa-marketing/types';
 import WhatsappCampaignsPage from './page';
@@ -18,7 +18,7 @@ interface Answer {
 
 const answer = (status: number, body: unknown): Answer => ({ ok: status < 300, status, json: async () => body });
 const unreadable = (status: number): Answer => ({
-  ok: false,
+  ok: status < 300,
   status,
   json: async () => {
     throw new SyntaxError('Unexpected token');
@@ -287,7 +287,7 @@ describe('admin WhatsApp campaigns page, a new send', () => {
     expect(await screen.findByText('אפשר לשלוח רק הודעה ש-Meta אישרה.')).toBeTruthy();
   });
 
-  it('sends the typed count and the message, and nothing about dry run', async () => {
+  it('sends the typed count, the message and the mode the page showed', async () => {
     render(<WhatsappCampaignsPage />);
     await screen.findByLabelText('מספר האנשים');
     type('12');
@@ -296,7 +296,7 @@ describe('admin WhatsApp campaigns page, a new send', () => {
     fireEvent.click(sendButton());
     await waitFor(() => expect(posts().length).toBe(1));
     expect(posts()[0].url).toBe('/api/admin/whatsapp/campaigns');
-    expect(posts()[0].body).toEqual({ messageId: 2, confirmedCount: 120 });
+    expect(posts()[0].body).toEqual({ messageId: 2, confirmedCount: 120, dryRun: false });
   });
 
   it('on success removes the message from the address and reloads the list', async () => {
@@ -372,6 +372,9 @@ describe('admin WhatsApp campaigns page, a new send', () => {
     fireEvent.click(sendButton());
     expect(await screen.findByText('לא ברור אם הקמפיין התחיל. כדאי לבדוק ברשימת הקמפיינים לפני ששולחים שוב.')).toBeTruthy();
     await waitFor(() => expect(listCalls().length).toBeGreaterThan(before));
+    expect(input().value).toBe('');
+    expect(sendButton().disabled).toBe(true);
+    expect(document.activeElement).toBe(input());
   });
 
   it('an unreadable answer of 500 or more says the same, and another unreadable answer a plain error', async () => {
@@ -428,5 +431,369 @@ describe('admin WhatsApp campaigns page, a new send', () => {
     const { container } = render(<WhatsappCampaignsPage />);
     await screen.findByText(body);
     expect(container.querySelector('img')).toBeNull();
+  });
+});
+
+const UNCLEAR = 'לא ברור אם הקמפיין התחיל. כדאי לבדוק ברשימת הקמפיינים לפני ששולחים שוב.';
+
+describe('admin WhatsApp campaigns page, fix round', () => {
+  beforeEach(() => {
+    nav.query = 'message=2';
+  });
+
+  async function typeAndSend(count = '120') {
+    await screen.findByLabelText('מספר האנשים');
+    type(count);
+    fireEvent.click(sendButton());
+  }
+
+  it('does not focus the number on the first load', async () => {
+    render(<WhatsappCampaignsPage />);
+    await screen.findByLabelText('מספר האנשים');
+    expect(document.activeElement).not.toBe(input());
+  });
+
+  it('focuses the number again after the count changed', async () => {
+    post = answer(409, { count: 121 });
+    render(<WhatsappCampaignsPage />);
+    await typeAndSend();
+    await screen.findByText('ההודעה תישלח ל-121 אנשים. לאישור מקלידים 121.');
+    expect(document.activeElement).toBe(input());
+  });
+
+  it('words a changed count correctly for one person and for nobody', async () => {
+    post = answer(409, { count: 1 });
+    render(<WhatsappCampaignsPage />);
+    await typeAndSend();
+    expect(await screen.findByText('הרשימה השתנתה בינתיים. עכשיו יש בה אדם אחד.')).toBeTruthy();
+    expect(screen.queryByText(/יש בה 1 אנשים/)).toBeNull();
+    cleanup();
+
+    post = answer(409, { count: 0 });
+    render(<WhatsappCampaignsPage />);
+    await typeAndSend();
+    expect(await screen.findByText('הרשימה השתנתה בינתיים. עכשיו אין בה למי לשלוח.')).toBeTruthy();
+  });
+
+  it('announces the changed count in a status element that was on the page before its text', async () => {
+    post = answer(409, { count: 121 });
+    render(<WhatsappCampaignsPage />);
+    await screen.findByLabelText('מספר האנשים');
+    const region = screen.getByTestId('start-notice');
+    expect(region.getAttribute('role')).toBe('status');
+    expect(region.textContent).toBe('');
+    type('120');
+    fireEvent.click(sendButton());
+    await screen.findByText('הרשימה השתנתה בינתיים. עכשיו יש בה 121 אנשים.');
+    expect(screen.getByTestId('start-notice')).toBe(region);
+    expect(region.textContent).toBe('הרשימה השתנתה בינתיים. עכשיו יש בה 121 אנשים.');
+  });
+
+  it('after the mode changed on the server, reloads the list, shows the new mode and clears the number', async () => {
+    post = answer(409, { error: 'מצב השליחה באתר השתנה. רעננו את הדף, בדקו ונסו שוב.' });
+    render(<WhatsappCampaignsPage />);
+    await screen.findByLabelText('מספר האנשים');
+    list = campaigns([], { dryRun: true });
+    type('120');
+    const before = listCalls().length;
+    fireEvent.click(sendButton());
+    expect(await screen.findByText('מצב השליחה באתר השתנה. רעננו את הדף, בדקו ונסו שוב.')).toBeTruthy();
+    await waitFor(() => expect(listCalls().length).toBeGreaterThan(before));
+    expect(await screen.findByRole('button', { name: 'התחלת ניסיון' })).toBeTruthy();
+    expect(input().value).toBe('');
+    expect(document.activeElement).toBe(input());
+  });
+
+  it('shows the message title above the preview', async () => {
+    render(<WhatsappCampaignsPage />);
+    const heading = await screen.findByRole('heading', { level: 2, name: 'ספר חדש' });
+    const preview = screen.getByTestId('message-preview');
+    expect(heading.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('clears the typed number after an unreadable 2xx and reloads the list', async () => {
+    post = unreadable(200);
+    render(<WhatsappCampaignsPage />);
+    const before = listCalls().length;
+    await typeAndSend();
+    expect(await screen.findByText(UNCLEAR)).toBeTruthy();
+    await waitFor(() => expect(listCalls().length).toBeGreaterThan(before));
+    expect(input().value).toBe('');
+  });
+
+  it('reloads the list and clears the number after a readable 5xx, with the server text', async () => {
+    post = answer(500, { error: UNCLEAR });
+    render(<WhatsappCampaignsPage />);
+    const before = listCalls().length;
+    await typeAndSend();
+    expect(await screen.findByText(UNCLEAR)).toBeTruthy();
+    await waitFor(() => expect(listCalls().length).toBeGreaterThan(before));
+    expect(input().value).toBe('');
+  });
+
+  it('reloads the list after an unreadable 5xx', async () => {
+    post = unreadable(503);
+    render(<WhatsappCampaignsPage />);
+    const before = listCalls().length;
+    await typeAndSend();
+    await screen.findByText(UNCLEAR);
+    await waitFor(() => expect(listCalls().length).toBeGreaterThan(before));
+  });
+
+  it('keeps the form locked after a successful start, so the number cannot be sent again', async () => {
+    render(<WhatsappCampaignsPage />);
+    await typeAndSend();
+    await waitFor(() => expect(nav.replace).toHaveBeenCalled());
+    const button = screen.getByRole('button', { name: 'שולחים...' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.submit(input().closest('form')!);
+    expect(posts().length).toBe(1);
+  });
+
+  it('lets the ref guard alone stop a second send inside one batch of events', async () => {
+    let finish: (a: Answer) => void = () => {};
+    post = () => new Promise<Answer>((resolve) => (finish = resolve));
+    render(<WhatsappCampaignsPage />);
+    await screen.findByLabelText('מספר האנשים');
+    type('120');
+    const form = input().closest('form')!;
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(posts().length).toBe(1);
+    await act(async () => finish(answer(201, { id: 9 })));
+  });
+
+  it('announces a started campaign above the list, and a started trial in its own words', async () => {
+    render(<WhatsappCampaignsPage />);
+    const region = await screen.findByTestId('page-notice');
+    expect(region.getAttribute('role')).toBe('status');
+    await typeAndSend();
+    await waitFor(() => expect(region.textContent).toBe('הקמפיין התחיל.'));
+    cleanup();
+
+    list = campaigns([], { dryRun: true });
+    render(<WhatsappCampaignsPage />);
+    await screen.findByLabelText('מספר האנשים');
+    type('120');
+    fireEvent.click(screen.getByRole('button', { name: 'התחלת ניסיון' }));
+    await waitFor(() => expect(screen.getByTestId('page-notice').textContent).toBe('הניסיון התחיל.'));
+  });
+
+  it('shows the open campaign text instead of the form, with the title and preview', async () => {
+    list = campaigns([campaign({ messageId: 2, status: 'paused' })]);
+    render(<WhatsappCampaignsPage />);
+    expect(await screen.findAllByText('כבר יש קמפיין פתוח עם ההודעה הזאת.')).toBeTruthy();
+    expect(screen.queryByLabelText('מספר האנשים')).toBeNull();
+    const start = within(screen.getByRole('region', { name: 'שליחה לרשימה' }));
+    expect(start.getByRole('heading', { level: 2, name: 'ספר חדש' })).toBeTruthy();
+    expect(start.getByTestId('message-preview')).toBeTruthy();
+  });
+
+  it('does not treat a finished campaign, another message or the other mode as open', async () => {
+    list = campaigns(
+      [
+        campaign({ id: 1, messageId: 2, status: 'done' }),
+        campaign({ id: 2, messageId: 3, status: 'sending' }),
+        campaign({ id: 3, messageId: 2, status: 'sending', dryRun: true }),
+      ],
+      { dryRun: false },
+    );
+    render(<WhatsappCampaignsPage />);
+    expect(await screen.findByLabelText('מספר האנשים')).toBeTruthy();
+  });
+
+  it('shows the load error as an alert', async () => {
+    nav.query = '';
+    list = answer(500, {});
+    render(<WhatsappCampaignsPage />);
+    expect((await screen.findByText('שגיאה בטעינת הקמפיינים')).getAttribute('role')).toBe('alert');
+  });
+
+  it('shows the load error when the first answer cannot be read, instead of loading forever', async () => {
+    nav.query = '';
+    list = { ok: true, status: 200, json: async () => { throw new SyntaxError('bad'); } };
+    render(<WhatsappCampaignsPage />);
+    expect(await screen.findByText('שגיאה בטעינת הקמפיינים')).toBeTruthy();
+    expect(screen.queryByText('טוען...')).toBeNull();
+  });
+});
+
+describe('admin WhatsApp campaigns page, moving between messages', () => {
+  it('forgets the old message while the new one loads, even with equal counts', async () => {
+    nav.query = 'message=2';
+    messages = answer(200, {
+      messages: [message({ id: 2, title: 'ראשונה' }), message({ id: 3, title: 'שנייה' })],
+      refreshed: true,
+      imagesEnabled: true,
+    });
+    const { rerender } = render(<WhatsappCampaignsPage />);
+    await screen.findByLabelText('מספר האנשים');
+    type('120');
+    expect(input().value).toBe('120');
+
+    // The next message's count never arrives until released.
+    let release: (a: Answer) => void = () => {};
+    const base = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Answer>;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      url.includes('audience?messageId=3') ? new Promise<Answer>((resolve) => (release = resolve)) : base(url, init),
+    );
+    nav.query = 'message=3';
+    rerender(<WhatsappCampaignsPage />);
+    expect(screen.queryByLabelText('מספר האנשים')).toBeNull();
+    expect(screen.queryByText('ראשונה')).toBeNull();
+
+    await act(async () => release(answer(200, { count: 120 })));
+    expect(await screen.findByText('שנייה')).toBeTruthy();
+    expect(input().value).toBe('');
+    type('120');
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(posts().length).toBe(1));
+    expect(posts()[0].body).toMatchObject({ messageId: 3 });
+  });
+});
+
+describe('admin WhatsApp campaigns page, a reload that fails', () => {
+  const STALE = 'לא הצלחנו לעדכן את הרשימה, אז היא אולי לא מעודכנת. מנסים שוב.';
+
+  async function renderSending() {
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    list = campaigns([campaign({ status: 'sending' })]);
+    render(<WhatsappCampaignsPage />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  }
+
+  it('shows an alert above the old list, keeps retrying every 15 seconds even when nothing is sending, and removes the line on success', async () => {
+    await renderSending();
+    list = answer(500, {});
+    patch = answer(200, { ok: true });
+    fireEvent.click(screen.getByRole('button', { name: 'עצירה' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByText(STALE).getAttribute('role')).toBe('alert');
+    expect(screen.getByText('ספר חדש')).toBeTruthy();
+
+    const failed = listCalls().length;
+    list = campaigns([campaign({ status: 'paused' })]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(listCalls().length).toBe(failed + 1);
+    expect(screen.queryByText(STALE)).toBeNull();
+    expect(screen.getByText('נעצר')).toBeTruthy();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(listCalls().length).toBe(failed + 1);
+  });
+
+  it('keeps retrying while it fails, with the line shown', async () => {
+    await renderSending();
+    list = answer(500, {});
+    fireEvent.click(screen.getByRole('button', { name: 'עצירה' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    const failed = listCalls().length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(listCalls().length).toBe(failed + 2);
+    expect(screen.getByText(STALE)).toBeTruthy();
+  });
+
+  it('stays silent when only a 15-second poll fails', async () => {
+    await renderSending();
+    list = answer(500, {});
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(screen.queryByText(STALE)).toBeNull();
+    expect(screen.getByText('ספר חדש')).toBeTruthy();
+  });
+});
+
+describe('admin WhatsApp campaigns page, several actions and queued reloads', () => {
+  it('keeps both cards disabled while their pauses run, and frees each one after its reload', async () => {
+    list = campaigns([campaign({ id: 1, status: 'sending' }), campaign({ id: 2, title: 'שני', status: 'sending' })]);
+    const releases: Array<(a: Answer) => void> = [];
+    const base = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Answer>;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      init?.method === 'PATCH' ? new Promise<Answer>((resolve) => releases.push(resolve)) : base(url, init),
+    );
+    render(<WhatsappCampaignsPage />);
+    const buttons = await screen.findAllByRole('button', { name: 'עצירה' });
+    fireEvent.click(buttons[0]);
+    fireEvent.click(buttons[1]);
+    await waitFor(() => expect(releases.length).toBe(2));
+    const disabled = () => screen.getAllByRole('button', { name: 'עצירה' }).map((b) => (b as HTMLButtonElement).disabled);
+    expect(disabled()).toEqual([true, true]);
+
+    await act(async () => releases[0](answer(200, { ok: true })));
+    await waitFor(() => expect(disabled()).toEqual([false, true]));
+    await act(async () => releases[1](answer(200, { ok: true })));
+    await waitFor(() => expect(disabled()).toEqual([false, false]));
+  });
+
+  it('holds a card disabled until the reload that follows its change has finished', async () => {
+    list = campaigns([campaign({ status: 'sending' })]);
+    render(<WhatsappCampaignsPage />);
+    const button = await screen.findByRole('button', { name: 'עצירה' });
+    let release: (a: Answer) => void = () => {};
+    const base = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Answer>;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      if (!init?.method && url.endsWith('/api/admin/whatsapp/campaigns')) {
+        calls.push({ url, method: 'GET', body: undefined });
+        return new Promise<Answer>((resolve) => (release = resolve));
+      }
+      return base(url, init);
+    });
+    fireEvent.click(button);
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+    await waitFor(() => expect(listCalls().length).toBe(2));
+    expect((screen.getByRole('button', { name: 'עצירה' }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => release(campaigns([campaign({ status: 'paused' })])));
+    await screen.findByRole('button', { name: 'המשך' });
+    expect((screen.getByRole('button', { name: 'המשך' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('runs one more load after a running one when a change was made meanwhile', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    list = campaigns([campaign({ status: 'sending' })]);
+    render(<WhatsappCampaignsPage />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    // A poll starts and hangs; the pause answers while it is still running.
+    const releases: Array<(a: Answer) => void> = [];
+    const base = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Answer>;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      if (!init?.method && url.endsWith('/api/admin/whatsapp/campaigns')) {
+        calls.push({ url, method: 'GET', body: undefined });
+        return new Promise<Answer>((resolve) => releases.push(resolve));
+      }
+      return base(url, init);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(releases.length).toBe(1);
+    fireEvent.click(screen.getByRole('button', { name: 'עצירה' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(releases.length).toBe(1);
+    await act(async () => releases[0](campaigns([campaign({ status: 'sending' })])));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(releases.length).toBe(2);
+    await act(async () => releases[1](campaigns([campaign({ status: 'paused' })])));
+    expect(screen.getByText('נעצר')).toBeTruthy();
   });
 });

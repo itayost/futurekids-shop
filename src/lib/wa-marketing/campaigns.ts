@@ -68,6 +68,13 @@ export async function createCampaign(input: {
   return rows.length > 0 ? Number(rows[0].campaign_id) : null;
 }
 
+/** True while a campaign of this message in this mode is sending or paused. */
+export async function hasOpenCampaign(messageId: number, dryRun: boolean): Promise<boolean> {
+  const rows = await sql`
+    SELECT 1 FROM campaigns WHERE template_id = ${messageId} AND dry_run = ${dryRun} AND status <> 'done' LIMIT 1`;
+  return rows.length > 0;
+}
+
 /** Hands out one queued person, never an opted-out one, and counts the attempt. */
 export async function claimNext(dryRun: boolean): Promise<ClaimedRecipient | null> {
   const rows = await sql`

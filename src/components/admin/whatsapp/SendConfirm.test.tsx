@@ -8,7 +8,7 @@ afterEach(cleanup);
 function setup(overrides: Partial<Parameters<typeof SendConfirm>[0]> = {}) {
   const onSend = vi.fn();
   render(
-    <SendConfirm count={120} dailyCap={200} dryRun={false} sending={false} notice={null} error={null} onSend={onSend} {...overrides} />,
+    <SendConfirm count={120} dailyCap={200} dryRun={false} sending={false} error={null} focusOnMount={false} onSend={onSend} {...overrides} />,
   );
   return { onSend };
 }
@@ -100,9 +100,16 @@ describe('SendConfirm', () => {
     expect(button.disabled).toBe(true);
   });
 
-  it('shows a notice and an error as announced messages', () => {
-    setup({ notice: 'הרשימה השתנתה בינתיים. עכשיו יש בה 121 אנשים.', error: 'שגיאה' });
-    expect(screen.getByText('הרשימה השתנתה בינתיים. עכשיו יש בה 121 אנשים.').closest('[role="status"]')).toBeTruthy();
+  it('announces an error', () => {
+    setup({ error: 'שגיאה' });
     expect(screen.getByText('שגיאה').closest('[role="alert"]')).toBeTruthy();
+  });
+
+  it('puts the focus on the number only when asked to', () => {
+    setup();
+    expect(document.activeElement).not.toBe(input());
+    cleanup();
+    setup({ focusOnMount: true });
+    expect(document.activeElement).toBe(input());
   });
 });

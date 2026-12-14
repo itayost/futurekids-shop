@@ -62,6 +62,12 @@ describe('admin WhatsApp campaign PATCH route', () => {
     expect((await patch('1', { action: 'pause' })).status).toBe(401);
   });
 
+  it('checks the admin before the configuration, the id and the body', async () => {
+    state.admin = false;
+    setEnv({});
+    expect((await patch('abc', 'not json')).status).toBe(401);
+  });
+
   it('is 503 without configuration', async () => {
     setEnv({});
     const res = await patch('1', { action: 'pause' });

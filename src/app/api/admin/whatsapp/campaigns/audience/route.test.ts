@@ -54,6 +54,12 @@ describe('admin WhatsApp campaign audience route', () => {
     expect((await GET(request('?messageId=1'))).status).toBe(401);
   });
 
+  it('checks the admin before the configuration and the query', async () => {
+    state.admin = false;
+    setEnv({});
+    expect((await GET(request('?messageId=abc'))).status).toBe(401);
+  });
+
   it('is 503 without configuration', async () => {
     setEnv({});
     const res = await GET(request('?messageId=1'));
@@ -62,7 +68,7 @@ describe('admin WhatsApp campaign audience route', () => {
   });
 
   it('is 400 unless messageId is a positive safe integer', async () => {
-    for (const query of ['', '?messageId=', '?messageId=0', '?messageId=-1', '?messageId=1.5', '?messageId=abc', '?messageId=1e3', '?messageId=99999999999999999999']) {
+    for (const query of ['', '?messageId=', '?messageId=0', '?messageId=-1', '?messageId=1.5', '?messageId=abc', '?messageId=1e3', '?messageId=99999999999999999999', '?messageId=2147483648']) {
       const res = await GET(request(query));
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ error: 'הבקשה לא תקינה. רעננו את הדף ונסו שוב.' });

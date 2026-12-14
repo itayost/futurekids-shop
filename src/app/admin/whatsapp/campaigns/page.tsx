@@ -9,20 +9,31 @@ import { CampaignStart } from '@/components/admin/whatsapp/CampaignStart';
 import { ConnectionStrip } from '@/components/admin/whatsapp/ConnectionStrip';
 import { WhatsappNav } from '@/components/admin/whatsapp/WhatsappNav';
 import { useCampaignList } from '@/components/admin/whatsapp/useCampaignList';
+import { parsePositiveId } from '@/lib/wa-marketing/campaign-api';
 
 const CAMPAIGNS_PATH = '/admin/whatsapp/campaigns';
+const STALE_TEXT = 'לא הצלחנו לעדכן את הרשימה, אז היא אולי לא מעודכנת. מנסים שוב.';
 const ACTION_ERROR = 'שגיאה בעדכון הקמפיין. נסו שוב.';
 const LINK = 'font-bold underline text-gray-700 hover:text-[#545454]';
 
 function CampaignsContent() {
   const router = useRouter();
   const messageParam = useSearchParams().get('message');
-  const { payload, error, reload } = useCampaignList();
-  const [busyId, setBusyId] = useState<number | null>(null);
+  const { payload, error, stale, reload } = useCampaignList();
+  const [busyIds, setBusyIds] = useState<ReadonlySet<number>>(new Set());
   const [actionError, setActionError] = useState<string | null>(null);
+  const [startedNotice, setStartedNotice] = useState('');
+
+  const setBusy = (id: number, busy: boolean) =>
+    setBusyIds((current) => {
+      const next = new Set(current);
+      if (busy) next.add(id);
+      else next.delete(id);
+      return next;
+    });
 
   const changeCampaign = async (id: number, action: 'pause' | 'resume') => {
-    setBusyId(id);
+    setBusy(id, true);
     setActionError(null);
     try {
       const res = await fetch(`/api/admin/whatsapp/campaigns/${id}`, {
@@ -37,39 +48,59 @@ function CampaignsContent() {
     } catch {
       setActionError(ACTION_ERROR);
     } finally {
-      setBusyId(null);
-      void reload();
+      // The card stays disabled until the list shows the change.
+      await reload();
+      setBusy(id, false);
     }
   };
 
-  const started = () => {
+  const started = (dryRun: boolean) => {
+    setStartedNotice(dryRun ? 'הניסיון התחיל.' : 'הקמפיין התחיל.');
     router.replace(CAMPAIGNS_PATH);
     void reload();
   };
+
+  const messageId = messageParam === null ? null : parsePositiveId(messageParam);
 
   return (
     <>
       <WhatsappNav current={CAMPAIGNS_PATH} />
       <ConnectionStrip />
+      {/* On the page before it has text, so that a screen reader announces the text. */}
+      <div role="status" data-testid="page-notice" className="mb-4 font-bold">
+        {startedNotice}
+      </div>
 
       {error ? (
-        <p className="text-center font-bold text-red-600">{error}</p>
+        <p role="alert" className="text-center font-bold text-red-600">
+          {error}
+        </p>
       ) : !payload ? (
         <p className="text-center font-bold text-gray-500">טוען...</p>
       ) : (
         <div className="space-y-6">
           {messageParam !== null ? (
             <CampaignStart
+              key={messageParam}
               messageParam={messageParam}
               dryRun={payload.dryRun}
               dailyCap={payload.dailyCap}
+              hasOpenCampaign={payload.campaigns.some(
+                (c) => c.messageId === messageId && c.status !== 'done' && c.dryRun === payload.dryRun,
+              )}
               onStarted={started}
-              onUnclear={() => void reload()}
+              onReload={() => void reload()}
             />
           ) : (
             <Link href="/admin/whatsapp/messages" className={`inline-block ${LINK}`}>
               לשליחה חדשה בוחרים הודעה מאושרת
             </Link>
+          )}
+
+          {stale && (
+            <p role="alert" className="font-bold text-red-600">
+              {STALE_TEXT}
+            </p>
           )}
 
           {actionError && (
@@ -88,7 +119,7 @@ function CampaignsContent() {
                   campaign={campaign}
                   serverDryRun={payload.dryRun}
                   quiet={payload.quiet}
-                  busy={busyId === campaign.id}
+                  busy={busyIds.has(campaign.id)}
                   onAction={changeCampaign}
                 />
               ))}

@@ -10,42 +10,58 @@ export const LOGIN_HINT = 'יש להתחבר דרך עמוד האדמין';
 
 /**
  * The campaigns and the server's mode. While a campaign is sending it refreshes
- * itself; a refresh never overlaps the one before it, and a failed refresh
- * keeps the last list.
+ * itself. A refresh never overlaps the one before it, and a failed refresh keeps
+ * the last list. A failed reload that the page asked for (after a change) is
+ * shown as `stale`, and then the list is retried every 15 seconds until it works.
  */
 export function useCampaignList() {
   const [payload, setPayload] = useState<CampaignsPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
   const hasPayload = useRef(false);
   const inFlight = useRef(false);
   const rerun = useRef(false);
+  const waiters = useRef<Array<() => void>>([]);
   const alive = useRef(true);
 
-  /** `queue`: when a load is running, load once more after it, so a change just made is seen. */
-  const load = useCallback(async (queue: boolean) => {
+  /**
+   * `asked`: the page needs a list that includes a change it just made. When a
+   * load is running, an asked load waits for it and runs once more; the promise
+   * ends after that run. A poll that finds a load running just skips.
+   */
+  const load = useCallback(async function run(asked: boolean): Promise<void> {
     if (inFlight.current) {
-      if (queue) rerun.current = true;
-      return;
+      if (!asked) return;
+      rerun.current = true;
+      return new Promise<void>((resolve) => waiters.current.push(resolve));
     }
     inFlight.current = true;
     try {
       const res = await fetch(LIST_URL);
       if (!alive.current) return;
-      if (res.ok) {
-        hasPayload.current = true;
-        setPayload((await res.json()) as CampaignsPayload);
-        setError(null);
-      } else if (!hasPayload.current) {
-        setError(res.status === 401 ? LOGIN_HINT : LOAD_ERROR);
+      if (!res.ok) throw new Error(`status ${res.status}`, { cause: res.status });
+      const data = (await res.json()) as CampaignsPayload;
+      hasPayload.current = true;
+      setPayload(data);
+      setError(null);
+      setStale(false);
+    } catch (failure) {
+      if (!alive.current) return;
+      if (!hasPayload.current) {
+        const unauthorized = failure instanceof Error && failure.cause === 401;
+        setError(unauthorized ? LOGIN_HINT : LOAD_ERROR);
+      } else if (asked) {
+        setStale(true);
       }
-    } catch {
-      if (alive.current && !hasPayload.current) setError(LOAD_ERROR);
     } finally {
       inFlight.current = false;
+      const queued = waiters.current;
       if (rerun.current && alive.current) {
         rerun.current = false;
-        void load(false);
+        waiters.current = [];
+        await run(true);
       }
+      for (const resolve of queued) resolve();
     }
   }, []);
 
@@ -58,12 +74,13 @@ export function useCampaignList() {
   }, [load]);
 
   const hasSending = payload?.campaigns.some((campaign) => campaign.status === 'sending') ?? false;
+  const refreshing = hasSending || stale;
   useEffect(() => {
-    if (!hasSending) return;
+    if (!refreshing) return;
     const timer = setInterval(() => void load(false), REFRESH_MS);
     return () => clearInterval(timer);
-  }, [hasSending, load]);
+  }, [refreshing, load]);
 
   const reload = useCallback(() => load(true), [load]);
-  return { payload, error, reload };
+  return { payload, error, stale, reload };
 }

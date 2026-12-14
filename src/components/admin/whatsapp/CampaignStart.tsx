@@ -4,87 +4,63 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { MessagePreview } from '@/components/admin/whatsapp/MessagePreview';
 import { SendConfirm } from '@/components/admin/whatsapp/SendConfirm';
-import type { MarketingMessage, MessagesPayload } from '@/lib/wa-marketing/types';
+import { loadCampaignStart, readJson, type Loaded } from '@/components/admin/whatsapp/loadCampaignStart';
+import { parsePositiveId } from '@/lib/wa-marketing/campaign-api';
 
 interface CampaignStartProps {
-  /** The `message` value from the address, as written. */
+  /** The `message` value from the address, as written. Give the component `key={messageParam}`. */
   messageParam: string;
+  /** The server's mode as the page last saw it: sent with the start, so a change is caught. */
   dryRun: boolean;
   dailyCap: number;
-  /** The campaign was created: the page leaves this view and shows the list. */
-  onStarted: () => void;
-  /** It is unclear whether a campaign started: the page checks the list. */
-  onUnclear: () => void;
+  /** A campaign of this message is already open in the server's mode. */
+  hasOpenCampaign: boolean;
+  /** The campaign was created, in the mode shown. The page leaves this view. */
+  onStarted: (dryRun: boolean) => void;
+  /** The state may differ from what is shown, so the page loads the list again. */
+  onReload: () => void;
 }
 
-type Loaded =
-  | { state: 'loading' }
-  | { state: 'refused' }
-  | { state: 'failed'; text: string }
-  | { state: 'ready'; message: MarketingMessage; count: number };
-
-const MESSAGES_URL = '/api/admin/whatsapp/messages';
 const CAMPAIGNS_URL = '/api/admin/whatsapp/campaigns';
 const REFUSED = 'אפשר לשלוח רק הודעה ש-Meta אישרה.';
-const MESSAGES_ERROR = 'שגיאה בטעינת ההודעות';
-const COUNT_ERROR = 'שגיאה בספירת הרשימה';
+const ALREADY_OPEN = 'כבר יש קמפיין פתוח עם ההודעה הזאת.';
 const START_ERROR = 'שגיאה בהתחלת הקמפיין. נסו שוב.';
 const UNCLEAR = 'לא ברור אם הקמפיין התחיל. כדאי לבדוק ברשימת הקמפיינים לפני ששולחים שוב.';
 const LINK = 'font-bold underline text-gray-700 hover:text-[#545454]';
 
-function parseId(text: string): number | null {
-  const value = /^[1-9]\d*$/.test(text) ? Number(text) : NaN;
-  return Number.isSafeInteger(value) ? value : null;
+function changedCountText(count: number): string {
+  const now = count === 0 ? 'עכשיו אין בה למי לשלוח.' : count === 1 ? 'עכשיו יש בה אדם אחד.' : `עכשיו יש בה ${count} אנשים.`;
+  return `הרשימה השתנתה בינתיים. ${now}`;
 }
 
-async function readJson(res: Response): Promise<Record<string, unknown> | null> {
-  try {
-    const body: unknown = await res.json();
-    return typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Loads the message and the count together; the person has to reach both. */
-async function loadStart(messageId: number): Promise<Loaded> {
-  try {
-    const [messagesRes, countRes] = await Promise.all([
-      fetch(MESSAGES_URL),
-      fetch(`${CAMPAIGNS_URL}/audience?messageId=${messageId}`),
-    ]);
-    if (!messagesRes.ok) return { state: 'failed', text: MESSAGES_ERROR };
-    const { messages } = (await messagesRes.json()) as MessagesPayload;
-    const message = messages.find((m) => m.id === messageId);
-    if (!message || message.status !== 'approved') return { state: 'refused' };
-
-    const count = countRes.ok ? (await readJson(countRes))?.count : undefined;
-    if (typeof count !== 'number') return { state: 'failed', text: COUNT_ERROR };
-    return { state: 'ready', message, count };
-  } catch {
-    return { state: 'failed', text: MESSAGES_ERROR };
-  }
-}
-
-export function CampaignStart({ messageParam, dryRun, dailyCap, onStarted, onUnclear }: CampaignStartProps) {
-  const messageId = parseId(messageParam);
+export function CampaignStart({ messageParam, dryRun, dailyCap, hasOpenCampaign, onStarted, onReload }: CampaignStartProps) {
+  const messageId = parsePositiveId(messageParam);
   const [loaded, setLoaded] = useState<Loaded>(messageId === null ? { state: 'refused' } : { state: 'loading' });
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // A ref, not state: two clicks in one frame must still send once.
+  // A new form (and so an empty number) each time this changes; focus goes to it once asked.
+  const [formVersion, setFormVersion] = useState(0);
+  const [focusNumber, setFocusNumber] = useState(false);
+  // A ref, not state: two events in one frame must still send once.
   const sendingRef = useRef(false);
 
   useEffect(() => {
     if (messageId === null) return;
     let active = true;
-    void loadStart(messageId).then((result) => {
+    void loadCampaignStart(messageId).then((result) => {
       if (active) setLoaded(result);
     });
     return () => {
       active = false;
     };
   }, [messageId]);
+
+  /** After this the number has to be typed again, which makes another send a deliberate act. */
+  const askAgain = () => {
+    setFormVersion((version) => version + 1);
+    setFocusNumber(true);
+  };
 
   const send = async () => {
     if (loaded.state !== 'ready' || messageId === null || sendingRef.current) return;
@@ -98,28 +74,37 @@ export function CampaignStart({ messageParam, dryRun, dailyCap, onStarted, onUnc
       const res = await fetch(CAMPAIGNS_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messageId, confirmedCount: loaded.count }),
+        body: JSON.stringify({ messageId, confirmedCount: loaded.count, dryRun }),
       });
       const body = await readJson(res);
 
       if (res.status === 201 && body) {
         keepLocked = true;
-        onStarted();
-      } else if (res.status === 409 && typeof body?.count === 'number') {
-        const count = body.count;
-        setLoaded({ ...loaded, count });
-        setNotice(`הרשימה השתנתה בינתיים. עכשיו יש בה ${count} אנשים.`);
+        onStarted(dryRun);
+        return;
+      }
+      if (res.status === 409 && typeof body?.count === 'number') {
+        setLoaded({ ...loaded, count: body.count });
+        setNotice(changedCountText(body.count));
+        askAgain();
       } else if (body && typeof body.error === 'string') {
         setError(body.error);
+        // The state may have changed (mode, message, open campaign), or a campaign may exist.
+        if (res.status === 409 || res.status >= 500) {
+          onReload();
+          askAgain();
+        }
       } else if (res.ok || res.status >= 500) {
         setError(UNCLEAR);
-        onUnclear();
+        onReload();
+        askAgain();
       } else {
         setError(START_ERROR);
       }
     } catch {
       setError(UNCLEAR);
-      onUnclear();
+      onReload();
+      askAgain();
     } finally {
       if (!keepLocked) {
         sendingRef.current = false;
@@ -129,7 +114,13 @@ export function CampaignStart({ messageParam, dryRun, dailyCap, onStarted, onUnc
   };
 
   if (loaded.state === 'loading') return <p className="text-center font-bold text-gray-500">טוען...</p>;
-  if (loaded.state === 'failed') return <p className="font-bold text-red-600">{loaded.text}</p>;
+  if (loaded.state === 'failed') {
+    return (
+      <p role="alert" className="font-bold text-red-600">
+        {loaded.text}
+      </p>
+    );
+  }
   if (loaded.state === 'refused') {
     return (
       <div className="space-y-2">
@@ -141,19 +132,33 @@ export function CampaignStart({ messageParam, dryRun, dailyCap, onStarted, onUnc
     );
   }
 
+  const { message, count } = loaded;
   return (
-    <section aria-label="שליחה לרשימה" className="grid gap-6 md:grid-cols-2">
-      <MessagePreview body={loaded.message.body} imageUrl={loaded.message.imageUrl} buttonLabel={loaded.message.button?.label ?? ''} />
-      <SendConfirm
-        key={loaded.count}
-        count={loaded.count}
-        dailyCap={dailyCap}
-        dryRun={dryRun}
-        sending={sending}
-        notice={notice}
-        error={error}
-        onSend={send}
-      />
+    <section aria-label="שליחה לרשימה" className="space-y-4">
+      <h2 className="text-xl font-black">{message.title}</h2>
+      <div className="grid gap-6 md:grid-cols-2">
+        <MessagePreview body={message.body} imageUrl={message.imageUrl} buttonLabel={message.button?.label ?? ''} />
+        <div className="space-y-3">
+          {/* On the page before it has text, so that a screen reader announces the text. */}
+          <div role="status" data-testid="start-notice">
+            {notice && <p className="rounded-xl border-4 border-[#545454] bg-amber-50 p-3 font-bold">{notice}</p>}
+          </div>
+          {hasOpenCampaign ? (
+            <p className="font-bold">{ALREADY_OPEN}</p>
+          ) : (
+            <SendConfirm
+              key={`${count}-${formVersion}`}
+              count={count}
+              dailyCap={dailyCap}
+              dryRun={dryRun}
+              sending={sending}
+              error={error}
+              focusOnMount={focusNumber}
+              onSend={send}
+            />
+          )}
+        </div>
+      </div>
     </section>
   );
 }

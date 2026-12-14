@@ -22,6 +22,22 @@ const STATUS_PILL: Record<CampaignStatus, { text: string; tone: string }> = {
   done: { text: 'הסתיים', tone: 'bg-gray-100' },
 };
 
+const ISRAEL_TIME = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Jerusalem',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/** `14.12.2026, 12:00`, Israel time. */
+function formatCreated(iso: string): string {
+  const part = (type: string) => ISRAEL_TIME.formatToParts(new Date(iso)).find((p) => p.type === type)?.value ?? '';
+  return `${part('day')}.${part('month')}.${part('year')}, ${part('hour')}:${part('minute')}`;
+}
+
 /** Why a sending campaign is not moving, most specific reason first; null when it is. */
 function waitingReason(campaign: CampaignRow, serverDryRun: boolean, quiet: boolean): string | null {
   if (campaign.status !== 'sending') return null;
@@ -72,6 +88,8 @@ export function CampaignCard({ campaign, serverDryRun, quiet, busy, onAction }: 
           </div>
         ))}
       </dl>
+
+      <p className="text-xs text-gray-500">{`נוצר ב-${formatCreated(campaign.createdAt)}`}</p>
 
       {counts.unknown > 0 && <p className="text-sm text-gray-600">{UNKNOWN_EXPLANATION}</p>}
       {campaign.note !== '' && <p className="text-sm font-bold text-gray-700">{campaign.note}</p>}

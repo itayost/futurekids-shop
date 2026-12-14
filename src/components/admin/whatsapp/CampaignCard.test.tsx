@@ -119,4 +119,12 @@ describe('CampaignCard', () => {
     setup(campaign({ status: 'paused', dryRun: false }), { serverDryRun: true, quiet: true });
     expect(screen.queryByText(/מחכה|השליחה תמשיך/)).toBeNull();
   });
+
+  it('shows when the campaign was created, in Israel time', () => {
+    setup(campaign({ createdAt: '2026-12-10T10:00:00.000Z' }));
+    expect(screen.getByText('נוצר ב-10.12.2026, 12:00')).toBeTruthy();
+    cleanup();
+    setup(campaign({ createdAt: '2026-07-01T21:30:00.000Z' }));
+    expect(screen.getByText('נוצר ב-02.07.2026, 00:30')).toBeTruthy();
+  });
 });
