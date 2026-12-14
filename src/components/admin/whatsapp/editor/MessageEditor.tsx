@@ -8,7 +8,7 @@ import { messagePath } from '@/lib/admin/path';
 import { submitDraft } from '@/lib/admin/whatsapp-api';
 import { checkDraft, type DraftProblem, type MessageDraft } from '@/lib/wa-marketing/compose';
 import { OPT_OUT_BUTTON_LABEL } from '@/lib/whatsapp/opt-out-text';
-import { Field } from '../../Field';
+import { Field } from '../../../Field';
 import { INPUT } from '../../FormField';
 import { NOTE, PRIMARY } from '../../styles';
 import { useAction } from '../../useAction';

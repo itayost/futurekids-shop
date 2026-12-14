@@ -1,4 +1,4 @@
-import { Field } from './Field';
+import { Field } from '../Field';
 
 interface Props extends Omit<React.ComponentProps<'input'>, 'id' | 'onChange' | 'value'> {
   label: string;

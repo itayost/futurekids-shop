@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Plus } from 'lucide-react';
 import { charsLeftText } from '@/lib/admin/whatsapp-text';
 import { LIMITS, NAME_TOKEN, toMetaBody, usesName } from '@/lib/wa-marketing/compose';
-import { Field } from '../../Field';
+import { Field } from '../../../Field';
 import { INPUT } from '../../FormField';
 import { SECOND } from '../../styles';
 

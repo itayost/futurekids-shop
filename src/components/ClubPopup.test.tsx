@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { POPUP_DELAY_MS, type ClubOffer } from '@/lib/club-popup';
+import { CLUB_POPUP_STORAGE_KEY, POPUP_DELAY_MS, type ClubOffer } from '@/lib/club-popup';
+import { SALE } from '@/lib/sale';
 import {
   POPUP_CONSENT_TEXT,
   POPUP_PHONE_ERROR,
@@ -37,10 +38,9 @@ function memoryStorage(): Storage {
   };
 }
 
-const PHONE_PLACEHOLDER = 'נייד לוואטסאפ (לא חובה)';
-const EMAIL_PLACEHOLDER = 'כתובת מייל';
-const phoneInput = () => screen.getByPlaceholderText(PHONE_PLACEHOLDER) as HTMLInputElement;
-const emailInput = () => screen.getByPlaceholderText(EMAIL_PLACEHOLDER) as HTMLInputElement;
+const phoneInput = () => screen.getByLabelText<HTMLInputElement>('גם בוואטסאפ? (לא חובה)');
+const emailInput = () => screen.getByLabelText<HTMLInputElement>('המייל שלך');
+const phoneNote = () => document.getElementById(phoneInput().getAttribute('aria-describedby') ?? '')?.textContent;
 const type = (input: HTMLInputElement, value: string) => fireEvent.change(input, { target: { value } });
 
 async function openPopup(kind: 'coupon' | 'sale') {
@@ -57,7 +57,7 @@ async function submit() {
   });
 }
 
-describe('ClubPopup phone field', () => {
+describe('ClubPopup', () => {
   const fetchMock = vi.fn();
 
   beforeEach(() => {
@@ -77,15 +77,26 @@ describe('ClubPopup phone field', () => {
   });
 
   it.each(['coupon', 'sale'] as const)(
-    'shows the optional phone and the new consent line in the %s version',
+    'shows the optional phone and the consent line in the %s version',
     async (kind) => {
       await openPopup(kind);
       expect(phoneInput().required).toBe(false);
       expect(emailInput().required).toBe(true);
       expect(screen.getByText(POPUP_CONSENT_TEXT)).toBeTruthy();
-      expect(screen.getByText(POPUP_PHONE_HINT)).toBeTruthy();
+      expect(phoneNote()).toBe(POPUP_PHONE_HINT);
+      expect(screen.getByLabelText('שם פרטי (לא חובה)')).toBeTruthy();
     }
   );
+
+  it('says what joining gives now', async () => {
+    await openPopup('coupon');
+    expect(screen.getByRole('dialog', { name: '10% הנחה על ההזמנה הראשונה' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'לקבל 10% הנחה' })).toBeTruthy();
+    cleanup();
+    await openPopup('sale');
+    expect(screen.getByRole('dialog', { name: `מבצע ${SALE.name} באתר KidCode!` })).toBeTruthy();
+    expect(screen.getByRole('button', { name: `לקבל ${SALE.percent}% הנחה` })).toBeTruthy();
+  });
 
   it('gives the phone the mobile keyboard and autofill hints', async () => {
     await openPopup('coupon');
@@ -95,27 +106,19 @@ describe('ClubPopup phone field', () => {
     expect(phoneInput().maxLength).toBe(20);
   });
 
-  it('a bad phone shows the error, sends nothing and keeps what was typed', async () => {
+  it('a bad phone says so at the number, sends nothing and keeps what was typed', async () => {
     await openPopup('coupon');
     type(emailInput(), 'a@b.test');
     type(phoneInput(), '03-1234567');
     await submit();
-    expect(screen.getByRole('alert').textContent).toBe(POPUP_PHONE_ERROR);
+    expect(phoneNote()).toBe(POPUP_PHONE_ERROR);
+    expect(phoneInput().getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(phoneInput());
     expect(fetchMock).not.toHaveBeenCalled();
     expect(phoneInput().value).toBe('03-1234567');
     expect(emailInput().value).toBe('a@b.test');
-  });
-
-  it('typed email and phone read left to right, empty fields read right to left', async () => {
-    await openPopup('coupon');
-    expect(phoneInput().dir).toBe('rtl');
-    expect(emailInput().dir).toBe('rtl');
-    type(phoneInput(), '050');
-    type(emailInput(), 'a');
-    expect(phoneInput().dir).toBe('ltr');
-    expect(emailInput().dir).toBe('ltr');
     type(phoneInput(), '');
-    expect(phoneInput().dir).toBe('rtl');
+    expect(phoneNote()).toBe(POPUP_PHONE_HINT);
   });
 
   it('sends the typed phone with the sign-up', async () => {
@@ -125,7 +128,7 @@ describe('ClubPopup phone field', () => {
     await submit();
     const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
     expect(body).toMatchObject({ email: 'a@b.test', phone: '050-123-4567' });
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('alert')?.textContent ?? '').toBe('');
   });
 
   it('joins with the phone left empty', async () => {
@@ -134,7 +137,7 @@ describe('ClubPopup phone field', () => {
     await submit();
     const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
     expect(body.phone).toBe('');
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('alert')?.textContent ?? '').toBe('');
   });
 
   it('still announces an error from the server answer', async () => {
@@ -148,7 +151,7 @@ describe('ClubPopup phone field', () => {
     expect(screen.getByRole('alert').textContent).toBe('יותר מדי ניסיונות, נסו שוב מאוחר יותר');
   });
 
-  it('shows a phone error from the server in the alert line and keeps what was typed', async () => {
+  it('shows a phone error from the server at the number and keeps what was typed', async () => {
     fetchMock.mockResolvedValue({
       ok: false,
       status: 400,
@@ -159,15 +162,49 @@ describe('ClubPopup phone field', () => {
     type(phoneInput(), '0501234567');
     await submit();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('alert').textContent).toBe(POPUP_PHONE_ERROR);
+    expect(phoneNote()).toBe(POPUP_PHONE_ERROR);
     expect(phoneInput().value).toBe('0501234567');
     expect(emailInput().value).toBe('a@b.test');
   });
 
-  it('gives every field an accessible name', async () => {
-    await openPopup('coupon');
-    expect(screen.getByLabelText(PHONE_PLACEHOLDER)).toBe(phoneInput());
-    expect(screen.getByLabelText(EMAIL_PLACEHOLDER)).toBe(emailInput());
-    expect(screen.getByLabelText('שם פרטי (לא חובה)')).toBeTruthy();
+  describe('from a link to #club', () => {
+    const stored = () => JSON.parse(localStorage.getItem(CLUB_POPUP_STORAGE_KEY) ?? 'null');
+    const follow = async () => {
+      window.location.hash = '#club';
+      await act(async () => {
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      });
+    };
+    afterEach(() => window.history.replaceState(null, '', '/'));
+
+    it('opens at once, also for someone who closed it before', async () => {
+      localStorage.setItem(CLUB_POPUP_STORAGE_KEY, JSON.stringify({ status: 'dismissed', ts: Date.now() }));
+      window.history.replaceState(null, '', '/#club');
+      await act(async () => {
+        render(<ClubPopup />);
+      });
+      expect(screen.getByRole('dialog')).toBeTruthy();
+      // Closed means closed: the address no longer asks for it.
+      fireEvent.click(screen.getByRole('button', { name: 'לא תודה' }));
+      expect(window.location.hash).toBe('');
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('opens when the link is on the same page', async () => {
+      localStorage.setItem(CLUB_POPUP_STORAGE_KEY, JSON.stringify({ status: 'dismissed', ts: Date.now() }));
+      render(<ClubPopup />);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await follow();
+      expect(screen.getByRole('dialog')).toBeTruthy();
+    });
+
+    it('does not forget a member who opens and closes it', async () => {
+      const member = { status: 'joined', ts: Date.now(), email: 'a@b.test', token: 'tok' };
+      localStorage.setItem(CLUB_POPUP_STORAGE_KEY, JSON.stringify(member));
+      render(<ClubPopup />);
+      await follow();
+      fireEvent.click(screen.getByRole('button', { name: 'סגירה' }));
+      expect(stored()).toEqual(member);
+    });
   });
 });

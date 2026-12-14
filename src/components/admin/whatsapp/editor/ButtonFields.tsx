@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { BUTTON_PLACES, placeOf } from '@/lib/admin/message-editor';
 import { LIMITS, type MessageDraft } from '@/lib/wa-marketing/compose';
-import { Field } from '../../Field';
+import { Field } from '../../../Field';
 import { INPUT } from '../../FormField';
 
 type ButtonDraft = Pick<MessageDraft, 'buttonLabel' | 'buttonUrl'>;
