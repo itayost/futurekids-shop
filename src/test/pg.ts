@@ -20,8 +20,18 @@ export interface TestDb {
 
 // Minimal copies of tables that other scripts create, with the same types and
 // constraints as scripts/create-whatsapp-tables.mjs, create-club-members-table.mjs
-// and create-member-carts-table.mjs (the columns the marketing code touches).
+// and create-member-carts-table.mjs (the columns the marketing code touches), and
+// of the orders table.
 export const EXISTING_TABLES: string[] = [
+  `CREATE TABLE IF NOT EXISTS orders (
+    id         text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    email      text NOT NULL,
+    first_name text NOT NULL DEFAULT '',
+    last_name  text NOT NULL DEFAULT '',
+    phone      text NOT NULL DEFAULT '',
+    status     text NOT NULL DEFAULT 'PAID',
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
   `CREATE TABLE IF NOT EXISTS wa_opt_outs (
     phone        text PRIMARY KEY,
     reason       text NOT NULL,
@@ -74,6 +84,7 @@ const TABLES = [
   'wa_opt_outs',
   'club_members',
   'member_carts',
+  'orders',
 ];
 
 // An in-memory Postgres (PGlite) with the stage 2 tables and the minimal copies,

@@ -10,7 +10,7 @@ export async function isOptedOut(phone: string): Promise<boolean> {
   return rows.length > 0;
 }
 
-type OptOutReason = Parameters<InboundDeps['recordOptOut']>[1] | 'whatsapp-settings' | 'admin';
+type OptOutReason = Parameters<InboundDeps['recordOptOut']>[1] | 'whatsapp-settings';
 
 /** True when the number was not on the list before. An earlier opt-out stays as it was. */
 async function insertOptOut(phone: string, reason: OptOutReason, rawMessage: string): Promise<boolean> {
@@ -48,18 +48,6 @@ async function emailsForPhone(phone: string): Promise<string[]> {
 /** Meta said the person blocked marketing messages (131050): never message them again. */
 export async function recordWhatsappBlock(phone: string): Promise<void> {
   await insertOptOut(phone, 'whatsapp-settings', '');
-}
-
-/**
- * The owner removes a number: no more marketing on WhatsApp or by email, as if
- * the person had replied "הסר", but no confirmation goes out. Works for a number
- * that is on no list. The opt-out comes first, since it matters most. Errors go
- * up: every step is safe to repeat, so the owner simply tries again.
- */
-export async function removeFromMarketing(phone: string): Promise<void> {
-  await insertOptOut(phone, 'admin', '');
-  await stopActiveSequences(phone, 'removed by the shop');
-  for (const email of await emailsForPhone(phone)) await unsubscribeEmailFromClub(email);
 }
 
 export function postgresInboundDeps(
