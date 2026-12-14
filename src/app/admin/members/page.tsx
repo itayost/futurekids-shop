@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
-import { ChevronRight, Users, Download, ShoppingCart, Search } from 'lucide-react';
+import { Download, ShoppingCart, Search } from 'lucide-react';
 import { buildMembersCsv } from '@/lib/members-csv';
 
 interface Member {
@@ -65,19 +64,8 @@ export default function MembersAdminPage() {
   };
 
   return (
-    <div className="bg-gray-100 min-h-screen py-10">
-      <div className="container mx-auto px-6 max-w-4xl">
-        <div className="flex justify-between items-center mb-8">
-          <h1 className="text-3xl font-black flex items-center gap-3">
-            <Users className="w-8 h-8" />
-            מועדון לקוחות
-          </h1>
-          <Link href="/admin" className="inline-flex items-center gap-1 font-bold text-gray-600 hover:text-[#545454]">
-            <ChevronRight className="w-5 h-5" />
-            חזרה להזמנות
-          </Link>
-        </div>
-
+    <div className="py-6">
+      <div className="container mx-auto px-4 md:px-6 max-w-4xl">
         {/* Stats */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
           {[

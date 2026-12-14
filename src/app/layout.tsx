@@ -12,6 +12,7 @@ import CookieBanner from "@/components/CookieBanner";
 import ClubPopup from "@/components/ClubPopup";
 import WhatsAppFab from "@/components/WhatsAppFab";
 import AccessibilityWidget from "@/components/AccessibilityWidget";
+import HideOnAdmin from "@/components/HideOnAdmin";
 import { FreeShippingBar } from "@/components/FreeShippingBar";
 import { SaleBar } from "@/components/sale/SaleBar";
 import { PRICE_CLOCK_SCRIPT, PROMO_CSS } from "@/lib/price-clock";
@@ -87,21 +88,27 @@ export default function RootLayout({
       </head>
       <body className={`${rubik.variable} font-sans antialiased min-h-screen flex flex-col`}>
         <JsonLd />
-        <MetaPixel />
-        <GoogleTagManager />
-        <AccessibilityWidget />
+        <HideOnAdmin>
+          <MetaPixel />
+          <GoogleTagManager />
+          <AccessibilityWidget />
+        </HideOnAdmin>
         <CartProvider>
-          <SaleBar />
-          <FreeShippingBar />
-          <Navbar />
+          <HideOnAdmin>
+            <SaleBar />
+            <FreeShippingBar />
+            <Navbar />
+          </HideOnAdmin>
           <main className="flex-grow">
             {children}
           </main>
-          <Footer />
-          <Cart />
-          <CookieBanner />
-          <ClubPopup />
-          <WhatsAppFab />
+          <HideOnAdmin>
+            <Footer />
+            <Cart />
+            <CookieBanner />
+            <ClubPopup />
+            <WhatsAppFab />
+          </HideOnAdmin>
         </CartProvider>
       </body>
     </html>
