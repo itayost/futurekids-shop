@@ -29,6 +29,8 @@ interface OrdersContextValue {
   // null until the first load ends.
   orders: AdminOrder[] | null;
   queue: ShippingQueue | null;
+  // The moment "today" and "yesterday" are counted from.
+  now: Date;
   loadFailed: boolean;
   reload: () => Promise<void>;
   // Answers the ids that changed; throws when the change did not go through.
@@ -59,6 +61,7 @@ export function OrdersProvider({ onSignedOut, children }: { onSignedOut: () => v
   const [loadFailed, setLoadFailed] = useState(false);
   const [view, setView] = useState<ListView>({ query: '', filter: null });
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [now, setNow] = useState(() => new Date());
   const loadedAt = useRef(0);
   const signedOut = useRef(onSignedOut);
   useEffect(() => {
@@ -79,6 +82,7 @@ export function OrdersProvider({ onSignedOut, children }: { onSignedOut: () => v
       const loaded = await guarded(fetchOrders());
       loadedAt.current = Date.now();
       setOrders(loaded);
+      setNow(new Date());
       setLoadFailed(false);
     } catch (error) {
       console.error('Orders did not load:', error);
@@ -126,8 +130,8 @@ export function OrdersProvider({ onSignedOut, children }: { onSignedOut: () => v
 
   const queue = useMemo(() => orders && shippingQueue(orders), [orders]);
   const value = useMemo(
-    () => ({ orders, queue, loadFailed, reload, changeStatus, removeOrder, downloadFile, view, setView, notice, setNotice }),
-    [orders, queue, loadFailed, reload, changeStatus, removeOrder, downloadFile, view, notice]
+    () => ({ orders, queue, now, loadFailed, reload, changeStatus, removeOrder, downloadFile, view, setView, notice, setNotice }),
+    [orders, queue, now, loadFailed, reload, changeStatus, removeOrder, downloadFile, view, notice]
   );
 
   return <OrdersContext value={value}>{children}</OrdersContext>;
