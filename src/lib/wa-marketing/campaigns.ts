@@ -1,9 +1,11 @@
 import { sql } from '@/lib/db';
 import type { CampaignRow, CampaignStatus } from './types';
 
+/** A person and the claim a result belongs to: `attempts` is the value claimNext returned. */
 export interface Recipient {
   campaignId: number;
   phone: string;
+  attempts: number;
 }
 
 export interface ClaimedRecipient extends Recipient {
@@ -100,27 +102,32 @@ export async function claimNext(dryRun: boolean): Promise<ClaimedRecipient | nul
 export async function markSent(r: Recipient, messageId: string): Promise<void> {
   await sql`
     UPDATE campaign_recipients
-    SET status = 'sent', whatsapp_message_id = ${messageId}, sent_at = now()
-    WHERE campaign_id = ${r.campaignId} AND phone = ${r.phone} AND status IN ('sending','unknown')`;
+    SET status = 'sent', whatsapp_message_id = ${messageId}, sent_at = now(),
+        error_code = NULL, last_error = ''
+    WHERE campaign_id = ${r.campaignId} AND phone = ${r.phone} AND attempts = ${r.attempts}::int
+      AND status IN ('sending','unknown')`;
 }
 
 /** A trial campaign "sent" the message to nobody. */
 export async function markTrial(r: Recipient): Promise<void> {
   await sql`
-    UPDATE campaign_recipients SET status = 'dry_run', sent_at = now()
-    WHERE campaign_id = ${r.campaignId} AND phone = ${r.phone} AND status = 'sending'`;
+    UPDATE campaign_recipients SET status = 'dry_run'
+    WHERE campaign_id = ${r.campaignId} AND phone = ${r.phone} AND attempts = ${r.attempts}::int
+      AND status = 'sending'`;
 }
 
 export async function markFailed(r: Recipient, note: string, code: number | null): Promise<void> {
   await sql`
     UPDATE campaign_recipients SET status = 'failed', last_error = ${note}, error_code = ${code}
-    WHERE campaign_id = ${r.campaignId} AND phone = ${r.phone} AND status = 'sending'`;
+    WHERE campaign_id = ${r.campaignId} AND phone = ${r.phone} AND attempts = ${r.attempts}::int
+      AND status = 'sending'`;
 }
 
 export async function markUnknown(r: Recipient, note: string): Promise<void> {
   await sql`
-    UPDATE campaign_recipients SET status = 'unknown', last_error = ${note}
-    WHERE campaign_id = ${r.campaignId} AND phone = ${r.phone} AND status = 'sending'`;
+    UPDATE campaign_recipients SET status = 'unknown', last_error = ${note}, error_code = NULL
+    WHERE campaign_id = ${r.campaignId} AND phone = ${r.phone} AND attempts = ${r.attempts}::int
+      AND status = 'sending'`;
 }
 
 /** Back to the queue, or failed once the claims have used up MAX_ATTEMPTS. */
@@ -129,13 +136,14 @@ export async function requeue(r: Recipient, note: string, code: number): Promise
     UPDATE campaign_recipients
     SET status = CASE WHEN attempts >= ${MAX_ATTEMPTS}::int THEN 'failed' ELSE 'queued' END,
         last_error = ${note}, error_code = ${code}
-    WHERE campaign_id = ${r.campaignId} AND phone = ${r.phone} AND status = 'sending'`;
+    WHERE campaign_id = ${r.campaignId} AND phone = ${r.phone} AND attempts = ${r.attempts}::int
+      AND status = 'sending'`;
 }
 
 /** Nobody knows if a person stuck in sending for over 10 minutes got the message: unknown, never retried. */
 export async function expireStuck(): Promise<number> {
   const rows = await sql`
-    UPDATE campaign_recipients SET status = 'unknown', last_error = ${STUCK_NOTE}
+    UPDATE campaign_recipients SET status = 'unknown', last_error = ${STUCK_NOTE}, error_code = NULL
     WHERE status = 'sending' AND claimed_at < now() - interval '10 minutes'
     RETURNING phone`;
   return rows.length;
