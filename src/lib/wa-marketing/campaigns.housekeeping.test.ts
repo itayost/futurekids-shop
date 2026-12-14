@@ -6,6 +6,7 @@ vi.mock('@/lib/db', async () => {
 });
 
 import {
+  cancelLeftBehind,
   claimNext,
   countAudience,
   expireStuck,
@@ -70,6 +71,30 @@ describe('campaign housekeeping and list', () => {
       expect(ended.counts).toMatchObject({ waiting: 0, sent: 1, cancelled: 2 });
       expect(await claimNext(false)).toBeNull();
       expect(await countAudience(m)).toBe(2);
+    });
+
+    it('lets go of someone who came back to the queue in the moment it ended', async () => {
+      const m = await addMessage('wa_1');
+      await addPeople(A, B);
+      const id = await start(m, 2);
+      await markSent((await claimNext(false))!, 'wamid.A');
+      await pauseCampaign(id, '');
+      await finishCampaign(id);
+      await sql`UPDATE campaign_recipients SET status = 'queued' WHERE status = 'cancelled'`;
+      expect(await countAudience(m)).toBe(0);
+
+      expect(await cancelLeftBehind()).toBe(1);
+      expect((await listCampaigns())[0].counts).toMatchObject({ waiting: 0, sent: 1, cancelled: 1 });
+      expect(await countAudience(m)).toBe(1);
+      expect(await cancelLeftBehind()).toBe(0);
+    });
+
+    it('lets go of nobody in a campaign that is open', async () => {
+      await addPeople(A);
+      const id = await start(await addMessage('wa_1'), 1);
+      expect(await cancelLeftBehind()).toBe(0);
+      await pauseCampaign(id, '');
+      expect(await cancelLeftBehind()).toBe(0);
     });
 
     it('ends only a campaign that is stopped', async () => {

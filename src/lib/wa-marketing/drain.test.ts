@@ -26,6 +26,7 @@ function makeStore(people: ClaimedRecipient[], used = 0) {
   return {
     expireStuck: vi.fn().mockResolvedValue(0),
     skipOptedOut: vi.fn().mockResolvedValue(0),
+    cancelLeftBehind: vi.fn().mockResolvedValue(0),
     usedInLastDay: vi.fn().mockResolvedValue(used),
     claimNext: vi.fn(async () => queue.shift() ?? null),
     markSent: vi.fn().mockResolvedValue(undefined),
@@ -135,6 +136,7 @@ describe('drainCampaigns', () => {
     // Housekeeping and closing finished campaigns still happen at the cap.
     expect(atCap.store.expireStuck).toHaveBeenCalledTimes(1);
     expect(atCap.store.skipOptedOut).toHaveBeenCalledTimes(1);
+    expect(atCap.store.cancelLeftBehind).toHaveBeenCalledTimes(1);
     expect(atCap.store.finishDrained).toHaveBeenCalledWith(false);
   });
 

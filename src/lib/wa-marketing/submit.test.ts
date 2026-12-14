@@ -19,7 +19,8 @@ import { WhatsAppSendError, WhatsAppTokenError } from '@/lib/whatsapp/graph';
 import type { TemplateApi } from '@/lib/whatsapp/template-api';
 import { saveDraft } from './drafts';
 import { NOT_SENT_NOTE, UNKNOWN_OUTCOME_NOTE } from './message-notes';
-import { listMessages, setMessageStatus, syncMessages } from './messages';
+import { listMessages, syncMessages } from './messages';
+import { setMessageStatus } from '@/test/wa-messages';
 import { submitDraft } from './submit';
 
 const DRAFT = { title: 'ספר חדש', body: 'היי «שם פרטי», יש ספר חדש', buttonLabel: 'לספר', buttonUrl: 'https://www.kidcode.org.il/' };
@@ -31,9 +32,9 @@ const NOW = new Date('2026-12-20T09:00:00Z');
 describe('submitDraft', () => {
   const api = { list: vi.fn(), create: vi.fn(), uploadImage: vi.fn() };
   const loadImage = vi.fn();
-  const submit = (id: number) => submitDraft(id, { api: api as unknown as TemplateApi, loadImage, now: () => NOW });
+  const submit = (id: number, revision = 1) => submitDraft({ id, revision }, { api: api as unknown as TemplateApi, loadImage, now: () => NOW });
   const save = async (draft = DRAFT, imageUrl: string | null = null) =>
-    (await saveDraft({ id: null, draft, imageUrl, fixesId: null }))!;
+    (await saveDraft({ id: null, revision: null, editor: crypto.randomUUID(), draft, imageUrl, fixesId: null }))!.id;
   const only = async () => {
     const list = await listMessages();
     expect(list).toHaveLength(1);
@@ -134,6 +135,25 @@ describe('submitDraft', () => {
 
     it('is not sent when it was removed', async () => {
       expect(await submit(999)).toEqual({ ok: false, gone: true });
+    });
+
+    it('is not sent when it is not the text she sees: another screen changed it', async () => {
+      const id = await save();
+      await saveDraft({ id, revision: 1, editor: 'computer', draft: OTHER, imageUrl: null, fixesId: null });
+      expect(await submit(id, 1)).toEqual({ ok: false, gone: true });
+      expect(api.create).not.toHaveBeenCalled();
+      expect(await submit(id, 2)).toEqual({ ok: true });
+    });
+
+    it('is not sent when its text changes while the picture goes up, so Meta and the shop never hold two texts', async () => {
+      const id = await save(DRAFT, IMAGE_URL);
+      api.uploadImage.mockImplementationOnce(async () => {
+        await saveDraft({ id, revision: 1, editor: 'phone', draft: OTHER, imageUrl: IMAGE_URL, fixesId: null });
+        return '4::handle';
+      });
+      expect(await submit(id)).toEqual({ ok: false, gone: true });
+      expect(api.create).not.toHaveBeenCalled();
+      expect(await only()).toMatchObject({ status: 'draft', statusNote: '', body: OTHER.body });
     });
 
     it('two presses at once create it once', async () => {

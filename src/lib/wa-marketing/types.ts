@@ -22,6 +22,8 @@ export interface MarketingMessage {
   statusNote: string;
   /** The message this one was written to replace. */
   fixesId: number | null;
+  /** Goes up with every save, so an old copy of a draft is known as old. */
+  revision: number;
   createdAt: string;
   /** When it was last saved, or when its status last changed. */
   updatedAt: string;

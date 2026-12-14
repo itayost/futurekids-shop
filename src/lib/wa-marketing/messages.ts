@@ -37,6 +37,7 @@ interface MessageRow {
   status: MessageStatus;
   status_note: string;
   fixes_id: string | number | null;
+  revision: number;
   created_at: string | Date;
   updated_at: string | Date;
 }
@@ -52,6 +53,7 @@ function toMessage(row: MessageRow): MarketingMessage {
     status: row.status,
     statusNote: row.status_note,
     fixesId: row.fixes_id === null ? null : Number(row.fixes_id),
+    revision: Number(row.revision),
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
   };
@@ -60,22 +62,38 @@ function toMessage(row: MessageRow): MarketingMessage {
 export async function listMessages(): Promise<MarketingMessage[]> {
   const rows = (await sql`
     SELECT id, name, title, body, image_url, button_label, button_url, status, status_note, fixes_id,
-           created_at, updated_at
+           revision, created_at, updated_at
     FROM wa_templates
     ORDER BY created_at DESC, id DESC
   `) as MessageRow[];
   return rows.map(toMessage);
 }
 
-export async function setMessageStatus(id: number, status: MessageStatus, note: string): Promise<void> {
-  await sql`UPDATE wa_templates SET status = ${status}, status_note = ${note}, updated_at = now() WHERE id = ${id}`;
+interface StatusRow {
+  id: string | number;
+  name: string;
+  status: MessageStatus;
+  status_note: string;
+  /** Nothing happened to it for SETTLE_MINUTES. */
+  settled: boolean;
 }
 
-/** What a message Meta does not list turns into; null when nothing changes. */
-function notListed(row: { status: MessageStatus; status_note: string; settled: boolean }): StatusAndNote | null {
+/**
+ * What a message Meta does not list turns into; null when nothing changes. One
+ * that was just sent may only be missing from the list for a moment.
+ */
+function notListed(row: StatusRow): StatusAndNote | null {
+  if (!row.settled) return null;
   if (row.status !== 'draft') return { status: 'unavailable', note: MISSING_NOTE };
-  const lost = hasUnknownOutcome({ status: row.status, statusNote: row.status_note });
-  return lost && row.settled ? { status: 'draft', note: NOT_SENT_NOTE } : null;
+  const isLost = hasUnknownOutcome({ status: row.status, statusNote: row.status_note });
+  return isLost ? { status: 'draft', note: NOT_SENT_NOTE } : null;
+}
+
+/** Only while the message is as it was read: it may have moved on while Meta was asked. */
+async function updateStatus(row: StatusRow, next: StatusAndNote): Promise<void> {
+  await sql`
+    UPDATE wa_templates SET status = ${next.status}, status_note = ${next.note}, updated_at = now()
+    WHERE id = ${row.id} AND name = ${row.name} AND status = ${row.status} AND status_note = ${row.status_note}`;
 }
 
 /**
@@ -90,13 +108,7 @@ export async function syncMessages(api: { list: () => Promise<MetaTemplate[]> })
   // Meta's answer yet and must not be read as missing.
   const rows = (await sql`
     SELECT id, name, status, status_note, updated_at < now() - make_interval(mins => ${SETTLE_MINUTES}::int) AS settled
-    FROM wa_templates`) as Array<{
-    id: string | number;
-    name: string;
-    status: MessageStatus;
-    status_note: string;
-    settled: boolean;
-  }>;
+    FROM wa_templates`) as StatusRow[];
   const listed = await api.list();
   const byName = new Map(listed.filter((t) => t.language === TEMPLATE_LANGUAGE).map((t) => [t.name, t]));
 
@@ -105,7 +117,7 @@ export async function syncMessages(api: { list: () => Promise<MetaTemplate[]> })
     const next = meta ? fromMetaStatus(meta.status, meta.rejectedReason) : notListed(row);
 
     if (next && (next.status !== row.status || next.note !== row.status_note)) {
-      await setMessageStatus(Number(row.id), next.status, next.note);
+      await updateStatus(row, next);
     }
   }
 }

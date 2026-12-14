@@ -136,18 +136,18 @@ describe('admin WhatsApp messages route', () => {
     it('is 401 without admin, and asks nobody', async () => {
       state.admin = false;
       const fetchMock = fakeMeta();
-      expect((await post({ draftId: 1 })).status).toBe(401);
+      expect((await post({ draftId: 1, revision: 1 })).status).toBe(401);
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('is 503 without configuration', async () => {
       setEnv({});
-      const res = await post({ draftId: 1 });
+      const res = await post({ draftId: 1, revision: 1 });
       expect(res.status).toBe(503);
       expect(await res.json()).toEqual({ error: 'הוואטסאפ עוד לא מוגדר באתר.' });
     });
 
-    it.each(['plain', 'null', {}, { draftId: 0 }, { draftId: -1 }, { draftId: 1.5 }, { draftId: '1' }])('is 400 for %j', async (body) => {
+    it.each(['plain', 'null', {}, { draftId: 1 }, { revision: 1 }, ...[0, -1, 1.5, '1'].flatMap((bad) => [{ draftId: bad, revision: 1 }, { draftId: 1, revision: bad }])])('is 400 for %j', async (body) => {
       const res = await post(body);
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ error: 'הבקשה לא תקינה. רעננו את הדף ונסו שוב.' });
@@ -157,7 +157,7 @@ describe('admin WhatsApp messages route', () => {
       setEnv({ ...ENV, WHATSAPP_DRY_RUN: dryRun });
       const fetchMock = fakeMeta();
       const id = await addDraft(GOOD_BODY, STORED);
-      const res = await post({ draftId: id });
+      const res = await post({ draftId: id, revision: 1 });
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ ok: true });
       expect(fetchMock.mock.calls.map(([url]) => url)).toContain(STORED);
@@ -166,7 +166,7 @@ describe('admin WhatsApp messages route', () => {
 
     it('is 400 with the problems for a bad draft, and sends nothing', async () => {
       const fetchMock = fakeMeta();
-      const res = await post({ draftId: await addDraft('') });
+      const res = await post({ draftId: await addDraft(''), revision: 1 });
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ problems: [{ field: 'body', text: 'צריך לכתוב את ההודעה.' }] });
       expect(fetchMock.mock.calls.filter(([url]) => !String(url).includes('fields='))).toEqual([]);
@@ -174,16 +174,24 @@ describe('admin WhatsApp messages route', () => {
 
     it('is 409 for a message that is no longer a draft', async () => {
       fakeMeta();
-      const res = await post({ draftId: 999 });
+      const res = await post({ draftId: 999, revision: 1 });
       expect(res.status).toBe(409);
-      expect(await res.json()).toEqual({ error: 'ההודעה הזאת כבר נשלחה לאישור, או שנמחקה.' });
+      expect(await res.json()).toEqual({ error: 'ההודעה הזאת כבר נשלחה לאישור, נמחקה, או השתנתה במסך אחר.' });
+    });
+
+    it('is 409 when the draft is not the one she sees any more', async () => {
+      const fetchMock = fakeMeta();
+      const id = await addDraft();
+      await sql`UPDATE wa_templates SET revision = 2`;
+      expect((await post({ draftId: id, revision: 1 })).status).toBe(409);
+      expect(fetchMock.mock.calls.filter(([url]) => !String(url).includes('fields='))).toEqual([]);
     });
 
     it('answers 502 with the reason when Meta refuses', async () => {
       fakeMeta({
         create: () => Response.json({ error: { code: 100, message: 'bad', error_user_msg: 'הטקסט מפר את המדיניות' } }, { status: 400 }),
       });
-      const res = await post({ draftId: await addDraft() });
+      const res = await post({ draftId: await addDraft(), revision: 1 });
       expect(res.status).toBe(502);
       expect(await res.json()).toEqual({ metaError: 'הטקסט מפר את המדיניות' });
       expect(await sql`SELECT status FROM wa_templates`).toEqual([{ status: 'draft' }]);
@@ -194,9 +202,9 @@ describe('admin WhatsApp messages route', () => {
       const real = state.db!;
       state.db = { ...real, sql: () => Promise.reject(new Error('db down')) } as unknown as typeof real;
       try {
-        const res = await post({ draftId: 1 });
+        const res = await post({ draftId: 1, revision: 1 });
         expect(res.status).toBe(500);
-        expect(await res.json()).toEqual({ error: 'שגיאה בשליחת ההודעה לאישור. נסו שוב.' });
+        expect(await res.json()).toEqual({ error: 'לא ברור אם ההודעה נשלחה לאישור. כדאי לבדוק ברשימת ההודעות.' });
       } finally {
         state.db = real;
       }

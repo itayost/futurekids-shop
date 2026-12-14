@@ -9,7 +9,8 @@ vi.mock('@/lib/db', () => ({
 
 import type { MetaTemplate } from '@/lib/whatsapp/template-api';
 import { NOT_SENT_NOTE, UNKNOWN_OUTCOME_NOTE } from './message-notes';
-import { listMessages, setMessageStatus, syncMessages } from './messages';
+import { listMessages, syncMessages } from './messages';
+import { setMessageStatus } from '@/test/wa-messages';
 
 const meta = (name: string, status: string, rejectedReason: string | null = null, language = 'he'): MetaTemplate => ({
   name,
@@ -35,6 +36,8 @@ describe('wa_templates store', () => {
     return Number(rows[0].id);
   };
 
+  const longAgo = () => sql`UPDATE wa_templates SET updated_at = now() - interval '16 minutes'`;
+
   it('lists a message with numeric ids, its button, its picture and its times', async () => {
     const fixed = await draft('wa_0');
     await sql`
@@ -50,6 +53,7 @@ describe('wa_templates store', () => {
       status: 'rejected',
       statusNote: 'X',
       fixesId: fixed,
+      revision: 1,
       createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
       updatedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
     });
@@ -65,12 +69,6 @@ describe('wa_templates store', () => {
     const second = await draft('wa_2');
     await sql`UPDATE wa_templates SET created_at = now() - interval '1 day' WHERE id = ${first}`;
     expect((await listMessages()).map((m) => m.id)).toEqual([second, first]);
-  });
-
-  it('sets a status and note by id', async () => {
-    const id = await draft('wa_1');
-    await setMessageStatus(id, 'rejected', 'סיבה');
-    expect(await listMessages()).toMatchObject([{ status: 'rejected', statusNote: 'סיבה' }]);
   });
 
   it('maps Meta statuses and matches Hebrew templates by name', async () => {
@@ -105,6 +103,7 @@ describe('wa_templates store', () => {
   it('ignores a listing in another language under the same name', async () => {
     const id = await draft('wa_1');
     await setMessageStatus(id, 'pending', '');
+    await longAgo();
     await syncMessages(listing(meta('wa_1', 'APPROVED', null, 'en')));
     expect((await listMessages())[0].status).toBe('unavailable');
   });
@@ -113,9 +112,29 @@ describe('wa_templates store', () => {
     const sent = await draft('wa_sent');
     await setMessageStatus(sent, 'approved', '');
     await draft('wa_draft');
+    await longAgo();
     await syncMessages(listing());
     const byName = Object.fromEntries((await listMessages()).map((m) => [m.name, m.status]));
     expect(byName).toEqual({ wa_sent: 'unavailable', wa_draft: 'draft' });
+  });
+
+  it('a message that was just sent may not be on the list of Meta yet', async () => {
+    await setMessageStatus(await draft('wa_1'), 'pending', '');
+    await syncMessages(listing());
+    expect(await listMessages()).toMatchObject([{ status: 'pending', statusNote: '' }]);
+  });
+
+  it('a late answer of Meta changes nothing in a message that moved on meanwhile', async () => {
+    const id = await draft('wa_old');
+    await setMessageStatus(id, 'draft', UNKNOWN_OUTCOME_NOTE);
+    await longAgo();
+    await syncMessages({
+      list: async () => {
+        await sql`UPDATE wa_templates SET name = 'wa_new', status = 'pending', status_note = ''`;
+        return [];
+      },
+    });
+    expect(await listMessages()).toMatchObject([{ status: 'pending', statusNote: '' }]);
   });
 
   it('never imports templates written elsewhere', async () => {

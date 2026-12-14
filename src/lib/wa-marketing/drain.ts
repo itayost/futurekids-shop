@@ -14,6 +14,7 @@ export type CampaignStore = Pick<
   Campaigns,
   | 'expireStuck'
   | 'skipOptedOut'
+  | 'cancelLeftBehind'
   | 'usedInLastDay'
   | 'claimNext'
   | 'markSent'
@@ -79,7 +80,7 @@ const note = (text: string): string => text.slice(0, MAX_NOTE_LENGTH);
 
 /**
  * One tick of the campaign sender. Nothing runs in quiet hours. Otherwise
- * stuck and opted-out people are tidied, then people are claimed one at a
+ * stuck, opted-out and left-behind people are tidied, then people are claimed one at a
  * time up to min(rate, cap left), and finished campaigns are closed, also
  * after a stop. Each claim gets one result write and is never repeated.
  */
@@ -95,6 +96,7 @@ export async function drainCampaigns(deps: DrainDeps): Promise<DrainSummary> {
   try {
     await deps.store.expireStuck();
     await deps.store.skipOptedOut();
+    await deps.store.cancelLeftBehind();
     const used = await deps.store.usedInLastDay(deps.dryRun);
     const allowance = Math.min(deps.sendsPerMinute, deps.dailyCap - used);
     if (allowance <= 0) summary.held = 'cap';

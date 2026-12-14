@@ -29,7 +29,7 @@ const ENV = {
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2]);
 const GIF = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
 const STORED = 'https://blob.example.test/wa-messages/x.jpg';
-const FIELDS = { title: 'ספר חדש', body: 'היי', buttonLabel: '', buttonUrl: '' };
+const FIELDS = { editor: 'screen-of-the-phone', title: 'ספר חדש', body: 'היי', buttonLabel: '', buttonUrl: '' };
 const jpeg = () => new File([JPEG], 'a.jpg', { type: 'image/jpeg' });
 
 function setEnv(env: Record<string, string>) {
@@ -76,35 +76,53 @@ describe('PUT /api/admin/whatsapp/messages/drafts', () => {
   it('keeps a new draft and gives its id; the next save writes over it', async () => {
     const res = await put({});
     expect(res.status).toBe(200);
-    const { id, imageUrl } = await res.json();
-    expect(imageUrl).toBeNull();
+    const { id, revision, imageUrl } = await res.json();
+    expect({ revision, imageUrl }).toEqual({ revision: 1, imageUrl: null });
 
-    expect(await (await put({ id: String(id), title: 'שם אחר' })).json()).toEqual({ id, imageUrl: null });
+    const next = await put({ id: String(id), revision: '1', title: 'שם אחר' });
+    expect(await next.json()).toEqual({ id, revision: 2, imageUrl: null });
     expect(await rows()).toEqual([{ id, title: 'שם אחר', image_url: null, status: 'draft' }]);
   });
 
   it('keeps a new picture once, and the next saves point to it', async () => {
     const { id, imageUrl } = await (await put({ image: jpeg() })).json();
     expect(imageUrl).toBe(STORED);
-    expect(await (await put({ id: String(id), imageFrom: String(id) })).json()).toEqual({ id, imageUrl: STORED });
+    const again = await put({ id: String(id), revision: '1', imageFrom: String(id) });
+    expect(await again.json()).toEqual({ id, revision: 2, imageUrl: STORED });
     expect(state.blobPut).toHaveBeenCalledTimes(1);
     // Without either, the picture was taken off.
-    expect(await (await put({ id: String(id) })).json()).toEqual({ id, imageUrl: null });
+    expect(await (await put({ id: String(id), revision: '2' })).json()).toEqual({ id, revision: 3, imageUrl: null });
   });
 
   it('a copy takes the picture of the message it came from, and remembers what it fixes', async () => {
     const { id } = await (await put({ image: jpeg() })).json();
-    const copy = await (await put({ imageFrom: String(id), fixesId: String(id) })).json();
-    expect(copy).toEqual({ id: expect.any(Number), imageUrl: STORED });
+    const copy = await (await put({ editor: 'screen-of-the-copy', imageFrom: String(id), fixesId: String(id) })).json();
+    expect(copy).toEqual({ id: expect.any(Number), revision: 1, imageUrl: STORED });
     expect(await sql`SELECT fixes_id FROM wa_templates WHERE id = ${copy.id}`).toEqual([{ fixes_id: id }]);
   });
 
   it('is 409 for a message that is no longer a draft', async () => {
     const { id } = await (await put({})).json();
     await sql`UPDATE wa_templates SET status = 'pending'`;
-    const res = await put({ id: String(id), title: 'שם אחר' });
+    const res = await put({ id: String(id), revision: '1', title: 'שם אחר' });
     expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: 'ההודעה הזאת כבר נשלחה לאישור, או שנמחקה.' });
+    expect(await res.json()).toEqual({ error: 'ההודעה הזאת כבר נשלחה לאישור, נמחקה, או השתנתה במסך אחר.' });
+  });
+
+  it('is 409 when another screen changed the draft meanwhile, and keeps what that one wrote', async () => {
+    const { id } = await (await put({})).json();
+    await put({ id: String(id), revision: '1', editor: 'screen-of-the-computer', title: 'מהמחשב' });
+    expect((await put({ id: String(id), revision: '1', title: 'מהטלפון' })).status).toBe(409);
+    expect(await rows()).toMatchObject([{ title: 'מהמחשב' }]);
+  });
+
+  it('says so when the picture went with its message, and keeps nothing without it', async () => {
+    const { id } = await (await put({ image: jpeg() })).json();
+    await sql`DELETE FROM wa_templates`;
+    const res = await put({ editor: 'screen-of-the-copy', imageFrom: String(id) });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ problems: [{ field: 'image', text: 'התמונה כבר לא שמורה. אפשר לבחור אותה שוב.' }] });
+    expect(await rows()).toEqual([]);
   });
 
   it.each([
@@ -112,6 +130,10 @@ describe('PUT /api/admin/whatsapp/messages/drafts', () => {
     ['id', 'abc'],
     ['imageFrom', '1.5'],
     ['fixesId', '-1'],
+    ['revision', '0'],
+    ['editor', ''],
+    ['editor', 'a b'],
+    ['editor', 'x'.repeat(65)],
     ['title', 'א'.repeat(301)],
     ['body', 'א'.repeat(10_001)],
     ['buttonLabel', 'א'.repeat(301)],
@@ -119,6 +141,11 @@ describe('PUT /api/admin/whatsapp/messages/drafts', () => {
   ])('is 400 for a bad %s', async (key, value) => {
     expect((await put({ [key]: value })).status).toBe(400);
     expect(await rows()).toEqual([]);
+  });
+
+  it('is 400 for a known draft without the revision it was read at', async () => {
+    const { id } = await (await put({})).json();
+    expect((await put({ id: String(id) })).status).toBe(400);
   });
 
   it('is 400 for a body that is not a form', async () => {

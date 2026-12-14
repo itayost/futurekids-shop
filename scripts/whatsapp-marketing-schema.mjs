@@ -24,6 +24,8 @@ export const MARKETING_SCHEMA = [
 )`,
   `CREATE INDEX IF NOT EXISTS wa_subscriber_emails_email ON wa_subscriber_emails (email)`,
 
+  // revision goes up with every save of a draft, and editor is the screen that
+  // saved it last: a screen that shows an older text does not write over it.
   `CREATE TABLE IF NOT EXISTS wa_templates (
   id           bigserial PRIMARY KEY,
   name         text NOT NULL UNIQUE,
@@ -36,6 +38,8 @@ export const MARKETING_SCHEMA = [
   status       text NOT NULL CHECK (status IN ('draft','pending','approved','rejected','unavailable')),
   status_note  text NOT NULL DEFAULT '',
   fixes_id     bigint REFERENCES wa_templates (id) ON DELETE SET NULL,
+  revision     int NOT NULL DEFAULT 1,
+  editor       text NOT NULL DEFAULT '',
   created_at   timestamptz NOT NULL DEFAULT now(),
   updated_at   timestamptz NOT NULL DEFAULT now()
 )`,

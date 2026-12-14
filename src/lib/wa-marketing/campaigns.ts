@@ -172,6 +172,19 @@ export async function skipOptedOut(): Promise<number> {
   return rows.length;
 }
 
+/**
+ * Whoever came back to the queue in the very moment a campaign was ended. Nobody
+ * would ever send to them there, and they would count as reached.
+ */
+export async function cancelLeftBehind(): Promise<number> {
+  const rows = await sql`
+    UPDATE campaign_recipients r SET status = 'cancelled'
+    FROM campaigns c
+    WHERE c.id = r.campaign_id AND c.status = 'done' AND r.status = 'queued'
+    RETURNING r.phone`;
+  return rows.length;
+}
+
 /** Sends started in the last 24 hours that count against the daily cap. */
 export async function usedInLastDay(dryRun: boolean): Promise<number> {
   const rows = await sql`

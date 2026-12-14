@@ -18,6 +18,7 @@ const PROBLEM = {
   imagesOff: { field: 'image', text: 'אי אפשר לצרף תמונה כרגע.' },
   imageTooBig: { field: 'image', text: 'התמונה גדולה מדי: עד 4MB.' },
   imageType: { field: 'image', text: 'התמונה צריכה להיות JPG או PNG.' },
+  imageGone: { field: 'image', text: 'התמונה כבר לא שמורה. אפשר לבחור אותה שוב.' },
   imageNotStored: { field: 'image', text: 'לא הצלחנו לשמור את התמונה. נסו שוב.' },
 } as const satisfies Record<string, DraftProblem>;
 
@@ -25,12 +26,19 @@ const badRequest = () => NextResponse.json({ error: CAMPAIGN_ERROR.badRequest },
 
 interface DraftForm {
   id: number | null;
+  /** Which text of the draft the screen has seen. Only a new draft is without it. */
+  revision: number | null;
+  /** The screen that saves. */
+  editor: string;
   fixesId: number | null;
   /** The message whose stored picture this draft uses: itself, or the one it was copied from. */
   imageFrom: number | null;
   draft: MessageDraft;
   image: File | null;
 }
+
+/** A random id the screen made for itself. */
+const EDITOR = /^[\w-]{1,64}$/;
 
 /** An optional id: null when it is empty, undefined when it is not an id. */
 function optionalId(text: string): number | null | undefined {
@@ -50,9 +58,12 @@ async function readForm(request: Request): Promise<DraftForm | null> {
   };
 
   const id = optionalId(text('id'));
+  const revision = optionalId(text('revision'));
+  const editor = text('editor');
   const fixesId = optionalId(text('fixesId'));
   const imageFrom = optionalId(text('imageFrom'));
   if (id === undefined || fixesId === undefined || imageFrom === undefined) return null;
+  if (revision === undefined || (id !== null && revision === null) || !EDITOR.test(editor)) return null;
 
   const draft: MessageDraft = {
     title: text('title'),
@@ -64,7 +75,7 @@ async function readForm(request: Request): Promise<DraftForm | null> {
   if (keys.some((key) => draft[key].length > MAX_LENGTH[key])) return null;
 
   const file = form.get('image');
-  return { id, fixesId, imageFrom, draft, image: file instanceof File && file.size > 0 ? file : null };
+  return { id, revision, editor, fixesId, imageFrom, draft, image: file instanceof File && file.size > 0 ? file : null };
 }
 
 /** Stores a picture the owner just chose. Its address, or what is wrong with it. */
@@ -101,9 +112,14 @@ export async function PUT(request: Request) {
       if (typeof kept !== 'string') return NextResponse.json({ problems: [kept] }, { status: 400 });
       imageUrl = kept;
     }
-    const id = await saveDraft({ id: form.id, draft: form.draft, imageUrl, fixesId: form.fixesId });
-    if (id === null) return NextResponse.json({ error: CAMPAIGN_ERROR.notADraft }, { status: 409 });
-    return NextResponse.json({ id, imageUrl });
+    // The message that held it was deleted, and the picture must not be lost without a word.
+    if (form.imageFrom !== null && imageUrl === null) {
+      return NextResponse.json({ problems: [PROBLEM.imageGone] }, { status: 400 });
+    }
+    const { id, revision, editor, draft, fixesId } = form;
+    const saved = await saveDraft({ id, revision, editor, draft, imageUrl, fixesId });
+    if (!saved) return NextResponse.json({ error: CAMPAIGN_ERROR.notADraft }, { status: 409 });
+    return NextResponse.json({ ...saved, imageUrl });
   } catch (error) {
     console.error('Admin WhatsApp draft save error:', describeError(error));
     return NextResponse.json({ error: SAVE_FAILED }, { status: 500 });

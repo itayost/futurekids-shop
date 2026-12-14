@@ -4,6 +4,7 @@ import { describeError } from '@/lib/cart-sequence/redact';
 import { loadMarketingConfig } from '@/lib/whatsapp/config';
 import { templateApiFor } from '@/lib/whatsapp/template-api';
 import { CAMPAIGN_ERROR, isPositiveSafeInteger } from '@/lib/wa-marketing/campaign-api';
+import type { SavedDraft } from '@/lib/wa-marketing/drafts';
 import { imagesEnabled, loadStoredImage } from '@/lib/wa-marketing/images';
 import { listMessages, syncMessages } from '@/lib/wa-marketing/messages';
 import { submitDraft } from '@/lib/wa-marketing/submit';
@@ -12,7 +13,8 @@ import type { MessagesPayload } from '@/lib/wa-marketing/types';
 export const maxDuration = 60;
 
 const LIST_FAILED = 'שגיאה בטעינת ההודעות';
-const SUBMIT_FAILED = 'שגיאה בשליחת ההודעה לאישור. נסו שוב.';
+// Meta may have it by now, so never "try again".
+const SUBMIT_FAILED = 'לא ברור אם ההודעה נשלחה לאישור. כדאי לבדוק ברשימת ההודעות.';
 
 // Meta's answer is only a refresh: when it is not reachable the stored list is
 // still shown, and the page says the statuses may be out of date.
@@ -43,10 +45,11 @@ export async function GET() {
   }
 }
 
-async function readDraftId(request: Request): Promise<number | null> {
+async function readDraft(request: Request): Promise<SavedDraft | null> {
   try {
-    const body = (await request.json()) as { draftId?: unknown } | null;
-    return body && isPositiveSafeInteger(body.draftId) ? body.draftId : null;
+    const body = (await request.json()) as { draftId?: unknown; revision?: unknown } | null;
+    if (!body || !isPositiveSafeInteger(body.draftId) || !isPositiveSafeInteger(body.revision)) return null;
+    return { id: body.draftId, revision: body.revision };
   } catch {
     return null;
   }
@@ -58,11 +61,11 @@ export async function POST(request: Request) {
 
   const config = loadMarketingConfig();
   if (!config) return NextResponse.json({ error: CAMPAIGN_ERROR.notConfigured }, { status: 503 });
-  const draftId = await readDraftId(request);
-  if (draftId === null) return NextResponse.json({ error: CAMPAIGN_ERROR.badRequest }, { status: 400 });
+  const draft = await readDraft(request);
+  if (!draft) return NextResponse.json({ error: CAMPAIGN_ERROR.badRequest }, { status: 400 });
 
   try {
-    const result = await submitDraft(draftId, {
+    const result = await submitDraft(draft, {
       api: templateApiFor(config),
       loadImage: loadStoredImage,
       now: () => new Date(),

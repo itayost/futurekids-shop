@@ -2,7 +2,7 @@ import { describeError, redact } from '@/lib/cart-sequence/redact';
 import { WhatsAppSendError, WhatsAppTokenError } from '@/lib/whatsapp/graph';
 import type { MessageImage, TemplateApi } from '@/lib/whatsapp/template-api';
 import { EXAMPLE_NAME, checkDraft, metaTemplateName, toMetaBody, usesName, type DraftProblem } from './compose';
-import { claimDraft, noteOnDraft, settleDraft } from './drafts';
+import { claimDraft, noteOnDraft, settleDraft, type SavedDraft } from './drafts';
 import type { loadStoredImage } from './images';
 import { NOT_SENT_NOTE, UNKNOWN_OUTCOME_NOTE } from './message-notes';
 import { fromMetaStatus, listMessages, syncMessages } from './messages';
@@ -12,7 +12,7 @@ export type SubmitResult =
   | { ok: true }
   | { ok: false; problems: DraftProblem[] }
   | { ok: false; metaError: string }
-  /** It is no longer a draft that can be sent: sent already, being sent, or removed. */
+  /** Not the draft she sees any more: sent already, being sent, removed, or changed on another screen. */
   | { ok: false; gone: true };
 
 interface SubmitDeps {
@@ -56,12 +56,12 @@ function problemsOf(message: MarketingMessage, all: MarketingMessage[]): DraftPr
 
 /** Creates the message at Meta and writes down what came of it. */
 async function create(message: MarketingMessage, image: MessageImage | null, deps: SubmitDeps): Promise<SubmitResult> {
-  const { id, body, button } = message;
+  const { id, revision, body, button } = message;
   const name = metaTemplateName(deps.now());
   let claimed = false;
   try {
     const headerHandle = image ? await deps.api.uploadImage(image) : null;
-    claimed = await claimDraft(id, name);
+    claimed = await claimDraft(id, name, revision);
     if (!claimed) return { ok: false, gone: true };
 
     const created = await deps.api.create({
@@ -83,12 +83,15 @@ async function create(message: MarketingMessage, image: MessageImage | null, dep
   }
 }
 
-/** Sends a saved draft to Meta for approval. The same row goes on as the message. */
-export async function submitDraft(id: number, deps: SubmitDeps): Promise<SubmitResult> {
+/**
+ * Sends a saved draft to Meta for approval: the text of `revision`, the one she
+ * saw when she pressed. The same row goes on as the message.
+ */
+export async function submitDraft(draft: SavedDraft, deps: SubmitDeps): Promise<SubmitResult> {
   await trySync(deps.api);
 
   const all = await listMessages();
-  const message = all.find((one) => one.id === id);
+  const message = all.find(({ id, revision }) => id === draft.id && revision === draft.revision);
   if (!message || !isOpenDraft(message)) return { ok: false, gone: true };
 
   const problems = problemsOf(message, all);
