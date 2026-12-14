@@ -83,14 +83,14 @@ Each of these is a rule from stage 2 and keeps a test:
 Each step ends with its tests green and a commit.
 
 - [x] One removal from marketing (`src/lib/marketing-removal.ts`), covering orders, reminders and the WhatsApp list in both directions.
-- [ ] Server: ending a send early, the facts for the screens, the badge.
-- [ ] Server: drafts, the kept picture, deleting a message that never went out.
-- [ ] States, groups and texts as pure functions.
-- [ ] Provider, tabs, practice bar, overview, message list, reminders.
-- [ ] The editor.
-- [ ] The message page: waiting, rejected, test.
-- [ ] The question before the send, the running, stopped and finished send.
-- [ ] The old screens and their addresses go.
-- [ ] Club list, Excel file and popup.
-- [ ] A walk through every screen in Chrome at 320, 390 and 1280 px with made-up data.
+- [x] Server: ending a send early, the facts for the screens, the badge.
+- [x] Server: drafts, the kept picture, deleting a message that never went out.
+- [x] States, groups and texts as pure functions.
+- [x] Provider, tabs, practice bar, overview, message list, reminders.
+- [x] The editor.
+- [x] The message page: waiting, rejected, test.
+- [x] The question before the send, the running, stopped and finished send.
+- [x] The old screens and their addresses go.
+- [x] Club list, Excel file and popup.
+- [x] A walk through every screen in Chrome at 320, 390 and 1280 px with made-up data.
 - [ ] Review, then the pull request.
