@@ -7,7 +7,7 @@ import { loadMarketingConfig } from '@/lib/whatsapp/config';
 import { recordWhatsappBlock } from '@/lib/whatsapp/opt-out-store';
 import { accessTokenFor } from '@/lib/whatsapp/token';
 
-// The loop keeps its own 40 second budget inside this window.
+// The loop keeps its own 30 second budget inside this window.
 export const maxDuration = 60;
 
 // Every-minute Vercel Cron: sends the next few people of each running campaign.

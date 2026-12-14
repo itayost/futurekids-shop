@@ -43,13 +43,13 @@ export interface DrainDeps {
   dailyCap: number;
   now?: () => Date;
   clock?: () => number;
-  /** Leaves room inside maxDuration = 60 for the response. */
+  /** Counted from the start of the run, housekeeping included. Leaves room inside maxDuration = 60. */
   budgetMs?: number;
   logger?: Pick<Console, 'info' | 'warn' | 'error'>;
 }
 
 const TEMPLATE_LANGUAGE = 'he';
-const DEFAULT_BUDGET_MS = 40_000;
+const DEFAULT_BUDGET_MS = 30_000;
 const MAX_NOTE_LENGTH = 300;
 
 type Stop = NonNullable<DrainSummary['stopped']>;
@@ -69,6 +69,7 @@ export function templateSendInput(
 
 interface Context {
   deps: DrainDeps;
+  startedAt: number;
   log: Pick<Console, 'info' | 'warn' | 'error'>;
   summary: DrainSummary;
   claimed: number;
@@ -89,7 +90,8 @@ export async function drainCampaigns(deps: DrainDeps): Promise<DrainSummary> {
 
   if (isWhatsAppQuietHours(now())) return { ...summary, held: 'quiet' };
 
-  const ctx: Context = { deps, log, summary, claimed: 0 };
+  const clock = deps.clock ?? Date.now;
+  const ctx: Context = { deps, startedAt: clock(), log, summary, claimed: 0 };
   try {
     await deps.store.expireStuck();
     await deps.store.skipOptedOut();
@@ -99,9 +101,9 @@ export async function drainCampaigns(deps: DrainDeps): Promise<DrainSummary> {
     else await drainPeople(ctx, allowance, now);
   } finally {
     await closeDrained(ctx);
+    // Also when the loop threw after people were sent to: the line is how they are found.
+    if (ctx.claimed > 0 || summary.stopped) log.info(`campaign drain: ${JSON.stringify(summary)}`);
   }
-
-  if (ctx.claimed > 0 || summary.stopped) log.info(`campaign drain: ${JSON.stringify(summary)}`);
   return summary;
 }
 
@@ -116,12 +118,11 @@ async function closeDrained(ctx: Context): Promise<void> {
 async function drainPeople(ctx: Context, allowance: number, now: () => Date): Promise<void> {
   const { deps, summary } = ctx;
   const clock = deps.clock ?? Date.now;
-  const startedAt = clock();
   const budgetMs = deps.budgetMs ?? DEFAULT_BUDGET_MS;
 
   for (let i = 0; i < allowance; i += 1) {
     // Checked before every person with a fresh time, so a run that starts at 20:59 stops at 21:00.
-    if (clock() - startedAt > budgetMs) return void (summary.stopped = 'time');
+    if (clock() - ctx.startedAt > budgetMs) return void (summary.stopped = 'time');
     if (isWhatsAppQuietHours(now())) return void (summary.stopped = 'quiet');
 
     const person = await deps.store.claimNext(deps.dryRun);
@@ -157,7 +158,8 @@ async function recordTrial(ctx: Context, person: ClaimedRecipient): Promise<Stop
 async function handleRejection(ctx: Context, person: ClaimedRecipient, error: unknown): Promise<Stop | null> {
   const { store } = ctx.deps;
   const code = error instanceof WhatsAppSendError ? error.code : null;
-  const text = note(code === null ? describeError(error) : `${describeError(error)} (code ${code})`);
+  // Meta's code is already in the message (graph.ts), so it is not added again.
+  const text = note(describeError(error));
   const kind = failureKind(error);
   const who = maskPhone(person.phone);
   ctx.log.warn(`campaign ${person.campaignId} ${who}: send rejected, ${kind}, ${text}`);

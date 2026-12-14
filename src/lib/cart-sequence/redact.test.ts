@@ -15,6 +15,17 @@ describe('redact', () => {
   });
 });
 
+describe('redact, access tokens', () => {
+  it('hides a Meta access token, also when it holds a long run of digits', () => {
+    expect(redact('bad token EAAB1234567890abcdefXYZ in request')).toBe('bad token [token] in request');
+    expect(redact('EAAGm0123456789012345678 and code 190')).toBe('[token] and code 190');
+  });
+
+  it('leaves short words that start with EAA alone', () => {
+    expect(redact('EAA short')).toBe('EAA short');
+  });
+});
+
 describe('describeError', () => {
   it('redacts an error message and does not dump other values', () => {
     expect(describeError(new Error(`no row for ${WAMID}`))).toBe('no row for [wamid]');

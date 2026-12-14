@@ -147,7 +147,7 @@ describe('drainCampaigns', () => {
 
     expect(sendTemplate).toHaveBeenCalledTimes(1);
     expect(store.requeue).toHaveBeenCalledTimes(1);
-    expect(store.requeue).toHaveBeenCalledWith(first, expect.stringContaining('131042'), 131042);
+    expect(store.requeue).toHaveBeenCalledWith(first, 'x', 131042);
     expect(store.pauseCampaign).toHaveBeenCalledWith(1, pauseNote(131042));
     expect(summary.stopped).toBe('account');
     expect(summary.failed).toBe(0);
@@ -193,7 +193,7 @@ describe('drainCampaigns', () => {
     const summary = await drainCampaigns(deps);
 
     expect(store.markFailed).toHaveBeenCalledTimes(1);
-    expect(store.markFailed).toHaveBeenCalledWith(first, expect.stringContaining('131026'), 131026);
+    expect(store.markFailed).toHaveBeenCalledWith(first, 'not reachable', 131026);
     expect(sendTemplate).toHaveBeenCalledTimes(2);
     expect(store.markSent).toHaveBeenCalledTimes(1);
     expect(summary).toMatchObject({ failed: 1, sent: 1, stopped: null });
@@ -232,7 +232,7 @@ describe('drainCampaigns', () => {
 
     const summary = await drainCampaigns(deps);
 
-    expect(store.requeue).toHaveBeenCalledWith(first, expect.stringContaining('rate limit'), 130429);
+    expect(store.requeue).toHaveBeenCalledWith(first, 'rate limit', 130429);
     expect(store.pauseCampaign).not.toHaveBeenCalled();
     expect(summary).toMatchObject({ stopped: 'retry-later', failed: 0, sent: 0 });
     expect(sendTemplate).toHaveBeenCalledTimes(1);
@@ -327,6 +327,138 @@ describe('drainCampaigns', () => {
 
     await expect(drainCampaigns(deps)).rejects.toThrow('db down');
     expect(store.finishDrained).toHaveBeenCalledTimes(1);
+  });
+
+  it('housekeeping that takes longer than the budget means nobody is claimed', async () => {
+    let time = 0;
+    const { store, deps, lines } = setup([person(1)], { clock: () => time, budgetMs: 30_000 });
+    store.expireStuck.mockImplementation(async () => {
+      time += 31_000;
+      return 0;
+    });
+
+    const summary = await drainCampaigns(deps);
+
+    expect(summary.stopped).toBe('time');
+    expect(store.claimNext).not.toHaveBeenCalled();
+    expect(store.finishDrained).toHaveBeenCalledTimes(1);
+    // A stop without any claim still writes the summary line.
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('"stopped":"time"');
+  });
+
+  it('keeps Meta code in the stored note and in the rejection log once', async () => {
+    const { store, sendTemplate, deps, lines } = setup([person(1)]);
+    sendTemplate.mockRejectedValue(new WhatsAppSendError('WhatsApp send failed (131026): not reachable', 131026));
+
+    await drainCampaigns(deps);
+
+    const stored = store.markFailed.mock.calls[0][1] as string;
+    expect(stored).toBe('WhatsApp send failed (131026): not reachable');
+    expect(stored.split('131026')).toHaveLength(2);
+    const rejection = lines.find((l) => l.includes('send rejected')) ?? '';
+    expect(rejection.split('131026')).toHaveLength(2);
+  });
+
+  it('keeps phones, emails and tokens out of the failed-write line, the rejection line and the stored note', async () => {
+    const people = [person(1), person(2)];
+    const secrets = [people[0].phone, 'dana@example.test', 'EAAB1234567890abcdefXYZ'];
+    const { store, sendTemplate, deps, lines } = setup(people);
+    const leaky = `${secrets.join(' ')} 0501234567`;
+    sendTemplate.mockRejectedValue(new WhatsAppSendError(leaky, 131026));
+    store.markFailed.mockRejectedValue(new Error(`db said ${leaky}`));
+
+    await drainCampaigns(deps);
+
+    const all = lines.join('\n');
+    expect(all).toContain('failure not recorded');
+    expect(all).toContain('send rejected');
+    for (const secret of [...secrets, '0501234567']) expect(all).not.toContain(secret);
+
+    const second = setup([person(3)]);
+    second.sendTemplate.mockRejectedValue(new WhatsAppSendError(leaky, 131026));
+    await drainCampaigns(second.deps);
+    const stored = second.store.markFailed.mock.calls[0][1] as string;
+    for (const secret of [...secrets, '0501234567']) expect(stored).not.toContain(secret);
+    expect(stored).toContain('[token]');
+  });
+
+  it('a failed trial write ends the run', async () => {
+    const { store, sendTemplate, deps } = setup([person(1), person(2)], { dryRun: true });
+    store.markTrial.mockRejectedValue(new Error('db'));
+
+    const summary = await drainCampaigns(deps);
+
+    expect(store.markTrial).toHaveBeenCalledTimes(1);
+    expect(summary).toMatchObject({ stopped: 'unknown', trial: 0 });
+    expect(sendTemplate).not.toHaveBeenCalled();
+  });
+
+  it('a failed block write ends the run, after the person was marked failed', async () => {
+    const { store, sendTemplate, recordBlock, deps } = setup([person(1), person(2)]);
+    sendTemplate.mockRejectedValue(new WhatsAppSendError('blocked marketing', 131050));
+    recordBlock.mockRejectedValue(new Error('db'));
+
+    const summary = await drainCampaigns(deps);
+
+    expect(store.markFailed).toHaveBeenCalledTimes(1);
+    expect(summary).toMatchObject({ stopped: 'unknown', failed: 1 });
+    expect(sendTemplate).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed pause is logged and does not throw', async () => {
+    const { store, sendTemplate, deps, lines } = setup([person(1)]);
+    sendTemplate.mockRejectedValue(new WhatsAppSendError('x', 131042));
+    store.pauseCampaign.mockRejectedValue(new Error('db'));
+
+    const summary = await drainCampaigns(deps);
+
+    expect(summary.stopped).toBe('account');
+    expect(lines.some((l) => l.includes('not paused'))).toBe(true);
+  });
+
+  it('a failed requeue on retry-later is logged and does not throw', async () => {
+    const { store, sendTemplate, deps, lines } = setup([person(1), person(2)]);
+    sendTemplate.mockRejectedValue(new WhatsAppSendError('rate limit', 130429));
+    store.requeue.mockRejectedValue(new Error('db'));
+
+    const summary = await drainCampaigns(deps);
+
+    expect(summary.stopped).toBe('unknown');
+    expect(sendTemplate).toHaveBeenCalledTimes(1);
+    expect(lines.some((l) => l.includes('not requeued'))).toBe(true);
+  });
+
+  it('a failed markUnknown is logged and does not throw', async () => {
+    const { store, sendTemplate, deps, lines } = setup([person(1)]);
+    sendTemplate.mockRejectedValue(new WhatsAppSendError('timed out', null));
+    store.markUnknown.mockRejectedValue(new Error('db'));
+
+    const summary = await drainCampaigns(deps);
+
+    expect(summary).toMatchObject({ stopped: 'unknown', unknown: 0 });
+    expect(lines.some((l) => l.includes('unknown not recorded'))).toBe(true);
+  });
+
+  it('closes finished campaigns of the right mode, and logs a failure to do so without throwing', async () => {
+    const trial = setup([], { dryRun: true });
+    await drainCampaigns(trial.deps);
+    expect(trial.store.finishDrained).toHaveBeenCalledWith(true);
+
+    const broken = setup([]);
+    broken.store.finishDrained.mockRejectedValue(new Error('db'));
+    await expect(drainCampaigns(broken.deps)).resolves.toMatchObject({ stopped: null });
+    expect(broken.lines.some((l) => l.includes('could not close'))).toBe(true);
+  });
+
+  it('writes the summary line when claimNext throws after people were sent to', async () => {
+    const { store, deps, lines } = setup([person(1)]);
+    store.claimNext.mockResolvedValueOnce(person(1)).mockRejectedValueOnce(new Error('db down'));
+
+    await expect(drainCampaigns(deps)).rejects.toThrow('db down');
+
+    expect(lines.filter((l) => l.includes('campaign drain:'))).toHaveLength(1);
+    expect(lines.join('\n')).toContain('"sent":1');
   });
 
   it('cuts a stored note to 300 characters', async () => {

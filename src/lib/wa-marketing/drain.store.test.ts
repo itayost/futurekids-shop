@@ -7,8 +7,9 @@ vi.mock('@/lib/db', async () => {
 
 import { WhatsAppSendError } from '@/lib/whatsapp/graph';
 import * as store from './campaigns';
+import { recordWhatsappBlock } from '@/lib/whatsapp/opt-out-store';
 import { drainCampaigns } from './drain';
-import { A, B, C, addMessage, addPeople, optOut, row, start, statusOf, useCampaignDb } from './campaigns.test-helpers';
+import { A, B, C, addMessage, addPeople, optOut, row, sql, start, statusOf, useCampaignDb } from './campaigns.test-helpers';
 
 describe('drainCampaigns against the real store', () => {
   useCampaignDb();
@@ -23,12 +24,11 @@ describe('drainCampaigns against the real store', () => {
       if (input.to === A) throw new WhatsAppSendError('not reachable', 131026);
       return 'wamid.OK';
     });
-    const recordBlock = vi.fn().mockResolvedValue(undefined);
     const quiet = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
     const deps = {
       store,
       whatsapp: { sendTemplate },
-      recordBlock,
+      recordBlock: recordWhatsappBlock,
       dryRun: false,
       sendsPerMinute: 30,
       dailyCap: 200,
@@ -53,5 +53,39 @@ describe('drainCampaigns against the real store', () => {
 
     expect(second).toMatchObject({ sent: 0, failed: 0, stopped: null });
     expect(sendTemplate).toHaveBeenCalledTimes(2);
+  });
+
+  it('131050 puts the person on the do-not-message list, out of the next audience, and a second call changes nothing', async () => {
+    const m = await addMessage('wa_sale');
+    await addPeople(A, B);
+    const campaign = await start(m, 2);
+    const sendTemplate = vi.fn(async (input: { to: string }) => {
+      if (input.to === A) throw new WhatsAppSendError('blocked marketing', 131050);
+      return 'wamid.OK';
+    });
+    const deps = {
+      store,
+      whatsapp: { sendTemplate },
+      recordBlock: recordWhatsappBlock,
+      dryRun: false,
+      sendsPerMinute: 30,
+      dailyCap: 200,
+      now: () => new Date('2026-12-08T12:00:00+02:00'),
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    };
+
+    await drainCampaigns(deps);
+
+    expect(await statusOf(campaign, A)).toBe('failed');
+    const [optedOut] = await sql`SELECT reason, opted_out_at FROM wa_opt_outs WHERE phone = ${A}`;
+    expect(optedOut.reason).toBe('whatsapp-settings');
+    await addPeople(C);
+    expect(await store.countAudience(m)).toBe(1);
+
+    await recordWhatsappBlock(A);
+
+    const rows = await sql`SELECT reason, opted_out_at FROM wa_opt_outs WHERE phone = ${A}`;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toEqual(optedOut);
   });
 });
