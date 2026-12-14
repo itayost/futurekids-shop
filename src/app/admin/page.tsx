@@ -1,15 +1,22 @@
 'use client';
 
+import { FilterBar } from '@/components/admin/FilterBar';
 import { LoadState } from '@/components/admin/orders/LoadState';
 import { NoticeBar } from '@/components/admin/orders/NoticeBar';
-import { OrderFilters } from '@/components/admin/orders/OrderFilters';
 import { OrderResults } from '@/components/admin/orders/OrderResults';
-import { OrderSearch } from '@/components/admin/orders/OrderSearch';
 import { useOrders } from '@/components/admin/orders/OrdersProvider';
 import { ReadyCard } from '@/components/admin/orders/ReadyCard';
+import { SearchField } from '@/components/admin/SearchField';
 import { TEXT } from '@/components/admin/styles';
 import { countOrders, ordersInFilter, searchOrders, type AdminOrder, type OrderFilter } from '@/lib/admin/orders';
 import { ordersCount } from '@/lib/admin/orders-text';
+
+const FILTERS: { value: OrderFilter; label: string }[] = [
+  { value: 'ready', label: 'לשליחה' },
+  { value: 'unpaid', label: 'בלי תשלום' },
+  { value: 'sent', label: 'נשלחו' },
+  { value: 'all', label: 'הכול' },
+];
 
 const EMPTY: Record<OrderFilter, string> = {
   ready: 'הזמנה חדשה ששולמה תופיע כאן.',
@@ -51,10 +58,20 @@ export default function OrdersPage() {
         <ReadyCard queue={queue} justSent={Boolean(notice?.undoIds?.length)} />
         <div className="flex flex-col gap-[18px] md:flex-row md:items-end">
           <div className="md:w-[440px]">
-            <OrderSearch value={view.query} onChange={(query) => setView({ ...view, query })} />
+            <SearchField
+              label="חיפוש בכל ההזמנות: שם, מייל או נייד"
+              value={view.query}
+              onChange={(query) => setView({ ...view, query })}
+            />
           </div>
           {!isSearching && (
-            <OrderFilters counts={counts} value={filter} onChange={(next) => setView({ ...view, filter: next })} />
+            <FilterBar
+              label="איזה הזמנות להציג"
+              options={FILTERS}
+              counts={counts}
+              value={filter}
+              onChange={(next) => setView({ ...view, filter: next })}
+            />
           )}
         </div>
         {isSearching && <Found orders={searchOrders(orders, view.query)} onClear={() => setView({ ...view, query: '' })} />}

@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { ChevronDown, Pencil, Trash2 } from 'lucide-react';
 import { customerName, type AdminOrder, type OrderStatus } from '@/lib/admin/orders';
 import { STATUS_NAMES } from '@/lib/admin/orders-text';
-import { CARD, DANGER, SECOND, SHEET } from '../styles';
+import { ConfirmStep } from '../ConfirmStep';
+import { SECOND, SHEET } from '../styles';
 import { NEXT_STEP } from './OrderNextStep';
 
 const ROW = 'flex min-h-[60px] w-full items-center gap-3 px-3.5 py-3 text-start hover:bg-yellow-100 disabled:opacity-60';
@@ -12,22 +13,6 @@ const ALL = Object.keys(STATUS_NAMES) as OrderStatus[];
 
 const orList = (names: string[]) => `${names.slice(0, -1).join(', ')} או ${names.at(-1)}`;
 const shortName = (status: OrderStatus) => (status === 'PAID' ? 'שולמה' : STATUS_NAMES[status]);
-
-function DeleteStep({ name, busy, onDelete, onKeep }: { name: string; busy: boolean; onDelete: () => void; onKeep: () => void }) {
-  return (
-    <section className={`${CARD} flex flex-col gap-3.5 p-[18px]`}>
-      <h2 className="text-[22px] font-black leading-tight text-ink-strong">למחוק את ההזמנה של {name}?</h2>
-      <p className="leading-normal">אי אפשר לשחזר הזמנה שנמחקה. אם היא רק בוטלה, עדיף לשנות את המצב שלה לבוטלה.</p>
-      <button type="button" disabled={busy} onClick={onDelete} className={DANGER}>
-        <Trash2 aria-hidden className="h-5 w-5" />
-        למחוק לתמיד
-      </button>
-      <button type="button" autoFocus onClick={onKeep} className={SECOND}>
-        לא למחוק
-      </button>
-    </section>
-  );
-}
 
 interface Props {
   order: AdminOrder;
@@ -42,7 +27,19 @@ export function OrderMore({ order, busy, onChange, onDelete }: Props) {
   const others = ALL.filter((status) => status !== order.status && status !== NEXT_STEP[order.status]);
 
   if (open === 'delete') {
-    return <DeleteStep name={customerName(order)} busy={busy} onDelete={onDelete} onKeep={() => setOpen(null)} />;
+    return (
+      <ConfirmStep
+        title={`למחוק את ההזמנה של ${customerName(order)}?`}
+        confirmLabel="למחוק לתמיד"
+        keepLabel="לא למחוק"
+        icon={Trash2}
+        busy={busy}
+        onConfirm={onDelete}
+        onKeep={() => setOpen(null)}
+      >
+        <p className="leading-normal">אי אפשר לשחזר הזמנה שנמחקה. אם היא רק בוטלה, עדיף לשנות את המצב שלה לבוטלה.</p>
+      </ConfirmStep>
+    );
   }
 
   const change = (status: OrderStatus) => {

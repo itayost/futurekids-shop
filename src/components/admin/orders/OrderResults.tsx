@@ -6,7 +6,7 @@ import { ERROR, TEXT } from '../styles';
 import { OrderRows } from './OrderRows';
 import { useOrders } from './OrdersProvider';
 import { OrderTable } from './OrderTable';
-import { useAction } from './useAction';
+import { useAction } from '../useAction';
 
 const PAGE_SIZE = 50;
 
