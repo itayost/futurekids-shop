@@ -4,7 +4,8 @@
 export interface MemberCsvRow {
   email: string;
   first_name: string | null;
-  created_at: string;
+  // null for an address that was blocked without joining.
+  created_at: string | null;
   unsubscribed_at: string | null;
 }
 
@@ -19,12 +20,12 @@ function escapeCsvField(value: string): string {
 }
 
 export function buildMembersCsv(members: MemberCsvRow[]): string {
-  const header = ['אימייל', 'שם פרטי', 'תאריך הצטרפות', 'סטטוס'];
+  const header = ['אימייל', 'שם', 'תאריך הצטרפות', 'סטטוס'];
   const lines = members.map((m) =>
     [
       m.email,
       m.first_name || '',
-      new Date(m.created_at).toLocaleDateString('he-IL'),
+      m.created_at ? new Date(m.created_at).toLocaleDateString('he-IL') : '',
       m.unsubscribed_at ? 'הוסר' : 'פעיל',
     ]
       .map(escapeCsvField)

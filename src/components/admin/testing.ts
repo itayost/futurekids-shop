@@ -1,8 +1,9 @@
 import { vi } from 'vitest';
 import type { AdminOrder, OrderStatus } from '@/lib/admin/orders';
+import { readAddress, type Person } from '@/lib/admin/people';
 
-// Test helpers only: one order, and a stand-in for the admin API that keeps
-// its orders in memory, so a test sees what the owner would see.
+// Test helpers only: one order, one person, and a stand-in for the admin API
+// that keeps them in memory, so a test sees what the owner would see.
 
 export function anOrder(id: string, over: Partial<AdminOrder> = {}): AdminOrder {
   return {
@@ -32,6 +33,21 @@ export function anOrder(id: string, over: Partial<AdminOrder> = {}): AdminOrder 
   };
 }
 
+export function aPerson(id: string, over: Partial<Person> = {}): Person {
+  return {
+    key: id,
+    id,
+    name: 'דנה כהן',
+    email: `${id}@example.com`,
+    phone: null,
+    joinedAt: '2026-12-07T09:41:00.000Z',
+    cart: null,
+    ordersCount: 0,
+    removed: null,
+    ...over,
+  };
+}
+
 interface Call {
   method: string;
   path: string;
@@ -41,9 +57,10 @@ interface Call {
 const answer = (status: number, body: unknown = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-export function fakeAdminServer(initial: AdminOrder[] = []) {
+export function fakeAdminServer(initial: AdminOrder[] = [], { people = [] }: { people?: Person[] } = {}) {
   const server = {
     orders: initial,
+    people,
     signedIn: true,
     password: 'right',
     calls: [] as Call[],
@@ -80,6 +97,19 @@ export function fakeAdminServer(initial: AdminOrder[] = []) {
     return new Response('csv', { status: 200, headers: { 'Content-Disposition': 'attachment; filename="chita-home.csv"' } });
   };
 
+  const remove = ({ address: text }: Record<string, unknown>) => {
+    const address = readAddress(String(text));
+    if (!address) return answer(400);
+    const removed = { at: new Date().toISOString(), reason: 'admin' as const };
+    const { kind, value } = address;
+    const isKnown = server.people.some((person) => person[kind] === value);
+    const blocked = aPerson(value, { id: null, name: '', email: null, phone: null, joinedAt: null, [kind]: value, removed });
+    server.people = isKnown
+      ? server.people.map((person) => (person[kind] === value ? { ...person, cart: null, removed } : person))
+      : [blocked, ...server.people];
+    return answer(200, { removed: true });
+  };
+
   const auth = ({ method, body }: Call) => {
     if (method === 'POST') server.signedIn = body.password === server.password;
     if (method === 'DELETE') server.signedIn = false;
@@ -96,6 +126,8 @@ export function fakeAdminServer(initial: AdminOrder[] = []) {
     if (call.path === '/api/admin/auth') return auth(call);
     if (!server.signedIn) return answer(401);
     if (call.path === '/api/admin/orders/export') return exportFile(call.body);
+    if (call.path === '/api/admin/members') return answer(200, { people: server.people });
+    if (call.path === '/api/admin/members/removals') return remove(call.body);
     if (call.method === 'PATCH') return patch(call.body);
     if (call.method === 'DELETE') {
       server.orders = server.orders.filter((o) => o.id !== url.searchParams.get('id'));
