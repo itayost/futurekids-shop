@@ -173,9 +173,9 @@ describe('validateCouponForCart', () => {
   });
 
   it('counts the riddles book toward a coupon like any other book', () => {
-    // ai-book 75 + riddles 102 = 177; 10% = 17.7 -> 18.
+    // ai-book 75 + riddles 120 = 195; 10% = 19.5 -> 20.
     const r = validateCouponForCart(base, [line('ai-book'), line('riddles-book-1')], now);
-    expect(r).toEqual({ valid: true, discount: 18, code: 'SAVE10', message: 'הקופון הוחל' });
+    expect(r).toEqual({ valid: true, discount: 20, code: 'SAVE10', message: 'הקופון הוחל' });
   });
 
   it('matches validateCoupon on a cart with no excluded products', () => {

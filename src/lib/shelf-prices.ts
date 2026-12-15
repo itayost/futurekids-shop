@@ -9,7 +9,8 @@ import { FREE_SHIPPING_FROM } from './shipping';
 // (lib/price-clock.ts) shows the one in force through its classes; a test checks
 // that it is always what the cart charges.
 export interface ShownPrice {
-  key: 'promo' | 'sale' | 'regular';
+  // Unique per price, for React keys.
+  key: string;
   className: string;
   now: number;
   was: number | null;
@@ -38,8 +39,8 @@ export function bundlePrices(bundle: { price: number; originalPrice?: number }):
 }
 
 export function riddlesPrices(): ShownPrice[] {
-  return priceVariants(riddlesBook).map(({ key, className, price, was, label }) => ({
-    key,
+  return priceVariants(riddlesBook).map(({ id, className, price, was, label }) => ({
+    key: id,
     className,
     now: price,
     was,

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { RiddlesHero } from '@/components/riddles/RiddlesHero';
 import { RiddlesGallery } from '@/components/riddles/RiddlesGallery';
 import { PreorderTerms, RiddleCategories, RiddlesAbout, RiddlesClose } from '@/components/riddles/RiddlesDetails';
-import { book, promo, promoPrice, promoPriceEndsAt, shipsBy } from '@/components/riddles/content';
+import { book, offerAt, shipsBy } from '@/components/riddles/content';
 import styles from '@/components/riddles/riddles.module.css';
 import { TrackViewItem } from '@/components/tracking/TrackViewItem';
 import { handVariables } from '@/fonts/karantina';
@@ -42,6 +42,7 @@ function lastDayOf(endsAt: number): string {
 }
 
 function productJsonLd() {
+  const offer = offerAt(Date.now());
   return {
     '@context': 'https://schema.org',
     '@type': 'Product',
@@ -53,11 +54,11 @@ function productJsonLd() {
       '@type': 'Offer',
       url: `${BASE_URL}/riddles`,
       priceCurrency: 'ILS',
-      // The launch price, valid through the last day it holds (Israel time),
-      // the sale's last day where the sale carries it on. Rich results drop it
-      // once that day has passed.
-      price: promo ? promoPrice : book.price,
-      ...(promoPriceEndsAt && { priceValidUntil: lastDayOf(promoPriceEndsAt) }),
+      // The price when the page is built, valid through the last day it holds
+      // (Israel time) if it is due to change. Rich results drop it once that
+      // day has passed.
+      price: offer.price,
+      ...(offer.endsAt && { priceValidUntil: lastDayOf(offer.endsAt) }),
       availability: shipsBy ? 'https://schema.org/PreOrder' : 'https://schema.org/InStock',
     },
   };

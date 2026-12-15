@@ -125,8 +125,8 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 // Pickup ships free from ₪120 of products, so the carts below pay ₪20 for it.
-describe('POST /api/checkout before the Hanukkah sale', () => {
-  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: DURING }));
+describe('POST /api/checkout once the riddles book is ₪102', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: AFTER }));
 
   it('holds the riddles book at ₪102 and stores it on the order', async () => {
     const res = await checkout([unit('riddles-book-1')]);
@@ -153,7 +153,7 @@ describe('POST /api/checkout before the Hanukkah sale', () => {
     expect(itemPrices()).toEqual([102]);
   });
 
-  // A plain price with no promo of its own, so a coupon applies to it.
+  // A plain list price with no promo of its own, so a coupon applies to it.
   it('takes a coupon on the riddles book', async () => {
     db.coupon = {
       id: '1', code: 'CLUB10', discount_type: 'percent', discount_value: 10,
