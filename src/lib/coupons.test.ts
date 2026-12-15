@@ -173,9 +173,9 @@ describe('validateCouponForCart', () => {
   });
 
   it('counts the riddles book toward a coupon like any other book', () => {
-    // ai-book 75 + riddles 120 = 195; 10% = 19.5 -> 20.
+    // ai-book 75 + riddles 102 = 177; 10% = 17.7 -> 18.
     const r = validateCouponForCart(base, [line('ai-book'), line('riddles-book-1')], now);
-    expect(r).toEqual({ valid: true, discount: 20, code: 'SAVE10', message: 'הקופון הוחל' });
+    expect(r).toEqual({ valid: true, discount: 18, code: 'SAVE10', message: 'הקופון הוחל' });
   });
 
   it('matches validateCoupon on a cart with no excluded products', () => {
@@ -231,9 +231,9 @@ describe('coupons during the Hanukkah sale', () => {
   it('still takes the coupon one second before the sale starts', () =>
     expect(validateCouponForCart(club, lines, new Date('2026-11-28T23:59:59+02:00')).valid).toBe(true));
 
-  // Its launch price runs into the sale until 1.12, then the sale keeps coupons
-  // off it, so it takes one again only when the sale ends.
-  it('keeps coupons off the riddles book through its launch price and the sale', () => {
+  // Out of the sale at a flat ₪102, but coupons are off sitewide while the sale
+  // runs, so it takes one again only when the sale ends.
+  it('keeps coupons off the riddles book until the sale ends', () => {
     const at = (iso: string) => {
       const now = new Date(iso);
       const lines = parseCouponCartItems([{ productId: 'riddles-book-1', quantity: 1 }], getProductById, now.getTime())!;
@@ -241,6 +241,6 @@ describe('coupons during the Hanukkah sale', () => {
     };
     expect(at('2026-11-30T12:00:00+02:00').valid).toBe(false);
     expect(at('2026-12-01T00:00:00+02:00').valid).toBe(false);
-    expect(at('2026-12-16T00:00:00+02:00')).toEqual({ valid: true, discount: 12, code: 'CLUB10', message: 'הקופון הוחל' });
+    expect(at('2026-12-16T00:00:00+02:00')).toEqual({ valid: true, discount: 10, code: 'CLUB10', message: 'הקופון הוחל' });
   });
 });

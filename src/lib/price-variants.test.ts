@@ -46,21 +46,12 @@ describe('priceVariants for the riddles book', () => {
     }
   });
 
-  it('keeps the launch price while it overlaps the Hanukkah sale', () => {
-    const [shown] = shownAt(variants, '2026-11-30T23:59:59+02:00');
-    expect(shown).toMatchObject({ key: 'promo', price: 102, was: 120, label: 'מחיר השקה', noCoupons: true });
-  });
-
-  it('names the Hanukkah sale from the moment the launch price ends', () => {
-    for (const when of ['2026-12-01T00:00:00+02:00', '2026-12-15T23:59:59+02:00']) {
+  // ₪102 flat and out of the sale: one plain price, always shown.
+  it('shows ₪102 with nothing struck through, during the sale and after it', () => {
+    for (const when of ['2026-12-15T23:59:59+02:00', '2026-12-16T00:00:00+02:00']) {
       const [shown] = shownAt(variants, when);
-      expect(shown).toMatchObject({ key: 'sale', price: 102, was: 120, label: 'מבצע חנוכה', percent: 15, noCoupons: true });
+      expect(shown).toMatchObject({ key: 'regular', price: 102, was: null, label: null, noCoupons: false });
     }
-  });
-
-  it('returns to the list price when the sale ends', () => {
-    const [shown] = shownAt(variants, '2026-12-16T00:00:00+02:00');
-    expect(shown).toMatchObject({ key: 'regular', price: 120, was: null, label: null, noCoupons: false });
   });
 });
 

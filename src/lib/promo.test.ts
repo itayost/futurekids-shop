@@ -54,41 +54,24 @@ describe('isCouponExcluded', () => {
     expect(isCouponExcluded({ promo: { ...PROMO, excludeFromCoupons: false } }, DURING)).toBe(false));
 });
 
-// The client's request of 12.11.2026: ₪102 instead of ₪120 until the end of
-// November, and no coupons on top.
-describe('the riddles book launch price', () => {
+// The client's request of 15.12.2026: the riddles book stays at ₪102 for good
+// once the Hanukkah sale ends, a plain price with no promo of its own.
+describe('the riddles book after its launch price', () => {
   const club: Coupon = {
     id: '1', code: 'CLUB10', discount_type: 'percent', discount_value: 10, min_subtotal: null,
     max_uses: null, used_count: 0, expires_at: null, active: true,
   };
 
-  it('sells at ₪102 with ₪120 struck through until the end of November', () => {
-    const cart = priceCart([{ productId: riddlesBook.id, quantity: 1, price: 0 }], DURING);
+  it('has no promo of its own', () => expect(activePromo(riddlesBook, DURING)).toBeNull());
+
+  it('sells at ₪102 with nothing struck through', () => {
+    const cart = priceCart([{ productId: riddlesBook.id, quantity: 1, price: 0 }], AFTER_SALE);
     expect(cart.lines[0].price).toBe(102);
-    expect(cart.lines[0].regularPrice).toBe(120);
+    expect(cart.lines[0].regularPrice).toBe(102);
   });
 
-  // From 1.12 the Hanukkah sale carries it at the same ₪102 until 16.12.
-  it('is back to ₪120 once the launch price and the Hanukkah sale have both ended', () =>
-    expect(priceCart([{ productId: riddlesBook.id, quantity: 1, price: 0 }], AFTER_SALE).lines[0].price).toBe(120));
-
-  it('takes no coupon during the launch price', () => {
-    const lines = parseCouponCartItems([{ productId: riddlesBook.id, quantity: 1 }], getProductById, DURING)!;
-    expect(validateCouponForCart(club, lines, new Date(DURING)).valid).toBe(false);
-  });
-
-  it('still lets a coupon discount the rest of the cart', () => {
-    const lines = parseCouponCartItems(
-      [{ productId: riddlesBook.id, quantity: 1 }, { productId: 'ai-book', quantity: 1 }],
-      getProductById,
-      DURING
-    )!;
-    // 10% of the ₪75 book only.
-    expect(validateCouponForCart(club, lines, new Date(DURING))).toMatchObject({ valid: true, discount: 8 });
-  });
-
-  it('takes coupons again once the Hanukkah sale ends', () => {
+  it('takes coupons once the Hanukkah sale ends', () => {
     const lines = parseCouponCartItems([{ productId: riddlesBook.id, quantity: 1 }], getProductById, AFTER_SALE)!;
-    expect(validateCouponForCart(club, lines, new Date(AFTER_SALE)).valid).toBe(true);
+    expect(validateCouponForCart(club, lines, new Date(AFTER_SALE))).toMatchObject({ valid: true, discount: 10 });
   });
 });

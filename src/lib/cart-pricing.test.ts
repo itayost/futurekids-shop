@@ -1,14 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { priceCart, repriceForReminder } from './cart-pricing';
 
-// The riddles book launch price runs 12.11 to the end of November 2026.
+// Before the Hanukkah sale.
 const DURING = Date.parse('2026-11-20T12:00:00+02:00');
-// After the launch price and the Hanukkah sale both.
+// After the Hanukkah sale.
 const AFTER = Date.parse('2026-12-16T09:00:00+02:00');
 // The days of the ended Shopping IL sale, now priced like any other day.
 const SHOPPING_IL = Date.parse('2026-11-04T12:00:00+02:00');
 // The Hanukkah sale, 15% off sitewide from 29.11 through 15.12. The riddles
-// launch price has ended by 7.12, so the sale's own 15% prices it.
+// book sits out of it at a flat ₪102.
 const HANUKKAH = Date.parse('2026-12-07T12:00:00+02:00');
 const AFTER_HANUKKAH = Date.parse('2026-12-16T00:00:00+02:00');
 
@@ -20,13 +20,7 @@ const set = (workbookQty: number) => [
   ...(workbookQty > 0 ? WORKBOOKS.map((id) => line(id, workbookQty)) : []),
 ];
 
-describe('priceCart during the riddles launch price', () => {
-  it('prices the riddles book at ₪102, 15% off its ₪120 list price', () => {
-    const cart = priceCart([line('riddles-book-1')], DURING);
-    expect(cart.total).toBe(102);
-    expect(cart.saleSavings).toBe(18);
-    expect(cart.lines[0].regularPrice).toBe(120);
-  });
+describe('priceCart before the Hanukkah sale', () => {
 
   it('leaves the trilogy at list price with no savings', () => {
     const cart = priceCart([line('ai-book'), line('ai-workbook')], DURING);
@@ -36,9 +30,9 @@ describe('priceCart during the riddles launch price', () => {
   });
 
   it('adds the riddles book to a discounted bundle without touching the bundle', () => {
-    const cart = priceCart([...set(1), line('riddles-book-1')], DURING);
+    const cart = priceCart([...set(1), line('riddles-book-1')], AFTER);
     expect(cart.total).toBe(270 + 102);
-    expect(cart.saleSavings).toBe(18);
+    expect(cart.saleSavings).toBe(0);
   });
 });
 
@@ -70,26 +64,23 @@ describe('priceCart during the Hanukkah sale', () => {
     expect(cart.bundleName).toBe('מארז נושא אחד');
   });
 
-  // The sale's 15% lands on the same ₪102 as its ended launch price.
-  it('holds the riddles book at ₪102', () => {
+  // Out of the sale: no further 15% off its flat ₪102.
+  it('holds the riddles book at ₪102 with no sale savings', () => {
     const cart = priceCart([line('riddles-book-1')], HANUKKAH);
     expect(cart.total).toBe(102);
-    expect(cart.saleSavings).toBe(18);
+    expect(cart.saleSavings).toBe(0);
   });
 
   it('adds the riddles book at ₪102 to a sale-priced bundle', () => {
     const cart = priceCart([...set(1), line('riddles-book-1')], HANUKKAH);
     expect(cart.total).toBe(229 + 102);
-    expect(cart.saleSavings).toBe(41 + 18);
+    expect(cart.saleSavings).toBe(41);
   });
-
-  it('holds the riddles book at ₪102 where its launch price and the sale overlap', () =>
-    expect(priceCart([line('riddles-book-1')], Date.parse('2026-11-30T12:00:00+02:00')).total).toBe(102));
 
   it('returns everything to list price at midnight after Tuesday 15.12', () => {
     const cart = priceCart([line('ai-book'), line('ai-workbook')], AFTER_HANUKKAH);
     expect(cart.total).toBe(105);
-    expect(priceCart([line('riddles-book-1')], AFTER_HANUKKAH).total).toBe(120);
+    expect(priceCart([line('riddles-book-1')], AFTER_HANUKKAH).total).toBe(102);
   });
 });
 
@@ -120,18 +111,18 @@ describe('priceCart outside any promo', () => {
     expect(cart.saleSavings).toBe(0);
   });
 
-  it('charges the riddles book its ₪120 list price once the launch price ends', () => {
+  it('charges the riddles book its flat ₪102', () => {
     const cart = priceCart([line('riddles-book-1')], AFTER);
-    expect(cart.total).toBe(120);
+    expect(cart.total).toBe(102);
     expect(cart.saleSavings).toBe(0);
   });
 
-  // The bug this module exists for: a cart filled during the launch price sits
-  // in localStorage with ₪102 on it, then shows ₪102 while iCount charges ₪120.
+  // The bug this module exists for: a cart filled during the sale sits in
+  // localStorage with ₪63 on it, then shows ₪63 while iCount charges ₪75.
   it('ignores a stale price stored in the cart', () => {
-    const cart = priceCart([line('riddles-book-1', 1, 102)], AFTER);
-    expect(cart.lines[0].price).toBe(120);
-    expect(cart.total).toBe(120);
+    const cart = priceCart([line('ai-book', 1, 63)], AFTER);
+    expect(cart.lines[0].price).toBe(75);
+    expect(cart.total).toBe(75);
   });
 
   it('keeps the stored price of a product no longer in the catalog', () => {
@@ -149,18 +140,19 @@ describe('repriceForReminder', () => {
   const item = (productId: string, price: number, quantity = 1) => ({ productId, name: productId, quantity, price });
   const pickup = { method: 'pickup-point', cost: 20 };
 
-  // Abandoned on 30.11, reminded on 1.12: must not quote the ended launch price.
-  // The list price clears the ₪120 free pickup threshold; the launch price does not.
-  it('re-quotes a launch-priced order at list price after the launch price', () => {
-    const result = repriceForReminder([item('riddles-book-1', 102)], 102 + 20, pickup, AFTER);
-    expect(result.items[0].price).toBe(120);
-    expect(result.total).toBe(120);
+  // Abandoned on 15.12, reminded on 16.12: must not quote the ended sale price.
+  // The list price clears the ₪120 free pickup threshold; the sale price does not.
+  const SET = (book: number, workbook: number) => [item('ai-book', book), item('ai-workbook', workbook, 2)];
+  it('re-quotes a sale-priced order at list price after the sale', () => {
+    const result = repriceForReminder(SET(63, 25), 113 + 20, pickup, AFTER);
+    expect(result.items.map((i) => i.price)).toEqual([75, 30]);
+    expect(result.total).toBe(135);
   });
 
-  it('re-quotes a list-priced order at the launch price while it runs', () => {
-    const result = repriceForReminder([item('riddles-book-1', 120)], 120, pickup, DURING);
-    expect(result.items[0].price).toBe(102);
-    expect(result.total).toBe(102 + 20);
+  it('re-quotes a list-priced order at the sale price while it runs', () => {
+    const result = repriceForReminder(SET(75, 30), 135, pickup, HANUKKAH);
+    expect(result.items.map((i) => i.price)).toEqual([63, 25]);
+    expect(result.total).toBe(113 + 20);
   });
 
   // An order placed during the Shopping IL sale stored ₪63; today it costs ₪75,
