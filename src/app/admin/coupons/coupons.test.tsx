@@ -111,7 +111,7 @@ describe('the coupons list', () => {
     expect(screen.getByText(/בזמן מבצע אף קופון לא עובד/)).toBeTruthy();
     cleanup();
 
-    vi.setSystemTime(new Date('2026-12-20T10:00:00Z'));
+    vi.setSystemTime(new Date('2026-11-28T10:00:00Z'));
     open(ALL);
     await theSwitch('CLUB10');
     expect(screen.queryByText(/בזמן מבצע אף קופון לא עובד/)).toBeNull();

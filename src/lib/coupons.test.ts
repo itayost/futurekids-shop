@@ -71,7 +71,8 @@ describe('validateCoupon', () => {
   // The admin picks a day, stored as midnight UTC at its start. The coupon
   // works until that day ends in Israel.
   it.each([
-    ['winter', '2026-12-31T00:00:00Z', '2026-12-31T21:59:00Z', '2026-12-31T22:00:00Z'],
+    // Before the sitewide sale, which turns every coupon away while it runs.
+    ['winter', '2026-01-31T00:00:00Z', '2026-01-31T21:59:00Z', '2026-01-31T22:00:00Z'],
     ['summer', '2026-08-31T00:00:00Z', '2026-08-31T20:59:00Z', '2026-08-31T21:00:00Z'],
   ])('lasts through the end date in Israel, in %s', (_season, expires_at, lastMinute, midnight) => {
     expect(validateCoupon({ ...base, expires_at }, 315, 0, new Date(lastMinute)).valid).toBe(true);
@@ -208,7 +209,7 @@ describe('parseCouponCartItems', () => {
     expect(parseCouponCartItems(['ai-book'], getProductById, now.getTime())).toBeNull());
 });
 
-describe('coupons during the Hanukkah sale', () => {
+describe('coupons during the sale', () => {
   const during = new Date('2026-12-07T12:00:00+02:00');
   const club = {
     id: '1', code: 'CLUB10', discount_type: 'percent' as const, discount_value: 10,
@@ -220,27 +221,24 @@ describe('coupons during the Hanukkah sale', () => {
     const result = validateCouponForCart(club, lines, during);
     expect(result.valid).toBe(false);
     expect(result.discount).toBe(0);
-    expect(result.message).toContain('חנוכה');
+    expect(result.message).toContain('במבצע סוף שנה');
   });
 
-  it('accepts the same coupon once the sale is over', () => {
-    const result = validateCouponForCart(club, lines, new Date('2026-12-16T00:00:00+02:00'));
-    expect(result.valid).toBe(true);
-  });
+  // Renamed and kept running on 15.12.2026, with no end date for now.
+  it('keeps rejecting coupons past its first end, 15.12', () =>
+    expect(validateCouponForCart(club, lines, new Date('2026-12-16T00:00:00+02:00')).valid).toBe(false));
 
   it('still takes the coupon one second before the sale starts', () =>
     expect(validateCouponForCart(club, lines, new Date('2026-11-28T23:59:59+02:00')).valid).toBe(true));
 
-  // Out of the sale at a flat ₪102, but coupons are off sitewide while the sale
-  // runs, so it takes one again only when the sale ends.
-  it('keeps coupons off the riddles book until the sale ends', () => {
+  it('keeps coupons off the riddles book while the sale runs, and not before', () => {
     const at = (iso: string) => {
       const now = new Date(iso);
       const lines = parseCouponCartItems([{ productId: 'riddles-book-1', quantity: 1 }], getProductById, now.getTime())!;
       return validateCouponForCart(club, lines, now);
     };
     expect(at('2026-11-30T12:00:00+02:00').valid).toBe(false);
-    expect(at('2026-12-01T00:00:00+02:00').valid).toBe(false);
-    expect(at('2026-12-16T00:00:00+02:00')).toEqual({ valid: true, discount: 10, code: 'CLUB10', message: 'הקופון הוחל' });
+    expect(at('2026-12-16T00:00:00+02:00').valid).toBe(false);
+    expect(at('2026-11-28T12:00:00+02:00')).toEqual({ valid: true, discount: 12, code: 'CLUB10', message: 'הקופון הוחל' });
   });
 });

@@ -74,14 +74,14 @@ vi.mock('@/lib/cart-sequence/repository', () => ({ postgresCartSequenceRepositor
 
 import { POST } from './route';
 
-// Before the Hanukkah sale.
+// Before the sitewide sale.
 const DURING = Date.parse('2026-11-20T12:00:00+02:00');
-// Midnight into 16.12, when the Hanukkah sale ends.
-const AFTER = Date.parse('2026-12-16T00:00:00+02:00');
+// A regular day: the eve of the sitewide sale, which has no end date for now.
+const REGULAR = Date.parse('2026-11-28T12:00:00+02:00');
 // The days of the ended Shopping IL sale, now priced like any other day.
 const SHOPPING_IL = Date.parse('2026-11-04T12:00:00+02:00');
-// The Hanukkah sale, 15% off sitewide from 29.11 through 15.12.
-const HANUKKAH = Date.parse('2026-12-07T12:00:00+02:00');
+// The sitewide sale, 15% off from 29.11, now the end-of-year sale.
+const SALE_DAY = Date.parse('2026-12-07T12:00:00+02:00');
 
 const unit = (productId: string, quantity = 1) => ({ productId, name: 'ignored', price: 1, quantity });
 const BOOKS = ['ai-book', 'encryption-book', 'algorithms-book'].map((id) => unit(id));
@@ -124,15 +124,15 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers());
 
-// Pickup ships free from ₪120 of products, so the carts below pay ₪20 for it.
-describe('POST /api/checkout once the riddles book is ₪102', () => {
-  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: AFTER }));
+// Pickup ships free from ₪120 of products; the carts below it pay ₪20.
+describe('POST /api/checkout on a regular day', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: REGULAR }));
 
-  it('holds the riddles book at ₪102 and stores it on the order', async () => {
+  it('charges the riddles book its ₪120 list price and stores it on the order', async () => {
     const res = await checkout([unit('riddles-book-1')]);
     expect(res.status).toBe(200);
-    expect(orderTotal()).toBe(102 + 20);
-    expect(itemPrices()).toEqual([102]);
+    expect(orderTotal()).toBe(120);
+    expect(itemPrices()).toEqual([120]);
   });
 
   it('charges the trilogy its list price', async () => {
@@ -144,16 +144,17 @@ describe('POST /api/checkout once the riddles book is ₪102', () => {
   it('sends iCount lines that add up to the order total', async () => {
     await checkout([...BOOKS, ...WORKBOOKS, unit('riddles-book-1')]);
     const sum = icount.items.reduce((total, line) => total + line.price * line.quantity, 0);
-    expect(orderTotal()).toBe(270 + 102);
-    expect(sum).toBe(270 + 102);
+    expect(orderTotal()).toBe(270 + 120);
+    expect(sum).toBe(270 + 120);
   });
 
   it('ignores a price sent by the browser', async () => {
     await checkout([{ productId: 'riddles-book-1', quantity: 1, price: 1 }]);
-    expect(itemPrices()).toEqual([102]);
+    expect(itemPrices()).toEqual([120]);
   });
 
-  // A plain list price with no promo of its own, so a coupon applies to it.
+  // A plain list price with no promo of its own, so a coupon applies to it,
+  // and takes it under the free pickup threshold.
   it('takes a coupon on the riddles book', async () => {
     db.coupon = {
       id: '1', code: 'CLUB10', discount_type: 'percent', discount_value: 10,
@@ -161,7 +162,7 @@ describe('POST /api/checkout once the riddles book is ₪102', () => {
     };
     const res = await checkout([unit('riddles-book-1')], { couponCode: 'CLUB10' });
     expect(res.status).toBe(200);
-    expect(orderTotal()).toBe(102 - 10 + 20);
+    expect(orderTotal()).toBe(120 - 12 + 20);
   });
 });
 
@@ -185,8 +186,8 @@ describe('POST /api/checkout on the days of the ended Shopping IL sale', () => {
   });
 });
 
-describe('POST /api/checkout during the Hanukkah sale', () => {
-  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: HANUKKAH }));
+describe('POST /api/checkout during the sale', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: SALE_DAY }));
 
   const CLUB10 = {
     id: '1', code: 'CLUB10', discount_type: 'percent', discount_value: 10,
@@ -225,7 +226,7 @@ describe('POST /api/checkout during the Hanukkah sale', () => {
     const body = await res.json();
     expect(res.status).toBe(409);
     expect(body.couponRejected).toBe(true);
-    expect(body.message).toContain('חנוכה');
+    expect(body.message).toContain('במבצע סוף שנה');
     expect(wroteOrder()).toBe(false);
   });
 
@@ -238,37 +239,16 @@ describe('POST /api/checkout during the Hanukkah sale', () => {
   });
 });
 
-describe('POST /api/checkout the morning after the Hanukkah sale', () => {
-  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-16T09:00:00+02:00') }));
-
-  it('charges list price and takes coupons again', async () => {
-    db.coupon = {
-      id: '1', code: 'CLUB10', discount_type: 'percent', discount_value: 10,
-      min_subtotal: null, max_uses: null, used_count: 0, active: true, expires_at: null,
-    };
-    const res = await checkout([unit('ai-book')], { couponCode: 'CLUB10' });
-    expect(res.status).toBe(200);
-    expect(orderTotal()).toBe(75 - 8 + 20);
-  });
-});
-
-describe('POST /api/checkout after the sale', () => {
-  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: AFTER }));
-
-  // ₪102 flat for good from 16.12.
-  it('keeps the riddles book at ₪102', async () => {
-    await checkout([unit('riddles-book-1')]);
-    expect(orderTotal()).toBe(102 + 20);
-    expect(itemPrices()).toEqual([102]);
-  });
+describe('POST /api/checkout outside the sale', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: REGULAR }));
 
   it('charges the regular bundle price', async () => {
     await checkout([...BOOKS, ...WORKBOOKS]);
     expect(orderTotal()).toBe(270);
   });
 
-  // A tab left open past midnight still shows ₪113 of sale prices and paid
-  // pickup. Charging ₪135 without a word is the one thing this must never do.
+  // A tab that still shows ₪113 of sale prices and paid pickup once the sale
+  // is over. Charging ₪135 without a word is the one thing this must never do.
   const SET = [unit('ai-book'), unit('ai-workbook', 2)];
   it('stops before charging when the customer saw a different total', async () => {
     const res = await checkout(SET, { expectedTotal: 113 + 20 });
@@ -286,7 +266,7 @@ describe('POST /api/checkout after the sale', () => {
 });
 
 describe('POST /api/checkout free shipping', () => {
-  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: AFTER }));
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: REGULAR }));
 
   const DELIVERY = { shippingMethod: 'delivery', address: undefined, street: 'Herzl', houseNumber: '1' };
   // The shipping_cost value handed to the orders INSERT, by its place in the statement.
@@ -328,12 +308,11 @@ describe('POST /api/checkout free shipping', () => {
 
   it('charges for a pickup point when a coupon takes the products under ₪120', async () => {
     db.coupon = CLUB10;
-    // ₪102 + ₪30 = ₪132, less 10% (₪13) = ₪119.
-    const res = await checkout([unit('riddles-book-1'), unit('ai-workbook')], { couponCode: 'CLUB10' });
+    const res = await checkout([unit('riddles-book-1')], { couponCode: 'CLUB10' });
     expect(res.status).toBe(200);
-    expect(orderTotal()).toBe(132 - 13 + 20);
+    expect(orderTotal()).toBe(120 - 12 + 20);
     expect(orderShippingCost()).toBe(20);
-    expect(icountSum()).toBe(132 - 13 + 20);
+    expect(icountSum()).toBe(120 - 12 + 20);
   });
 
   it('keeps the pickup point free when the products are still ₪120 or more after the coupon', async () => {

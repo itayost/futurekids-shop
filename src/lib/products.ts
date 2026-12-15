@@ -138,9 +138,9 @@ export const products: Product[] = [
     slug: 'riddles',
     name: 'חידה! לכל המשפחה',
     description: 'מוכנים לגלות עד כמה המוח שלכם גמיש, חד ומלא דמיון?\n\nחידה! הוא לא עוד ספר חידות – הוא מגרש משחקים ממכר לכל המשפחה, שמחבר בין הומור שנון, איורים שובי לב וחשיבה מבריקה מחוץ לקופסה. כאן, השפה העברית, עולם הריגול ועקרונות הלוגיקה הופכים להרפתקה שפשוט אי אפשר להניח מהיד.',
-    // List price ₪120, which the Hanukkah sale takes to ₪102 through 15.12.
-    // From midnight into 16.12, when the sale ends, ₪102 is the list price for
-    // good, the client's call of 15.12.2026. No deploy at either end.
+    // List price ₪120, which the sitewide sale takes to ₪102. Set on 15.12.2026
+    // to become ₪102 when the sale ends; the sale was then kept running with no
+    // end date, and the client will settle this price later.
     price: 120,
     priceChange: { price: 102, from: SALE.endsAt },
     image: '/riddles/cover.jpg',

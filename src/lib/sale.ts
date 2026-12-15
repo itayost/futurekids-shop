@@ -2,18 +2,22 @@ import type { Product } from '@/types';
 import { listPriceOf } from './list-price';
 import { activePromo, discountedPrice } from './promo';
 
-// The Hanukkah sale. Everything time-boxed reads from here, so it turns itself
+// The sitewide sale. Everything time-boxed reads from here, so it turns itself
 // on and off with no deploy at either end, and goes inert once the window passes.
 // The banner, price tags, popup, welcome email, checkout note and coupon message
 // all take the name from here too. No end date is shown anywhere, at the
 // client's request.
 export const SALE = {
-  name: 'חנוכה',
+  // Began as the Hanukkah sale; renamed the end-of-year sale on 15.12.2026,
+  // when the client chose to keep it running.
+  name: 'סוף שנה',
   percent: 15,
   // Picks up at midnight Israel time (UTC+2 through December) where Black Friday
-  // closed, 29.11, and runs through the end of Tuesday 15.12.
+  // closed, 29.11.
   startsAt: Date.parse('2026-11-29T00:00:00+02:00'),
-  endsAt: Date.parse('2026-12-16T00:00:00+02:00'),
+  // No end date for now, at the client's request of 15.12.2026: the latest
+  // moment a Date can hold. Set a real end here to close it with no deploy.
+  endsAt: 8.64e15,
 } as const;
 
 export function isSaleActive(now: number): boolean {
