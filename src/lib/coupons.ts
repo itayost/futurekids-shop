@@ -135,7 +135,7 @@ export interface CouponCartLine {
 
 type CouponProductLookup = (
   id: string
-) => Pick<Product, 'id' | 'name' | 'price' | 'excludeFromCoupons' | 'promo'> | undefined;
+) => Pick<Product, 'id' | 'name' | 'price' | 'priceChange' | 'excludeFromCoupons' | 'promo'> | undefined;
 
 const EXCLUDED_MESSAGE = 'הקופון אינו חל על ספרים שכבר נמכרים במחיר מבצע';
 
@@ -183,7 +183,7 @@ export function parseCouponCartItems(
   getProduct: CouponProductLookup,
   now: number
 ): CouponCartLine[] | null {
-  const snapshot = normalizeCartItems(raw, getProduct);
+  const snapshot = normalizeCartItems(raw, getProduct, now);
   if (!snapshot) return null;
   return snapshot.items.map(({ productId, price, quantity }) => {
     const product = getProduct(productId);

@@ -41,7 +41,7 @@ export function RiddlesPromo() {
             <span className="rounded-xl border-[3px] border-(--r-ink) bg-(--r-paper) px-3 py-1.5 font-black tabular-nums">
               {/* Every price the book can have; the head clock shows the one in force. */}
               {prices.map((v) => (
-                <span key={v.key} className={v.className}>
+                <span key={v.id} className={v.className}>
                   <span className="text-2xl">₪{v.price}</span>
                   {v.was && (
                     <>
@@ -69,7 +69,7 @@ export function RiddlesPromo() {
           {prices.map(
             (v) =>
               v.label && (
-                <p key={v.key} className={`${v.className} mt-3 text-sm font-bold text-(--r-ink-strong)`}>
+                <p key={v.id} className={`${v.className} mt-3 text-sm font-bold text-(--r-ink-strong)`}>
                   <span className="text-(--r-red-deep)">{v.label}</span>
                   {v.noCoupons && ` · ${NO_COUPONS_NOTE}`}
                 </p>

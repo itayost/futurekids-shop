@@ -1,4 +1,5 @@
 import { ExamplePage, Product } from '@/types';
+import { SALE } from './sale';
 
 const SPREAD = { width: 2000, height: 1000 };
 const WORKSHEET = { width: 1414, height: 2000 };
@@ -137,11 +138,11 @@ export const products: Product[] = [
     slug: 'riddles',
     name: 'חידה! לכל המשפחה',
     description: 'מוכנים לגלות עד כמה המוח שלכם גמיש, חד ומלא דמיון?\n\nחידה! הוא לא עוד ספר חידות – הוא מגרש משחקים ממכר לכל המשפחה, שמחבר בין הומור שנון, איורים שובי לב וחשיבה מבריקה מחוץ לקופסה. כאן, השפה העברית, עולם הריגול ועקרונות הלוגיקה הופכים להרפתקה שפשוט אי אפשר להניח מהיד.',
-    // ₪102 flat from 16.12.2026, the client's call: the launch price and the
-    // Hanukkah sale both kept it there, and it stays there now they have ended.
-    // Out of the sale so its last hours cannot take a further 15% off.
-    price: 102,
-    excludeFromSale: true,
+    // List price ₪120, which the Hanukkah sale takes to ₪102 through 15.12.
+    // From midnight into 16.12, when the sale ends, ₪102 is the list price for
+    // good, the client's call of 15.12.2026. No deploy at either end.
+    price: 120,
+    priceChange: { price: 102, from: SALE.endsAt },
     image: '/riddles/cover.jpg',
     color: 'blue',
     type: 'book',

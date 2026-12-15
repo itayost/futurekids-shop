@@ -7,8 +7,8 @@ const DURING = Date.parse('2026-11-20T12:00:00+02:00');
 const AFTER = Date.parse('2026-12-16T09:00:00+02:00');
 // The days of the ended Shopping IL sale, now priced like any other day.
 const SHOPPING_IL = Date.parse('2026-11-04T12:00:00+02:00');
-// The Hanukkah sale, 15% off sitewide from 29.11 through 15.12. The riddles
-// book sits out of it at a flat ₪102.
+// The Hanukkah sale, 15% off sitewide from 29.11 through 15.12. It takes the
+// riddles book from its ₪120 list price to ₪102, its list price from 16.12.
 const HANUKKAH = Date.parse('2026-12-07T12:00:00+02:00');
 const AFTER_HANUKKAH = Date.parse('2026-12-16T00:00:00+02:00');
 
@@ -64,17 +64,26 @@ describe('priceCart during the Hanukkah sale', () => {
     expect(cart.bundleName).toBe('מארז נושא אחד');
   });
 
-  // Out of the sale: no further 15% off its flat ₪102.
-  it('holds the riddles book at ₪102 with no sale savings', () => {
+  it('takes the riddles book from ₪120 to ₪102', () => {
     const cart = priceCart([line('riddles-book-1')], HANUKKAH);
     expect(cart.total).toBe(102);
-    expect(cart.saleSavings).toBe(0);
+    expect(cart.lines[0].regularPrice).toBe(120);
+    expect(cart.saleSavings).toBe(18);
   });
 
   it('adds the riddles book at ₪102 to a sale-priced bundle', () => {
     const cart = priceCart([...set(1), line('riddles-book-1')], HANUKKAH);
     expect(cart.total).toBe(229 + 102);
-    expect(cart.saleSavings).toBe(41);
+    expect(cart.saleSavings).toBe(41 + 18);
+  });
+
+  // The client's call of 15.12.2026: ₪102 is its list price once the sale ends.
+  it('keeps the riddles book at ₪102 across midnight into 16.12, with no savings after it', () => {
+    const before = priceCart([line('riddles-book-1')], AFTER_HANUKKAH - 1);
+    const after = priceCart([line('riddles-book-1')], AFTER_HANUKKAH);
+    expect([before.total, after.total]).toEqual([102, 102]);
+    expect(after.lines[0].regularPrice).toBe(102);
+    expect(after.saleSavings).toBe(0);
   });
 
   it('returns everything to list price at midnight after Tuesday 15.12', () => {
@@ -111,7 +120,7 @@ describe('priceCart outside any promo', () => {
     expect(cart.saleSavings).toBe(0);
   });
 
-  it('charges the riddles book its flat ₪102', () => {
+  it('charges the riddles book its ₪102 list price', () => {
     const cart = priceCart([line('riddles-book-1')], AFTER);
     expect(cart.total).toBe(102);
     expect(cart.saleSavings).toBe(0);

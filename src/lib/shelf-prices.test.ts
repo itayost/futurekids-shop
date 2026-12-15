@@ -50,7 +50,7 @@ describe.each(OFFERS)('%s', (_name, prices, contents) => {
   it('names nothing after the sale', () => expect(shownAt(prices, AFTER_SALE)[0].tag).toBeNull());
 });
 
-// The riddles book sits out of the sale at a flat ₪102.
+// The riddles book strikes its ₪120 list price, not the ₪102 it costs after.
 describe.each(OFFERS.filter(([name]) => name !== 'riddles'))('%s during the sale', (_name, prices, contents) => {
   const lines = contents.map(({ id, price }) => ({ productId: id, quantity: 1, price }));
 
@@ -61,10 +61,15 @@ describe.each(OFFERS.filter(([name]) => name !== 'riddles'))('%s during the sale
   });
 });
 
-describe('riddles during the sale', () => {
-  it('shows its flat ₪102 with no sale tag', () => {
+describe('riddles', () => {
+  it('names the sale and strikes ₪120 during it', () => {
     const [shown] = shownAt(riddlesPrices(), DURING_SALE);
-    expect(shown).toMatchObject({ now: 102, tag: null });
+    expect(shown).toMatchObject({ now: 102, was: 120, tag: 'מבצע חנוכה' });
+  });
+
+  it('shows a plain ₪102 after it', () => {
+    const [shown] = shownAt(riddlesPrices(), AFTER_SALE);
+    expect(shown).toMatchObject({ now: 102, was: null, tag: null });
   });
 });
 

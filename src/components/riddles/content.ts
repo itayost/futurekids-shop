@@ -1,28 +1,24 @@
 import { riddlesBook } from '@/lib/products';
-import { discountedPrice } from '@/lib/promo';
+import { PRICE_BOUNDARIES } from '@/lib/price-clock';
 import { priceVariants } from '@/lib/price-variants';
-import { SALE, salePriceOf } from '@/lib/sale';
+import { priceOf } from '@/lib/sale';
 
 // Everything the landing page states about price and timing comes from the
-// catalog entry, its promo and the sitewide sale, so the page and the cart can
-// never disagree. The pages are prerendered with every price the book can have
-// (launch price, sale, list price) and the head clock shows the one in force
-// (see lib/price-variants.ts and lib/price-clock.ts).
+// catalog entry, its promo, its dated list price and the sitewide sale, so the
+// page and the cart can never disagree. The pages are prerendered with every
+// price the book can have and the head clock shows the one in force (see
+// lib/price-variants.ts and lib/price-clock.ts).
 export const book = riddlesBook;
-export const promo = riddlesBook.promo ?? null;
-export const promoPrice = promo ? discountedPrice(riddlesBook.price, promo.percent) : riddlesBook.price;
 export const prices = priceVariants(riddlesBook);
 export const NO_COUPONS_NOTE = 'לא ניתן לשלב עם קופונים';
 
-// When the reduced price stops: the launch price runs straight into the sale at
-// the same price, so it holds until the sale ends too.
-const saleCarriesOn =
-  promo !== null &&
-  !riddlesBook.excludeFromSale &&
-  salePriceOf(riddlesBook.price) === promoPrice &&
-  SALE.startsAt <= promo.endsAt &&
-  SALE.endsAt > promo.endsAt;
-export const promoPriceEndsAt = promo ? (saleCarriesOn ? SALE.endsAt : promo.endsAt) : null;
+// The price at a moment, and when it next changes, if it does. The sale's
+// ₪102 runs straight into the ₪102 list price, so nothing changes there.
+export function offerAt(now: number): { price: number; endsAt: number | null } {
+  const price = priceOf(riddlesBook, now);
+  const endsAt = PRICE_BOUNDARIES.find((b) => b > now && priceOf(riddlesBook, b) !== price) ?? null;
+  return { price, endsAt };
+}
 
 // "נובמבר 2026" -> { month: 'נובמבר', year: '2026' }. Null once the book is
 // released and its catalog entry drops `preorder`.

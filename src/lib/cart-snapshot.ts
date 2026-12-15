@@ -1,4 +1,5 @@
 import { computeBundleDiscount } from './bundle-discount';
+import { listPriceOf, type PriceChange } from './list-price';
 
 export const MAX_CART_ITEMS = 30;
 const MAX_QUANTITY = 99;
@@ -15,7 +16,9 @@ export interface CartSnapshot {
   total: number;
 }
 
-type ProductLookup = (id: string) => { id: string; name: string; price: number } | undefined;
+type ProductLookup = (
+  id: string
+) => { id: string; name: string; price: number; priceChange?: PriceChange } | undefined;
 
 // Server-authoritative normalization of a client cart payload: names and
 // prices come from the catalog, the client is trusted only for quantity (the
@@ -23,8 +26,13 @@ type ProductLookup = (id: string) => { id: string; name: string; price: number }
 // by productId - so jsonb equality can detect whether the cart actually
 // changed. Malformed payloads return null; unknown productIds are dropped
 // (a delisted product must not freeze a member's sync forever); an empty
-// result is valid and means "delete the snapshot".
-export function normalizeCartItems(raw: unknown, getProduct: ProductLookup): CartSnapshot | null {
+// result is valid and means "delete the snapshot". Prices are list prices as
+// they stand at `now`.
+export function normalizeCartItems(
+  raw: unknown,
+  getProduct: ProductLookup,
+  now: number = Date.now()
+): CartSnapshot | null {
   if (!Array.isArray(raw) || raw.length > MAX_CART_ITEMS) return null;
 
   const quantities = new Map<string, number>();
@@ -45,8 +53,8 @@ export function normalizeCartItems(raw: unknown, getProduct: ProductLookup): Car
   const items = [...quantities.entries()]
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([productId, quantity]) => {
-      const product = getProduct(productId) as { name: string; price: number };
-      return { productId, name: product.name, quantity, price: product.price };
+      const product = getProduct(productId)!;
+      return { productId, name: product.name, quantity, price: listPriceOf(product, now) };
     });
 
   const subtotal = items.reduce((sum, it) => sum + it.price * it.quantity, 0);

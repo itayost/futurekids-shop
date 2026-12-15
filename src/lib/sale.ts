@@ -1,4 +1,5 @@
 import type { Product } from '@/types';
+import { listPriceOf } from './list-price';
 import { activePromo, discountedPrice } from './promo';
 
 // The Hanukkah sale. Everything time-boxed reads from here, so it turns itself
@@ -26,11 +27,16 @@ export function salePriceOf(price: number): number {
 }
 
 // What a product costs at a given moment. A product's own promo wins over the
-// sitewide sale; the two never stack.
-export function priceOf(product: Pick<Product, 'price' | 'excludeFromSale' | 'promo'>, now: number): number {
+// sitewide sale; the two never stack. Either takes its percent off the list
+// price in force at that moment (lib/list-price.ts).
+export function priceOf(
+  product: Pick<Product, 'price' | 'priceChange' | 'excludeFromSale' | 'promo'>,
+  now: number
+): number {
+  const list = listPriceOf(product, now);
   const promo = activePromo(product, now);
-  if (promo) return discountedPrice(product.price, promo.percent);
-  return isSaleActive(now) && !product.excludeFromSale ? salePriceOf(product.price) : product.price;
+  if (promo) return discountedPrice(list, promo.percent);
+  return isSaleActive(now) && !product.excludeFromSale ? salePriceOf(list) : list;
 }
 
 // The prerendered pages carry both prices; the head clock in lib/price-clock.ts

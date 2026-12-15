@@ -46,13 +46,21 @@ describe('priceVariants for the riddles book', () => {
     }
   });
 
-  // ₪102 flat and out of the sale: one plain price, always shown.
-  it('shows ₪102 with nothing struck through, during the sale and after it', () => {
-    for (const when of ['2026-12-15T23:59:59+02:00', '2026-12-16T00:00:00+02:00']) {
+  it('names the Hanukkah sale and strikes ₪120 until the sale ends', () => {
+    const [shown] = shownAt(variants, '2026-12-15T23:59:59+02:00');
+    expect(shown).toMatchObject({ key: 'sale', price: 102, was: 120, label: 'מבצע חנוכה', percent: 15, noCoupons: true });
+  });
+
+  // The client's call of 15.12.2026: ₪102 is its list price from then on.
+  it('shows a plain ₪102 from midnight into 16.12', () => {
+    for (const when of ['2026-12-16T00:00:00+02:00', '2027-06-01T12:00:00+03:00']) {
       const [shown] = shownAt(variants, when);
       expect(shown).toMatchObject({ key: 'regular', price: 102, was: null, label: null, noCoupons: false });
     }
   });
+
+  it('gives each variant its own id', () =>
+    expect(new Set(variants.map((v) => v.id)).size).toBe(variants.length));
 });
 
 describe('priceVariants for other products', () => {
@@ -67,7 +75,7 @@ describe('priceVariants for other products', () => {
   it('has only the list price, always shown, when excluded from the sale', () => {
     const variants = priceVariants({ id: 'excluded', price: 100, excludeFromSale: true });
     expect(variants).toEqual([
-      { key: 'regular', className: '', price: 100, was: null, label: null, percent: null, noCoupons: false },
+      { id: 'regular', key: 'regular', className: '', price: 100, was: null, label: null, percent: null, noCoupons: false },
     ]);
   });
 });
