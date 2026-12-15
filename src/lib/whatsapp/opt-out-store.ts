@@ -5,8 +5,18 @@ import type { WebhookConfig } from './config';
 import { OPT_OUT_CONFIRMATION, type InboundDeps } from './inbound';
 import { maskPhone } from './phone';
 
-export async function isOptedOut(phone: string): Promise<boolean> {
-  const rows = await sql`SELECT 1 FROM wa_opt_outs WHERE phone = ${phone} LIMIT 1`;
+/**
+ * True when the number opted out at or after `since`. An earlier opt-out is
+ * kept as it was, also when the person opts out again, so a second refusal
+ * during a series asked for after the first one is stopped by the reply itself
+ * (it cancels the active series), not by this check.
+ */
+export async function isOptedOutSince(phone: string, since: Date): Promise<boolean> {
+  const rows = await sql`
+    SELECT 1 FROM wa_opt_outs
+    WHERE phone = ${phone} AND opted_out_at >= ${since}::timestamptz
+    LIMIT 1
+  `;
   return rows.length > 0;
 }
 

@@ -129,6 +129,13 @@ describe('handleInboundMessage', () => {
     expect(deps.sendConfirmation).not.toHaveBeenCalled();
   });
 
+  it('confirms a repeated opt-out that stopped reminders asked for after the first one', async () => {
+    deps.recordOptOut.mockResolvedValue(false);
+    deps.cancelSequencesForPhone.mockResolvedValue(1);
+    expect(await run(msg({ text: 'הסר' }))).toBe('opted-out');
+    expect(deps.sendConfirmation).toHaveBeenCalledWith(PHONE);
+  });
+
   it('stores nothing but the id for an ordinary support message', async () => {
     expect(await run(msg({ text: 'מתי מגיע המשלוח?' }))).toBe('recorded');
     expect(deps.recordOptOut).not.toHaveBeenCalled();

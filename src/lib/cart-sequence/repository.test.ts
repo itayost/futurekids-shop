@@ -67,23 +67,25 @@ describe('postgresCartSequenceRepository.hasPaidOrderSince', () => {
   });
 });
 
-describe('postgresCartSequenceRepository.isEmailUnsubscribed', () => {
-  it('finds an email unsubscribe by the trimmed, lower-cased address', async () => {
+describe('postgresCartSequenceRepository.isEmailUnsubscribedSince', () => {
+  const CHECKOUT = new Date('2026-12-15T10:00:00Z');
+
+  it('finds an unsubscribe made at or after the checkout, by the trimmed, lower-cased address', async () => {
     db.rows = [{ found: 1 }];
-    expect(await repository.isEmailUnsubscribed('  Dana@Example.TEST ')).toBe(true);
+    expect(await repository.isEmailUnsubscribedSince('  Dana@Example.TEST ', CHECKOUT)).toBe(true);
     const [statement] = db.statements;
     expect(statement.text).toContain('FROM club_members');
-    expect(statement.text).toContain('unsubscribed_at IS NOT NULL');
-    expect(statement.values).toEqual(['dana@example.test']);
+    expect(statement.text).toContain('unsubscribed_at >= ?::timestamptz');
+    expect(statement.values).toEqual(['dana@example.test', CHECKOUT]);
   });
 
   it('answers false when the email is not unsubscribed', async () => {
-    expect(await repository.isEmailUnsubscribed('dana@example.test')).toBe(false);
+    expect(await repository.isEmailUnsubscribedSince('dana@example.test', CHECKOUT)).toBe(false);
   });
 
   it('answers false for an empty email without asking the database', async () => {
-    expect(await repository.isEmailUnsubscribed('')).toBe(false);
-    expect(await repository.isEmailUnsubscribed('   ')).toBe(false);
+    expect(await repository.isEmailUnsubscribedSince('', CHECKOUT)).toBe(false);
+    expect(await repository.isEmailUnsubscribedSince('   ', CHECKOUT)).toBe(false);
     expect(db.statements).toHaveLength(0);
   });
 });

@@ -40,7 +40,7 @@ function setup(due: DueSequence[] = [dueSequence()]) {
     hasPaidOrderSince: vi.fn(async (email: string, keys: string[]) =>
       state.paidEmails.includes(email) || keys.some((k) => state.paidPhones.includes(k)),
     ),
-    isEmailUnsubscribed: vi.fn(async (email: string) => state.unsubscribedEmails.includes(email)),
+    isEmailUnsubscribedSince: vi.fn(async (email: string) => state.unsubscribedEmails.includes(email)),
     markStepSent: vi.fn(async (id: number, step: number, msg: string, status: string) => {
       state.marked.push([id, step, msg, status]);
     }),
@@ -64,7 +64,7 @@ function setup(due: DueSequence[] = [dueSequence()]) {
   const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
   const deps = {
     repository: repository as unknown as CartSequenceRepository,
-    isOptedOut: vi.fn(async () => false),
+    isOptedOutSince: vi.fn(async () => false),
     whatsapp,
     templates: ['step1', 'step2', 'step3'],
     dryRun: false,
@@ -142,18 +142,23 @@ describe('runCartSequences', () => {
     );
   });
 
-  it('stops an opted-out phone', async () => {
-    t.deps.isOptedOut.mockResolvedValue(true);
+  it('stops a phone that opted out after its checkout', async () => {
+    const due = dueSequence();
+    t = setup([due]);
+    t.deps.isOptedOutSince.mockResolvedValue(true);
     const summary = await runCartSequences(t.deps);
+    expect(t.deps.isOptedOutSince).toHaveBeenCalledWith('+972501234567', due.createdAt);
     expect(t.state.finished).toContainEqual([1, 'opted_out', 'opted out']);
     expect(summary.stopped).toBe(1);
     expect(t.whatsapp.sendTemplate).not.toHaveBeenCalled();
   });
 
-  it('stops a sequence whose email unsubscribed earlier, without sending', async () => {
+  it('stops a sequence whose email unsubscribed after its checkout, without sending', async () => {
+    const due = dueSequence();
+    t = setup([due]);
     t.state.unsubscribedEmails = ['dana@example.test'];
     const summary = await runCartSequences(t.deps);
-    expect(t.repository.isEmailUnsubscribed).toHaveBeenCalledWith('dana@example.test');
+    expect(t.repository.isEmailUnsubscribedSince).toHaveBeenCalledWith('dana@example.test', due.createdAt);
     expect(t.state.finished).toContainEqual([1, 'opted_out', 'email unsubscribed']);
     expect(summary.stopped).toBe(1);
     expect(t.whatsapp.sendTemplate).not.toHaveBeenCalled();

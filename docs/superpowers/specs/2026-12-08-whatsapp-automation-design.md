@@ -452,6 +452,11 @@ phone in any log line.
 - The restore link, and templates that use it as a button.
 - The email overlap rules above.
 - A popup sign-up with a phone clears an earlier WhatsApp opt-out.
+- A checkout with the reminder box ticked is fresh consent for that order's
+  reminders: an opt-out or email unsubscribe from before the checkout does not
+  stop them, one after it does. It does not bring the person back to campaigns
+  or to email. A repeated "הסר" that stops such reminders is confirmed
+  (15.12.2026).
 - `WHATSAPP_*` environment names, as in the reference project, not the `META_*` names another project uses.
 - Crons in `vercel.json` like the existing one, not Vercel Schedules, to keep
   one mechanism in the project.

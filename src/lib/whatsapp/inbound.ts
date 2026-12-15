@@ -113,9 +113,14 @@ export async function handleInboundMessage(
     throw error;
   }
 
-  await attempt(log, message.wamid, masked, 'sequence cancel', () => deps.cancelSequencesForPhone(phone));
+  let cancelled = 0;
+  await attempt(log, message.wamid, masked, 'sequence cancel', async () => {
+    cancelled = await deps.cancelSequencesForPhone(phone);
+  });
   await unsubscribeEmails(deps, phone, log, message.wamid, masked);
-  if (isNewOptOut) {
+  // A repeated opt-out is confirmed only when it stopped something: reminders
+  // that were asked for again at checkout after the first one.
+  if (isNewOptOut || cancelled > 0) {
     await attempt(log, message.wamid, masked, 'confirmation', () => deps.sendConfirmation(phone));
   }
 

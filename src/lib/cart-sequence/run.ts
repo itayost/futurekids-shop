@@ -28,7 +28,11 @@ export interface RunSummary {
 
 export interface RunDeps {
   repository: CartSequenceRepository;
-  isOptedOut(phone: string): Promise<boolean>;
+  /**
+   * True when the phone opted out at or after `since`. An opt-out from before
+   * the checkout does not count: ticking the reminder box asked for them again.
+   */
+  isOptedOutSince(phone: string, since: Date): Promise<boolean>;
   whatsapp: Pick<WhatsAppClient, 'sendTemplate'>;
   /** Step 1 first, contiguous. */
   templates: string[];
@@ -113,8 +117,8 @@ async function processSequence(ctx: Context, sequence: DueSequence): Promise<voi
   // Independent reads, so they run together; the order below still decides the reason.
   const [paid, optedOut, unsubscribed] = await Promise.all([
     deps.repository.hasPaidOrderSince(sequence.email, phoneMatchKeys(sequence.phone), sequence.createdAt),
-    deps.isOptedOut(sequence.phone),
-    deps.repository.isEmailUnsubscribed(sequence.email),
+    deps.isOptedOutSince(sequence.phone, sequence.createdAt),
+    deps.repository.isEmailUnsubscribedSince(sequence.email, sequence.createdAt),
   ]);
   if (paid) return stop(ctx, id, 'converted', 'paid order found');
   if (optedOut) return stop(ctx, id, 'opted_out', 'opted out');
