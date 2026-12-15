@@ -8,7 +8,8 @@ import { CART_STORAGE_KEY } from '@/lib/cart-sync';
 import { priceCart } from '@/lib/cart-pricing';
 import { CartItem } from '@/types';
 import { trackingAllowed } from '@/lib/consent';
-import { claimPurchase, parseOrderSummary, purchaseEcommerce } from '@/lib/tracking/purchase';
+import { parseOrderSummary, purchaseEcommerce } from '@/lib/tracking/purchase';
+import { claimPurchaseOnServer, reportPurchaseOnce } from '@/lib/tracking/report-purchase';
 import { pushEcommerce } from '@/lib/tracking/data-layer';
 import { takeUserData } from '@/lib/tracking/user-data';
 import { usePaymentReturn } from '@/components/payment/usePaymentReturn';
@@ -75,12 +76,18 @@ function PaymentSuccessContent() {
     let cancelled = false;
 
     const onConfirmed = (summary: unknown) => {
-      // GA4 purchase from the server's record of the order, once per order
-      // in this browser, so a refresh or a second visit doesn't repeat it.
+      // GA4 purchase from the server's record of the order, once per order:
+      // not again on a refresh, and not from a second browser a payment app
+      // brought the buyer back in (see report-purchase).
       const order = parseOrderSummary(summary);
       const userData = takeUserData(orderId);
-      if (order && trackingAllowed() && claimPurchase(order.id, localStorage)) {
-        pushEcommerce('purchase', purchaseEcommerce(order), { userData });
+      if (order && trackingAllowed()) {
+        void reportPurchaseOnce(order.id, {
+          storage: localStorage,
+          claimOnServer: claimPurchaseOnServer,
+          wait,
+          push: () => pushEcommerce('purchase', purchaseEcommerce(order), { userData }),
+        });
       }
 
       // Fire Meta Pixel Purchase event (before clearing cart)

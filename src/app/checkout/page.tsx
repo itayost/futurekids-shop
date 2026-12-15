@@ -22,6 +22,7 @@ import { normalizeCode } from '@/lib/coupons';
 import { cartEcommerce } from '@/lib/tracking/ga4';
 import { pushEcommerce } from '@/lib/tracking/data-layer';
 import { parseUserData, saveUserData, type UserData } from '@/lib/tracking/user-data';
+import { rememberCheckoutStarted } from '@/lib/tracking/purchase';
 import { userDataAllowed } from '@/lib/consent';
 import { CHECKOUT_CONSENT_TEXT } from '@/lib/whatsapp/consent-text';
 
@@ -234,6 +235,12 @@ export default function CheckoutPage() {
       if (result.paymentUrl) {
         const userData = parseUserData(result.userData);
         if (userData && userDataAllowed()) saveUserData(result.orderId, userData);
+        // So this browser, not one a payment app opens, reports the purchase.
+        try {
+          rememberCheckoutStarted(String(result.orderId), localStorage);
+        } catch {
+          // Storage blocked: another browser may then report it instead.
+        }
         trackPaymentStep(result.paymentUrl, userData);
       } else {
         // Fallback if no payment URL (shouldn't happen)

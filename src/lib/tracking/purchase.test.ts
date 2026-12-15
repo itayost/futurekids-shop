@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { claimPurchase, parseOrderSummary, purchaseEcommerce, toOrderSummary, type OrderSummary } from './purchase';
+import {
+  checkoutStartedHere,
+  claimPurchase,
+  parseOrderSummary,
+  purchaseEcommerce,
+  rememberCheckoutStarted,
+  toOrderSummary,
+  type OrderSummary,
+} from './purchase';
 
 const SUMMARY: OrderSummary = {
   id: 'order-1',
@@ -109,5 +117,35 @@ describe('claimPurchase', () => {
       },
     };
     expect(claimPurchase('order-1', storage)).toBe(true);
+  });
+});
+
+describe('checkoutStartedHere', () => {
+  it('knows the orders whose checkout started in this browser', () => {
+    const storage = memoryStorage();
+    rememberCheckoutStarted('order-1', storage);
+    expect(checkoutStartedHere('order-1', storage)).toBe(true);
+    expect(checkoutStartedHere('order-2', storage)).toBe(false);
+  });
+
+  it('is false in a browser that never started a checkout', () => {
+    expect(checkoutStartedHere('order-1', memoryStorage())).toBe(false);
+  });
+
+  it('remembers only the most recent orders', () => {
+    const storage = memoryStorage();
+    for (let i = 0; i < 25; i++) rememberCheckoutStarted(`order-${i}`, storage);
+    expect(checkoutStartedHere('order-0', storage)).toBe(false);
+    expect(checkoutStartedHere('order-24', storage)).toBe(true);
+  });
+
+  it('does not throw when the browser refuses to store', () => {
+    const storage = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+    };
+    expect(() => rememberCheckoutStarted('order-1', storage)).not.toThrow();
   });
 });
