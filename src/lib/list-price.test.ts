@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { listPriceOf, priceEras } from './list-price';
-import { FOREVER, PRICE_CLOCK_SCRIPT, PROMO_CSS } from './price-clock';
+import { PRICE_CLOCK_SCRIPT, PROMO_CSS } from './price-clock';
 import { riddlesBook } from './products';
 import { SALE } from './sale';
 
@@ -27,11 +27,13 @@ describe('priceEras', () => {
 });
 
 describe('the riddles book', () => {
-  it('becomes ₪102 the moment the Hanukkah sale ends', () =>
+  // Left as decided before the sale was kept running: it becomes ₪102 when the
+  // sale ends, which for now it does not.
+  it('becomes ₪102 the moment the sale ends', () =>
     expect(riddlesBook.priceChange).toEqual({ price: 102, from: SALE.endsAt }));
 
   it('has a window on the head clock that never closes, and its hide rules', () => {
-    expect(PRICE_CLOCK_SCRIPT).toContain(`["data-new-price-riddles-book-1",${SALE.endsAt},${FOREVER}]`);
+    expect(PRICE_CLOCK_SCRIPT).toContain(`["data-new-price-riddles-book-1",${SALE.endsAt},${Number.MAX_SAFE_INTEGER}]`);
     expect(PROMO_CSS).toContain('html:not([data-new-price-riddles-book-1]) .when-new-price-riddles-book-1{display:none!important}');
     expect(PROMO_CSS).toContain('html[data-new-price-riddles-book-1] .when-old-price-riddles-book-1{display:none!important}');
   });

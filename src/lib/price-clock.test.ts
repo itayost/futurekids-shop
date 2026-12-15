@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  FOREVER,
   PRICE_BOUNDARIES,
   PRICE_CLOCK_SCRIPT,
   priceBoundaries,
@@ -82,7 +83,7 @@ describe('priceClockScript', () => {
   });
 
   it('carries the live sale window', () =>
-    expect(PRICE_CLOCK_SCRIPT).toContain(`["data-sale",${Date.parse('2026-11-29T00:00:00+02:00')},${Date.parse('2026-12-16T00:00:00+02:00')}]`));
+    expect(PRICE_CLOCK_SCRIPT).toContain(`["data-sale",${Date.parse('2026-11-29T00:00:00+02:00')},${FOREVER}]`));
 });
 
 describe('promoCss', () => {

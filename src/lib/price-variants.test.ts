@@ -46,17 +46,17 @@ describe('priceVariants for the riddles book', () => {
     }
   });
 
-  it('names the Hanukkah sale and strikes ₪120 until the sale ends', () => {
-    const [shown] = shownAt(variants, '2026-12-15T23:59:59+02:00');
-    expect(shown).toMatchObject({ key: 'sale', price: 102, was: 120, label: 'מבצע חנוכה', percent: 15, noCoupons: true });
+  // The client's call of 15.12.2026: the sale runs on as the end-of-year sale.
+  it('names the end-of-year sale and strikes ₪120, on past 15.12', () => {
+    for (const when of ['2026-12-15T23:59:59+02:00', '2026-12-16T00:00:00+02:00', '2027-06-01T12:00:00+03:00']) {
+      const [shown] = shownAt(variants, when);
+      expect(shown).toMatchObject({ key: 'sale', price: 102, was: 120, label: 'מבצע סוף שנה', percent: 15, noCoupons: true });
+    }
   });
 
-  // The client's call of 15.12.2026: ₪102 is its list price from then on.
-  it('shows a plain ₪102 from midnight into 16.12', () => {
-    for (const when of ['2026-12-16T00:00:00+02:00', '2027-06-01T12:00:00+03:00']) {
-      const [shown] = shownAt(variants, when);
-      expect(shown).toMatchObject({ key: 'regular', price: 102, was: null, label: null, noCoupons: false });
-    }
+  it('shows its plain ₪120 list price before the sale', () => {
+    const [shown] = shownAt(variants, '2026-11-28T12:00:00+02:00');
+    expect(shown).toMatchObject({ key: 'regular', price: 120, was: null, label: null, noCoupons: false });
   });
 
   it('gives each variant its own id', () =>

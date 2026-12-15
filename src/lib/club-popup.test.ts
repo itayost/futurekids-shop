@@ -131,9 +131,9 @@ describe('getMemberIdentity', () => {
   });
 });
 
-describe('the popup during the Hanukkah sale', () => {
+describe('the popup during the sale', () => {
   const during = Date.parse('2026-12-07T12:00:00+02:00');
-  const after = Date.parse('2026-12-16T00:00:00+02:00');
+  const before = Date.parse('2026-11-28T12:00:00+02:00');
 
   // The client wants signups to keep coming while coupons are off.
   test('still opens for a new visitor', () => expect(isPopupEligible(null, during, '/')).toBe(true));
@@ -144,6 +144,9 @@ describe('the popup during the Hanukkah sale', () => {
   test('offers the sale, which needs no code, instead of the coupon', () =>
     expect(clubPopupOffer(during)).toEqual({ kind: 'sale' }));
 
-  test('offers the club coupon again once the sale ends', () =>
-    expect(clubPopupOffer(after)).toEqual({ kind: 'coupon', code: CLUB_COUPON_CODE }));
+  test('offers the sale past its first end, 15.12, with no end date for now', () =>
+    expect(clubPopupOffer(Date.parse('2026-12-16T00:00:00+02:00'))).toEqual({ kind: 'sale' }));
+
+  test('offers the club coupon outside the sale', () =>
+    expect(clubPopupOffer(before)).toEqual({ kind: 'coupon', code: CLUB_COUPON_CODE }));
 });

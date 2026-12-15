@@ -35,7 +35,7 @@ export function priceWindows(): PriceWindow[] {
   );
   const changes = products.flatMap((p) =>
     p.priceChange && SAFE_ID.test(p.id)
-      ? [{ attr: priceChangeAttr(p.id), startsAt: p.priceChange.from, endsAt: FOREVER }]
+      ? [{ attr: priceChangeAttr(p.id), startsAt: p.priceChange.from, endsAt: Number.MAX_SAFE_INTEGER }]
       : []
   );
   return [{ attr: 'data-sale', startsAt: SALE.startsAt, endsAt: SALE.endsAt }, ...promos, ...changes];

@@ -34,7 +34,8 @@ function shownAt(prices: ShownPrice[], now: number): ShownPrice[] {
 }
 
 const DURING_SALE = Date.parse('2026-12-07T12:00:00+02:00');
-const AFTER_SALE = Date.parse('2026-12-16T00:00:00+02:00');
+// Outside the sale: its eve. It has no end date for now.
+const OUTSIDE_SALE = Date.parse('2026-11-28T12:00:00+02:00');
 
 describe.each(OFFERS)('%s', (_name, prices, contents) => {
   const lines = contents.map(({ id, price }) => ({ productId: id, quantity: 1, price }));
@@ -47,39 +48,29 @@ describe.each(OFFERS)('%s', (_name, prices, contents) => {
     }
   });
 
-  it('names nothing after the sale', () => expect(shownAt(prices, AFTER_SALE)[0].tag).toBeNull());
-});
+  it('names nothing outside the sale', () => expect(shownAt(prices, OUTSIDE_SALE)[0].tag).toBeNull());
 
-// The riddles book strikes its ₪120 list price, not the ₪102 it costs after.
-describe.each(OFFERS.filter(([name]) => name !== 'riddles'))('%s during the sale', (_name, prices, contents) => {
-  const lines = contents.map(({ id, price }) => ({ productId: id, quantity: 1, price }));
-
-  it('names the sale and strikes the regular price', () => {
+  it('names the sale and strikes the regular price during it', () => {
     const [shown] = shownAt(prices, DURING_SALE);
-    expect(shown.tag).toBe('מבצע חנוכה');
-    expect(shown.was).toBe(priceCart(lines, AFTER_SALE).total);
+    expect(shown.tag).toBe('מבצע סוף שנה');
+    expect(shown.was).toBe(priceCart(lines, OUTSIDE_SALE).total);
   });
 });
 
 describe('riddles', () => {
   it('names the sale and strikes ₪120 during it', () => {
     const [shown] = shownAt(riddlesPrices(), DURING_SALE);
-    expect(shown).toMatchObject({ now: 102, was: 120, tag: 'מבצע חנוכה' });
-  });
-
-  it('shows a plain ₪102 after it', () => {
-    const [shown] = shownAt(riddlesPrices(), AFTER_SALE);
-    expect(shown).toMatchObject({ now: 102, was: null, tag: null });
+    expect(shown).toMatchObject({ now: 102, was: 120, tag: 'מבצע סוף שנה' });
   });
 });
 
-describe('the price struck after the sale', () => {
+describe('the price struck outside the sale', () => {
   it('is what the products cost apart, for a bundle that advertises it', () =>
-    expect(shownAt(bundlePrices(bundles[1]), AFTER_SALE)[0]).toMatchObject({ now: 270, was: 315 }));
+    expect(shownAt(bundlePrices(bundles[1]), OUTSIDE_SALE)[0]).toMatchObject({ now: 270, was: 315 }));
 
   it('is nothing for the host bundle and for single products', () => {
     for (const prices of [bundlePrices(hostBundle), bundlePrices(hostTopicBundle), OFFERS[5][1], riddlesPrices()]) {
-      expect(shownAt(prices, AFTER_SALE)[0].was).toBeNull();
+      expect(shownAt(prices, OUTSIDE_SALE)[0].was).toBeNull();
     }
   });
 });
