@@ -74,9 +74,9 @@ vi.mock('@/lib/cart-sequence/repository', () => ({ postgresCartSequenceRepositor
 
 import { POST } from './route';
 
-// The riddles book launch price runs 12.11 to the end of November 2026.
+// Before the Hanukkah sale.
 const DURING = Date.parse('2026-11-20T12:00:00+02:00');
-// Midnight into 16.12, when the Hanukkah sale ends; the launch price ended on 1.12.
+// Midnight into 16.12, when the Hanukkah sale ends.
 const AFTER = Date.parse('2026-12-16T00:00:00+02:00');
 // The days of the ended Shopping IL sale, now priced like any other day.
 const SHOPPING_IL = Date.parse('2026-11-04T12:00:00+02:00');
@@ -125,7 +125,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 // Pickup ships free from ₪120 of products, so the carts below pay ₪20 for it.
-describe('POST /api/checkout during the riddles launch price', () => {
+describe('POST /api/checkout before the Hanukkah sale', () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: DURING }));
 
   it('holds the riddles book at ₪102 and stores it on the order', async () => {
@@ -153,17 +153,15 @@ describe('POST /api/checkout during the riddles launch price', () => {
     expect(itemPrices()).toEqual([102]);
   });
 
-  it('rejects a coupon on the launch-priced book without writing an order', async () => {
+  // A plain price with no promo of its own, so a coupon applies to it.
+  it('takes a coupon on the riddles book', async () => {
     db.coupon = {
       id: '1', code: 'CLUB10', discount_type: 'percent', discount_value: 10,
       min_subtotal: null, max_uses: null, used_count: 0, active: true, expires_at: null,
     };
     const res = await checkout([unit('riddles-book-1')], { couponCode: 'CLUB10' });
-    const body = await res.json();
-    expect(res.status).toBe(409);
-    expect(body.couponRejected).toBe(true);
-    expect(body.total).toBe(102 + 20);
-    expect(wroteOrder()).toBe(false);
+    expect(res.status).toBe(200);
+    expect(orderTotal()).toBe(102 - 10 + 20);
   });
 });
 
@@ -254,13 +252,14 @@ describe('POST /api/checkout the morning after the Hanukkah sale', () => {
   });
 });
 
-describe('POST /api/checkout after the launch price and the sale', () => {
+describe('POST /api/checkout after the sale', () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: AFTER }));
 
-  it('charges the riddles book its list price again', async () => {
+  // ₪102 flat for good from 16.12.
+  it('keeps the riddles book at ₪102', async () => {
     await checkout([unit('riddles-book-1')]);
-    expect(orderTotal()).toBe(120);
-    expect(itemPrices()).toEqual([120]);
+    expect(orderTotal()).toBe(102 + 20);
+    expect(itemPrices()).toEqual([102]);
   });
 
   it('charges the regular bundle price', async () => {
@@ -268,20 +267,21 @@ describe('POST /api/checkout after the launch price and the sale', () => {
     expect(orderTotal()).toBe(270);
   });
 
-  // A tab left open past midnight still shows ₪102 and paid pickup. Charging
-  // ₪120 without a word is the one thing this must never do.
+  // A tab left open past midnight still shows ₪113 of sale prices and paid
+  // pickup. Charging ₪135 without a word is the one thing this must never do.
+  const SET = [unit('ai-book'), unit('ai-workbook', 2)];
   it('stops before charging when the customer saw a different total', async () => {
-    const res = await checkout([unit('riddles-book-1')], { expectedTotal: 102 + 20 });
+    const res = await checkout(SET, { expectedTotal: 113 + 20 });
     const body = await res.json();
     expect(res.status).toBe(409);
-    expect(body).toEqual({ priceChanged: true, total: 120 });
+    expect(body).toEqual({ priceChanged: true, total: 135 });
     expect(wroteOrder()).toBe(false);
   });
 
   it('goes ahead once the customer has confirmed the new total', async () => {
-    const res = await checkout([unit('riddles-book-1')], { expectedTotal: 120 });
+    const res = await checkout(SET, { expectedTotal: 135 });
     expect(res.status).toBe(200);
-    expect(orderTotal()).toBe(120);
+    expect(orderTotal()).toBe(135);
   });
 });
 
@@ -300,11 +300,11 @@ describe('POST /api/checkout free shipping', () => {
   });
 
   it('ships to a pickup point free from ₪120 and records the free shipping', async () => {
-    await checkout([unit('riddles-book-1')]);
-    expect(orderTotal()).toBe(120);
+    await checkout([unit('ai-book'), unit('ai-workbook', 2)]);
+    expect(orderTotal()).toBe(135);
     expect(orderShippingCost()).toBe(0);
     expect(icount.items.map((line) => line.name)).not.toContain(expect.stringContaining('נקודת איסוף'));
-    expect(icountSum()).toBe(120);
+    expect(icountSum()).toBe(135);
   });
 
   it('charges for home delivery below ₪300', async () => {
@@ -328,11 +328,12 @@ describe('POST /api/checkout free shipping', () => {
 
   it('charges for a pickup point when a coupon takes the products under ₪120', async () => {
     db.coupon = CLUB10;
-    const res = await checkout([unit('riddles-book-1')], { couponCode: 'CLUB10' });
+    // ₪102 + ₪30 = ₪132, less 10% (₪13) = ₪119.
+    const res = await checkout([unit('riddles-book-1'), unit('ai-workbook')], { couponCode: 'CLUB10' });
     expect(res.status).toBe(200);
-    expect(orderTotal()).toBe(120 - 12 + 20);
+    expect(orderTotal()).toBe(132 - 13 + 20);
     expect(orderShippingCost()).toBe(20);
-    expect(icountSum()).toBe(120 - 12 + 20);
+    expect(icountSum()).toBe(132 - 13 + 20);
   });
 
   it('keeps the pickup point free when the products are still ₪120 or more after the coupon', async () => {
@@ -350,9 +351,9 @@ describe('POST /api/checkout free shipping', () => {
   });
 
   it('stops before charging when the page still showed paid shipping', async () => {
-    const res = await checkout([unit('riddles-book-1')], { expectedTotal: 120 + 20 });
+    const res = await checkout([unit('ai-book'), unit('ai-workbook', 2)], { expectedTotal: 135 + 20 });
     expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ priceChanged: true, total: 120 });
+    expect(await res.json()).toEqual({ priceChanged: true, total: 135 });
     expect(wroteOrder()).toBe(false);
   });
 });

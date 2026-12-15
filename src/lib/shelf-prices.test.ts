@@ -47,13 +47,25 @@ describe.each(OFFERS)('%s', (_name, prices, contents) => {
     }
   });
 
-  it('names the sale and strikes the regular price during it', () => {
+  it('names nothing after the sale', () => expect(shownAt(prices, AFTER_SALE)[0].tag).toBeNull());
+});
+
+// The riddles book sits out of the sale at a flat ₪102.
+describe.each(OFFERS.filter(([name]) => name !== 'riddles'))('%s during the sale', (_name, prices, contents) => {
+  const lines = contents.map(({ id, price }) => ({ productId: id, quantity: 1, price }));
+
+  it('names the sale and strikes the regular price', () => {
     const [shown] = shownAt(prices, DURING_SALE);
     expect(shown.tag).toBe('מבצע חנוכה');
     expect(shown.was).toBe(priceCart(lines, AFTER_SALE).total);
   });
+});
 
-  it('names nothing after the sale', () => expect(shownAt(prices, AFTER_SALE)[0].tag).toBeNull());
+describe('riddles during the sale', () => {
+  it('shows its flat ₪102 with no sale tag', () => {
+    const [shown] = shownAt(riddlesPrices(), DURING_SALE);
+    expect(shown).toMatchObject({ now: 102, tag: null });
+  });
 });
 
 describe('the price struck after the sale', () => {

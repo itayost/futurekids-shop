@@ -56,17 +56,11 @@ describe('priceOf', () => {
     expect(priceOf(book, AFTER)).toBe(75);
   });
 
-  // The riddles book is already 15% off at its launch price, which runs into
-  // the sale until 1.12. The two never stack, and the sale's 15% lands on the
-  // same ₪102, so it stays there from launch to the end of the sale.
-  it('holds the riddles book at its ₪102 launch price where the two overlap', () =>
-    expect(priceOf(riddlesBook, Date.parse('2026-11-30T12:00:00+02:00'))).toBe(102));
-
-  it('keeps the riddles book at ₪102 once its launch price ends on 1.12', () => {
-    expect(priceOf(riddlesBook, Date.parse('2026-12-01T00:00:00+02:00'))).toBe(102);
+  // ₪102 flat from 16.12.2026 and out of the sale, so the sale's last hours
+  // never take it below that.
+  it('holds the riddles book at ₪102 during the sale and after it', () => {
     expect(priceOf(riddlesBook, DURING)).toBe(102);
+    expect(priceOf(riddlesBook, Date.parse('2026-12-15T23:59:59+02:00'))).toBe(102);
+    expect(priceOf(riddlesBook, AFTER)).toBe(102);
   });
-
-  it('returns the riddles book to ₪120 when the sale ends', () =>
-    expect(priceOf(riddlesBook, AFTER)).toBe(120));
 });

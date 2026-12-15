@@ -26,9 +26,7 @@ export function salePriceOf(price: number): number {
 }
 
 // What a product costs at a given moment. A product's own promo wins over the
-// sitewide sale; the two never stack. The riddles book's launch price is already
-// 15% off and runs until 1.12, after which the sale's 15% takes over, so it stays
-// at ₪102 throughout.
+// sitewide sale; the two never stack.
 export function priceOf(product: Pick<Product, 'price' | 'excludeFromSale' | 'promo'>, now: number): number {
   const promo = activePromo(product, now);
   if (promo) return discountedPrice(product.price, promo.percent);
