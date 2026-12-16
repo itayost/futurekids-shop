@@ -1,5 +1,5 @@
 import { CircleCheck, LoaderCircle } from 'lucide-react';
-import type { SaveState } from './useDraft';
+import type { SaveState } from '@/lib/admin/draft-engine';
 
 // Where the words are now. What went wrong is said louder, elsewhere.
 export function SaveLine({ state }: { state: SaveState }) {
