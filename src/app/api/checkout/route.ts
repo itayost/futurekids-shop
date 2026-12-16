@@ -1,5 +1,6 @@
 import { after, NextRequest, NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
+import { appBaseUrl } from '@/lib/app-url';
 import { createPaymentUrl } from '@/lib/icount';
 import { priceCart } from '@/lib/cart-pricing';
 import { normalizeCode, parseCouponRow, validateCouponForCart } from '@/lib/coupons';
@@ -271,7 +272,7 @@ export async function POST(request: NextRequest) {
     );
 
     // Step 2: Generate iCount payment URL
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://www.kidcode.org.il';
+    const baseUrl = appBaseUrl();
     const successUrl = `${baseUrl}/payment/success?orderId=${order.id}`;
     const failureUrl = `${baseUrl}/payment/failed?orderId=${order.id}`;
     const ipnUrl = `${baseUrl}/api/payment/ipn`;

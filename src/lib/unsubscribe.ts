@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { appBaseUrl } from './app-url';
 
 // Stateless signed unsubscribe links: the link carries the email (base64url)
 // plus an HMAC, so no per-recipient token rows are needed and the same link
@@ -18,10 +19,6 @@ export function verifyUnsubscribe(email: string, signature: string): boolean {
   const a = Buffer.from(expected, 'utf8');
   const b = Buffer.from(signature, 'utf8');
   return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
-
-export function appBaseUrl(): string {
-  return process.env.NEXT_PUBLIC_APP_URL || 'https://www.kidcode.org.il';
 }
 
 export function buildUnsubscribeUrl(email: string): string {

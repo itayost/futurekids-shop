@@ -46,6 +46,10 @@ describe('clickUrl / readClick', () => {
     vi.stubEnv('NEXT_PUBLIC_APP_URL', 'http://localhost:3000');
     expect(clickUrl(1, 'a@x.test').startsWith('http://localhost:3000/')).toBe(true);
   });
+  it('has a single slash before its path when the base URL ends with one', () => {
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://www.kidcode.org.il/');
+    expect(clickUrl(1, 'a@x.test').startsWith('https://www.kidcode.org.il/api/email/click?')).toBe(true);
+  });
 });
 
 describe('campaignUnsubscribeUrl', () => {
