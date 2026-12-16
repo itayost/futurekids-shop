@@ -12,6 +12,8 @@ import { handleInboundMessage } from '@/lib/whatsapp/inbound';
 import { postgresInboundDeps } from '@/lib/whatsapp/opt-out-store';
 import type { WebhookConfig } from '@/lib/whatsapp/config';
 import { saveSubscriber } from './subscribers';
+import { claimBatch, countAudiences, startCampaign } from '@/lib/email-campaigns/campaigns';
+import { markTested } from '@/lib/email-campaigns/drafts';
 
 const DANA = { phone: '+972501234567', firstName: 'דנה', email: 'dana@example.test' };
 const RON = { phone: '+972502222222', firstName: 'רון', email: 'ron@example.test' };
@@ -134,6 +136,50 @@ describe('one refusal covers email and WhatsApp', () => {
         { phone: DANA.phone, reason: 'email-unsubscribe' },
       ]);
       expect(await sql`SELECT status FROM wa_cart_sequences`).toEqual([{ status: 'opted_out' }]);
+    });
+  });
+  describe('campaign email', () => {
+    const addClubMember = (email: string) => sql`INSERT INTO club_members (email) VALUES (${email})`;
+
+    /** A tested draft started for everyone currently in the audience. */
+    async function startForAll(): Promise<number> {
+      const rows = await sql`
+        INSERT INTO email_campaigns (name, subject, preheader, headline, body, button_label, button_url, status)
+        VALUES ('n', 's', 'p', 'h', 'b', 'l', ${'https://kidcode.org.il/shop'}, 'draft')
+        RETURNING id`;
+      const id = Number(rows[0].id);
+      await markTested(id, 1);
+      const { all } = await countAudiences();
+      const started = await startCampaign({ id, audience: 'all', confirmedCount: all, revision: 1, dryRun: false });
+      expect(started).toBe(true);
+      return id;
+    }
+
+    it('a WhatsApp "הסר" for a number joined with an email removes that member from the audience', async () => {
+      vi.spyOn(console, 'info').mockImplementation(() => {});
+      await saveSubscriber(DANA);
+      await saveSubscriber(RON);
+      await addClubMember(DANA.email);
+      await addClubMember(RON.email);
+      expect((await countAudiences()).all).toBe(2);
+
+      const deps = { ...postgresInboundDeps(config, client), recordInbound: async () => true };
+      const message = { wamid: 'w2', from: '972501234567', phoneNumberId: 'own-id', text: 'הסר', messageType: 'text' };
+      expect(await handleInboundMessage(message, deps)).toBe('opted-out');
+
+      expect((await countAudiences()).all).toBe(1);
+      expect(await sql`SELECT email FROM club_members WHERE unsubscribed_at IS NULL`).toEqual([{ email: RON.email }]);
+    });
+
+    it('an email unsubscribe skips that member\'s queued campaign row at the next claim', async () => {
+      await addClubMember(DANA.email);
+      await addClubMember(RON.email);
+      await startForAll();
+
+      await unsubscribeEmailFromClub(' Dana@Example.test ');
+
+      const claimed = await claimBatch(10, false);
+      expect(claimed.map((c) => c.email)).toEqual([RON.email]);
     });
   });
 });
