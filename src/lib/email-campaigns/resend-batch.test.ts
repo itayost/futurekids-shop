@@ -86,6 +86,9 @@ describe('sendBatch outcomes', () => {
     [429, { name: 'monthly_quota_exceeded' }, { kind: 'quota', period: 'monthly' }],
     [429, { name: 'rate_limit_exceeded' }, { kind: 'rate-limited' }],
     [401, {}, { kind: 'auth' }],
+    [403, { name: 'validation_error', message: 'domain not verified' }, { kind: 'auth' }],
+    [403, { name: 'invalid_api_key' }, { kind: 'auth' }],
+    [400, { name: 'invalid_idempotency_key', message: 'bad key' }, { kind: 'invalid', message: 'bad key' }],
     [500, {}, { kind: 'unknown', message: expect.any(String) }],
     [409, { name: 'concurrent_idempotent_requests' }, { kind: 'unknown', message: expect.any(String) }],
   ])('sorts %s into its kind', async (status, body, expected) => {

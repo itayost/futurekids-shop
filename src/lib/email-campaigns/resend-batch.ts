@@ -105,9 +105,9 @@ function sortFailure(status: number, body: unknown): BatchResult {
     if (name === 'monthly_quota_exceeded') return { kind: 'quota', period: 'monthly' };
     return { kind: 'rate-limited' };
   }
-  if (status === 401) return { kind: 'auth' };
-  if (status === 403 && name !== 'validation_error') return { kind: 'auth' };
-  if (status === 400 || status === 403 || status === 422) {
+  // Every 403 is account-level (unverified domain, testing-only key): pause, never retry per recipient.
+  if (status === 401 || status === 403) return { kind: 'auth' };
+  if (status === 400 || status === 422) {
     return { kind: 'invalid', message: safeMessage(message ?? name ?? `status ${status}`) };
   }
   return { kind: 'unknown', message: safeMessage(`status ${status}${message ? `: ${message}` : ''}`) };
