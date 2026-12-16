@@ -1,10 +1,12 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-// Format confirmed with the Resend docs (resend.com/docs/webhooks/verify-webhooks-requests):
-// Resend signs webhooks with Svix. Headers svix-id, svix-timestamp, svix-signature; the
-// signature header is a space separated list of `v1,<base64>`; the signed content is
+// Confirmed with the Resend docs (resend.com/docs/webhooks/verify-webhooks-requests): Resend
+// signs webhooks with Svix, using the headers svix-id, svix-timestamp and svix-signature, and
+// verification needs the raw request body.
+// Assumed from the Svix standard, not spelled out in the docs seen: the signed content is
 // `<id>.<timestamp>.<raw body>`; the secret is `whsec_<base64>` and the HMAC key is the
-// base64-decoded part. The docs state no tolerance; Svix's standard 5 minutes is used.
+// base64-decoded part; the signature header is a space separated list of `v1,<base64>`;
+// the tolerance is 5 minutes.
 
 const SECRET_PREFIX = 'whsec_';
 const TOLERANCE_SECONDS = 5 * 60;

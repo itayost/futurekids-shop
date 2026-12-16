@@ -1,10 +1,11 @@
 import { sql } from '@/lib/db';
 import { unsubscribeEmailFromClub } from '@/lib/club-unsubscribe';
 
-// Payloads confirmed with the Resend docs (resend.com/docs/webhooks/emails/bounced):
-// { type, created_at, data: { email_id, to: string[], tags: Record<string,string>,
-// bounce: { type: 'Permanent' | 'Temporary', subType, message } } }. Tags arrive as an
-// object, not a list. email.complained has the same data shape without `bounce`.
+// Confirmed with the Resend docs (resend.com/docs/webhooks/emails/bounced and .../complained):
+// { type, created_at, data: { email_id, to: string[], tags: Record<string,string>, ... } }.
+// email.bounced adds data.bounce { type: 'Permanent' | 'Temporary', subType, message };
+// email.complained has no `bounce`. Tags arrive as an object, not a list.
+// Not in the docs: that the sender's `campaign` tag comes back unchanged (our own convention).
 
 export type ResendEventResult = 'bounce' | 'complaint' | 'ignored';
 
@@ -64,7 +65,7 @@ export async function handleResendEvent(event: unknown): Promise<ResendEventResu
   if (!p) return 'ignored';
 
   if (p.type === 'email.bounced') {
-    if (p.bounceType !== 'Permanent') return 'ignored';
+    if (p.bounceType?.toLowerCase() !== 'permanent') return 'ignored';
     for (const address of p.addresses) {
       await sql`
         INSERT INTO email_bounces (email, source) VALUES (${address}, 'resend-webhook')

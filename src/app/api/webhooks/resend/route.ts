@@ -10,6 +10,7 @@ import { verifyWebhookSignature } from '@/lib/email-campaigns/webhook-signature'
 let warnedUnset = false;
 
 export async function POST(request: NextRequest): Promise<Response> {
+  const raw = await request.text();
   const secret = process.env.RESEND_WEBHOOK_SECRET;
   if (!secret) {
     if (!warnedUnset) {
@@ -19,7 +20,6 @@ export async function POST(request: NextRequest): Promise<Response> {
     return new Response('Resend webhook is not configured', { status: 503 });
   }
 
-  const raw = await request.text();
   const id = request.headers.get('svix-id');
   const timestamp = request.headers.get('svix-timestamp');
   const signatures = request.headers.get('svix-signature');

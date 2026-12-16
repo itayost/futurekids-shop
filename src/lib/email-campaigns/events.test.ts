@@ -42,6 +42,14 @@ describe('handleResendEvent', () => {
     expect((await recipientRow(id, 'dana@x.test')).bounced_at).not.toBeNull();
   });
 
+  it('stores a permanent bounce of an email with no campaign tag and no recipient row', async () => {
+    const event = { type: 'email.bounced', data: { email_id: 'welcome-1', to: ['Noa@X.test'], bounce: { type: 'permanent' } } };
+
+    expect(await handleResendEvent(event)).toBe('bounce');
+
+    expect(await sql`SELECT email FROM email_bounces`).toEqual([{ email: 'noa@x.test' }]);
+  });
+
   it('keeps the first bounced_at and survives a repeat', async () => {
     const id = await addDraft();
     await addRecipient(id, 'dana@x.test', 'rid-1');
