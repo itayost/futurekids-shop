@@ -18,7 +18,7 @@ function signClick(campaignId: number, email: string): string {
 
 export function clickUrl(campaignId: number, email: string): string {
   const encoded = Buffer.from(email.toLowerCase(), 'utf8').toString('base64url');
-  return `${appBaseUrl()}/api/club/click?c=${campaignId}&e=${encoded}&t=${signClick(campaignId, email)}`;
+  return `${appBaseUrl()}/api/email/click?c=${campaignId}&e=${encoded}&t=${signClick(campaignId, email)}`;
 }
 
 export function readClick(

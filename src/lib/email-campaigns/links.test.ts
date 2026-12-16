@@ -11,6 +11,7 @@ describe('clickUrl / readClick', () => {
   it('round-trips with the address lowercased', () => {
     const url = new URL(clickUrl(7, 'Dana@X.test'));
     expect(url.origin).toBe('https://www.kidcode.org.il');
+    expect(url.pathname).toBe('/api/email/click');
     expect(readClick(url.searchParams)).toEqual({ campaignId: 7, email: 'dana@x.test' });
   });
   it('rejects a link whose campaign id was changed', () => {
@@ -21,6 +22,15 @@ describe('clickUrl / readClick', () => {
   it('rejects a link whose address was swapped', () => {
     const url = new URL(clickUrl(7, 'a@x.test'));
     url.searchParams.set('e', Buffer.from('b@x.test').toString('base64url'));
+    expect(readClick(url.searchParams)).toBeNull();
+  });
+  it('rejects a tampered or truncated signature', () => {
+    const url = new URL(clickUrl(7, 'a@x.test'));
+    const t = url.searchParams.get('t') as string;
+    const flipped = (t[0] === 'a' ? 'b' : 'a') + t.slice(1);
+    url.searchParams.set('t', flipped);
+    expect(readClick(url.searchParams)).toBeNull();
+    url.searchParams.set('t', t.slice(0, -1));
     expect(readClick(url.searchParams)).toBeNull();
   });
   it('rejects missing or malformed parameters', () => {
