@@ -8,8 +8,6 @@ vi.mock('@/lib/db', async () => {
 import { copyEmail, deleteDraft, listEmails, loadEmail, markTested, saveEmailDraft } from './drafts';
 import { DEFAULT_CONTENT as content, addDraft, sql, useEmailDb } from './campaigns.test-helpers';
 
-useEmailDb();
-
 async function firstSave(editor = 'e1') {
   return (await saveEmailDraft({ id: null, revision: null, editor, content }))!;
 }
@@ -19,6 +17,8 @@ async function setDone(id: number) {
 }
 
 describe('email drafts', () => {
+  useEmailDb();
+
   it('a first save that arrives twice is still one draft', async () => {
     const a = await saveEmailDraft({ id: null, revision: null, editor: 'e1', content });
     const b = await saveEmailDraft({ id: null, revision: null, editor: 'e1', content });
