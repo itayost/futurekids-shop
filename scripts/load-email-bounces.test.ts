@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
+  MAX_PAGES,
   bouncedAddresses,
   fetchBouncedAddresses,
   insertBounces,
@@ -120,6 +121,88 @@ describe('fetchBouncedAddresses', () => {
     });
     expect(result.addresses).toEqual(['a@x.test']);
     expect(waits).toContain(2000);
+  });
+
+  // A pager that never stops would hang the run: past this many calls the stub fails instead.
+  const RUNAWAY = 1010;
+
+  /** Runs the pager over `answers` (one per call) and returns what it threw, or null. */
+  async function failure(answers: () => Response): Promise<Error | null> {
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls += 1;
+      if (calls > RUNAWAY) throw new Error('runaway pager');
+      return answers();
+    }) as unknown as typeof fetch;
+    return fetchBouncedAddresses({ apiKey: 'secret-key', fetchImpl, sleep: async () => {} }).then(
+      () => null,
+      (e: Error) => e,
+    );
+  }
+
+  const expectClean = (error: Error | null) => {
+    expect(error).toBeInstanceOf(Error);
+    expect(error!.message).not.toContain('@');
+    expect(error!.message).not.toContain('secret-key');
+  };
+
+  it('stops with an error when more pages are promised but the page has no cursor', async () => {
+    for (const data of [[], [{ to: ['a@x.test'], last_event: 'bounced' }], [{ id: '', to: ['a@x.test'], last_event: 'bounced' }]]) {
+      const error = await failure(() => page(data, true));
+      expectClean(error);
+      expect(error!.message).toMatch(/cursor/);
+    }
+  });
+
+  it('stops with an error when the next cursor is the one it already used', async () => {
+    let calls = 0;
+    const error = await failure(() => {
+      calls += 1;
+      return page([{ id: 'same', to: ['a@x.test'], last_event: 'bounced' }], true);
+    });
+    expectClean(error);
+    expect(error!.message).toMatch(/cursor/);
+    expect(calls).toBe(2);
+  });
+
+  it('stops with an error past the most pages it reads', async () => {
+    expect(MAX_PAGES).toBe(1000);
+    let calls = 0;
+    const error = await failure(() => {
+      calls += 1;
+      return page([{ id: `e${calls}`, to: [`p${calls}@x.test`], last_event: 'delivered' }], true);
+    });
+    expectClean(error);
+    expect(error!.message).toMatch(/1000 pages/);
+    expect(calls).toBe(MAX_PAGES);
+  });
+
+  it('refuses to decide when the first page comes oldest first', async () => {
+    const error = await failure(() =>
+      page(
+        [
+          { id: 'e1', to: ['a@x.test'], last_event: 'bounced', created_at: '2026-01-01 10:00:00.000000+00' },
+          { id: 'e2', to: ['b@x.test'], last_event: 'sent' },
+          { id: 'e3', to: ['a@x.test'], last_event: 'delivered', created_at: '2026-03-01 10:00:00.000000+00' },
+        ],
+        false,
+      ),
+    );
+    expectClean(error);
+    expect(error!.message).toBe('Resend returned oldest first; refusing to decide');
+  });
+
+  it('reads a first page that comes newest first, and one with fewer than two dated emails', async () => {
+    const newestFirst = [
+      { id: 'e3', to: ['a@x.test'], last_event: 'bounced', created_at: '2026-03-01 10:00:00.000000+00' },
+      { id: 'e1', to: ['b@x.test'], last_event: 'bounced', created_at: '2026-01-01 10:00:00.000000+00' },
+    ];
+    expect(await failure(() => page(newestFirst, false))).toBeNull();
+    const oneDated = [
+      { id: 'e1', to: ['a@x.test'], last_event: 'bounced', created_at: '2026-01-01 10:00:00.000000+00' },
+      { id: 'e2', to: ['b@x.test'], last_event: 'bounced' },
+    ];
+    expect(await failure(() => page(oneDated, false))).toBeNull();
   });
 
   it('fails without echoing the key or any address when Resend refuses', async () => {

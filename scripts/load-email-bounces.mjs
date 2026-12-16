@@ -18,6 +18,10 @@
 // one, so a soft bounce that is the newest decisive event also suppresses.
 // Recipients may come as `Name <email>`; the bare address is stored.
 //
+// The walk stops with an error, and inserts nothing, when Resend's answers do not
+// add up: more pages promised with no new cursor, more than MAX_PAGES pages, or a
+// first page that comes oldest first (the newest-event rule needs newest first).
+//
 // Prints counts only (read, bounced, inserted, already there), never an
 // address and never the key.
 // Run: node --env-file=.env.local scripts/load-email-bounces.mjs
@@ -31,6 +35,9 @@ const PAGE_DELAY_MS = 600;
 const MAX_RETRIES = 5;
 const DEFAULT_RETRY_SECONDS = 1;
 const INSERT_CHUNK = 1000;
+// 100,000 emails at 100 a page: far more than the shop has sent, so reaching it
+// means the paging went wrong, not that the list is that long.
+export const MAX_PAGES = 1000;
 
 // One-line copy of src/lib/email-campaigns/address.ts (this file runs under plain node).
 const bare = (value) => (/<([^<>]*)>\s*$/.exec(value)?.[1] ?? value).trim().toLowerCase();
@@ -83,19 +90,43 @@ async function fetchPage(url, apiKey, fetchImpl, sleep) {
   }
 }
 
+/** The created_at times of the page's emails that have one that parses, in page order. */
+function createdTimes(emails) {
+  return emails.map((email) => Date.parse(email?.created_at)).filter((time) => Number.isFinite(time));
+}
+
+/** Throws when a page with at least two dated emails comes oldest first. No address in the text. */
+function checkNewestFirst(emails) {
+  const times = createdTimes(emails);
+  if (times.length >= 2 && times[0] < times[times.length - 1]) {
+    throw new Error('Resend returned oldest first; refusing to decide');
+  }
+}
+
+/** The cursor for the page after `data`; throws when it is missing or does not move. */
+function nextCursor(data, previous) {
+  const last = data[data.length - 1];
+  const cursor = typeof last?.id === 'string' ? last.id : '';
+  if (cursor === '') throw new Error('Resend promised more emails but gave no cursor; stopping');
+  if (cursor === previous) throw new Error('Resend gave the same cursor twice; stopping');
+  return cursor;
+}
+
 /** Pages through every sent email. Returns how many were read and who bounced. */
 export async function fetchBouncedAddresses({ apiKey, fetchImpl = fetch, sleep = defaultSleep }) {
   let read = 0;
   let after = null;
   const decided = new Map();
-  for (;;) {
+  for (let pages = 1; ; pages += 1) {
     const url = `${RESEND_LIST_URL}?limit=${PAGE_SIZE}${after ? `&after=${after}` : ''}`;
     const page = await fetchPage(url, apiKey, fetchImpl, sleep);
     const data = Array.isArray(page.data) ? page.data : [];
+    if (pages === 1) checkNewestFirst(data);
     read += data.length;
     decideAddresses(data, decided);
-    if (!page.has_more || data.length === 0) break;
-    after = data[data.length - 1].id;
+    if (!page.has_more) break;
+    if (pages >= MAX_PAGES) throw new Error(`Resend still had more emails after ${MAX_PAGES} pages; stopping`);
+    after = nextCursor(data, after);
     await sleep(PAGE_DELAY_MS);
   }
   return { read, addresses: [...decided].filter(([, bounced]) => bounced).map(([address]) => address) };
