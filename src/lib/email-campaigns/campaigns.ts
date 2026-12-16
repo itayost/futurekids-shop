@@ -278,7 +278,11 @@ export async function skipRefused(): Promise<number> {
   return rows.length;
 }
 
-/** Pauses the sending campaign once too many of the people sent to bounced. */
+/**
+ * Pauses the sending campaign once too many of the people sent to bounced.
+ * After a resume only the sends since then count (bounce_guard_from), so the
+ * bounces that caused the pause do not pause it again at the next run.
+ */
 export async function pauseIfBouncing(): Promise<boolean> {
   const rows = await sql`
     WITH tally AS (
@@ -287,6 +291,7 @@ export async function pauseIfBouncing(): Promise<boolean> {
              count(r.bounced_at) AS bounced
       FROM email_campaign_recipients r JOIN email_campaigns c ON c.id = r.campaign_id
       WHERE c.status = 'sending'
+        AND (c.bounce_guard_from IS NULL OR r.sent_at > c.bounce_guard_from)
       GROUP BY r.campaign_id
     )
     UPDATE email_campaigns e SET status = 'paused', note = ${PAUSE_NOTE.bounces}
@@ -325,9 +330,10 @@ export async function pauseCampaign(id: number, note: string): Promise<boolean> 
   return rows.length > 0;
 }
 
+/** Back to sending. The bounce guard starts counting again from now. */
 export async function resumeCampaign(id: number): Promise<boolean> {
   const rows = await sql`
-    UPDATE email_campaigns SET status = 'sending', note = ''
+    UPDATE email_campaigns SET status = 'sending', note = '', bounce_guard_from = now()
     WHERE id = ${id} AND status = 'paused' RETURNING id`;
   return rows.length > 0;
 }

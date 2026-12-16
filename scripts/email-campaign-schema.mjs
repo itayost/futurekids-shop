@@ -4,7 +4,8 @@
 export const EMAIL_CAMPAIGN_SCHEMA = [
   // draft_key is the screen that first saved the draft. revision goes up with
   // every save, editor is the screen that saved last, and tested_revision is
-  // the revision a test send went out with.
+  // the revision a test send went out with. bounce_guard_from is set by a
+  // resume: the bounce guard then counts only the sends after it.
   `CREATE TABLE IF NOT EXISTS email_campaigns (
   id              bigserial PRIMARY KEY,
   draft_key       text UNIQUE,
@@ -26,8 +27,11 @@ export const EMAIL_CAMPAIGN_SCHEMA = [
   created_at      timestamptz NOT NULL DEFAULT now(),
   updated_at      timestamptz NOT NULL DEFAULT now(),
   started_at      timestamptz,
-  finished_at     timestamptz
+  finished_at     timestamptz,
+  bounce_guard_from timestamptz
 )`,
+  // For tables made before the column existed.
+  `ALTER TABLE email_campaigns ADD COLUMN IF NOT EXISTS bounce_guard_from timestamptz`,
   // At most one campaign is sending or paused at a time.
   `CREATE UNIQUE INDEX IF NOT EXISTS email_campaigns_one_open
   ON email_campaigns ((true)) WHERE status IN ('sending','paused')`,

@@ -126,6 +126,48 @@ describe('email campaign housekeeping and results', () => {
       expect(await pauseIfBouncing()).toBe(true);
     });
 
+    it('after a resume watches only the sends that came after it', async () => {
+      await addMembers(300);
+      const id = await startEmail(300);
+      // Before the pause: 100 sent an hour ago, 10 of them bounced.
+      await sql`
+        UPDATE email_campaign_recipients SET status = 'sent', sent_at = now() - interval '1 hour'
+        WHERE campaign_id = ${id} AND email IN (
+          SELECT email FROM email_campaign_recipients WHERE campaign_id = ${id} ORDER BY email LIMIT 100)`;
+      await bounce(id, 10);
+      expect(await pauseIfBouncing()).toBe(true);
+
+      expect(await resumeCampaign(id)).toBe(true);
+      const resumed = await campaignRow(id);
+      expect(resumed.status).toBe('sending');
+      expect(resumed.bounce_guard_from).toBeInstanceOf(Date);
+      // The next run: no new send yet, so the old bounces do not pause it again.
+      expect(await pauseIfBouncing()).toBe(false);
+      expect((await campaignRow(id)).status).toBe('sending');
+
+      // 100 new sends after the resume, 2 new bounces: 2%, while all rows would be 12 of 200.
+      await sql`
+        UPDATE email_campaign_recipients r SET status = 'sent', sent_at = c.bounce_guard_from + interval '1 second'
+        FROM email_campaigns c
+        WHERE c.id = r.campaign_id AND r.campaign_id = ${id} AND r.email IN (
+          SELECT email FROM email_campaign_recipients WHERE campaign_id = ${id} AND status = 'queued'
+          ORDER BY email LIMIT 100)`;
+      const newBounce = (count: number) => sql`
+        UPDATE email_campaign_recipients r SET bounced_at = now()
+        FROM email_campaigns c
+        WHERE c.id = r.campaign_id AND r.campaign_id = ${id} AND r.email IN (
+          SELECT x.email FROM email_campaign_recipients x JOIN email_campaigns y ON y.id = x.campaign_id
+          WHERE x.campaign_id = ${id} AND x.bounced_at IS NULL AND x.sent_at > y.bounce_guard_from
+          ORDER BY x.email LIMIT ${count}::int)`;
+      await newBounce(2);
+      expect(await pauseIfBouncing()).toBe(false);
+      expect((await campaignRow(id)).status).toBe('sending');
+
+      await newBounce(1);
+      expect(await pauseIfBouncing()).toBe(true);
+      expect(await campaignRow(id)).toMatchObject({ status: 'paused', note: PAUSE_NOTE.bounces });
+    });
+
     it('stopping cancels the people not yet sent and closes the campaign', async () => {
       await addMember('a@x.test');
       await addMember('b@x.test');
