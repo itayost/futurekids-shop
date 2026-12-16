@@ -1,5 +1,6 @@
 import type { EmailsPayload } from '@/lib/email-campaigns/admin-types';
-import type { EmailListRow } from '@/lib/email-campaigns/types';
+import { emailProblems } from '@/lib/email-campaigns/content';
+import type { EmailCampaign, EmailContent, EmailListRow } from '@/lib/email-campaigns/types';
 import { answer, type Call } from '../testing';
 
 // Test helpers only: one row of the list, and a stand-in for the email part
@@ -25,10 +26,44 @@ export function anEmail(id: number, over: Partial<EmailListRow> = {}): EmailList
   };
 }
 
+export const CHANGED_TEXT = 'המייל כבר נשלח, נמחק או השתנה במסך אחר. כדאי לרענן את העמוד.';
+export const PICTURE_TEXT = 'התמונה צריכה להיות JPG או PNG.';
+
+const FULL: EmailContent = {
+  name: 'חנוכה: חידה לכל ערב',
+  subject: 'חידה חדשה לכל ערב של חנוכה',
+  preheader: 'שמונה נרות, שמונה חידות',
+  headline: 'חידה לכל נר',
+  body: 'היי «שם פרטי»,\n\nבחנוכה הזה יש לנו הצעה למשחק קטן.',
+  buttonLabel: 'להציץ בספר',
+  buttonUrl: 'https://www.kidcode.org.il/riddles',
+  imageUrl: null,
+};
+
+/** One email as the server holds it, a draft unless said otherwise. */
+export function aCampaign(id: number, over: Partial<EmailCampaign> = {}, content: Partial<EmailContent> = {}): EmailCampaign {
+  return {
+    id,
+    content: { ...FULL, ...content },
+    status: 'draft',
+    audience: null,
+    dryRun: false,
+    note: '',
+    revision: 1,
+    testedRevision: null,
+    createdAt: '2026-12-16T08:00:00.000Z',
+    updatedAt: '2026-12-16T08:00:00.000Z',
+    startedAt: null,
+    finishedAt: null,
+    ...over,
+  };
+}
+
 const ROOT = '/api/admin/emails';
 
 interface Start {
   emails?: EmailListRow[];
+  campaigns?: EmailCampaign[];
   audiences?: EmailsPayload['audiences'];
   dryRun?: boolean;
   senderReady?: boolean;
@@ -40,6 +75,11 @@ export function fakeEmails(start: Start = {}) {
     audiences: start.audiences ?? { all: 841, nonBuyers: 600 },
     dryRun: start.dryRun ?? false,
     senderReady: start.senderReady ?? true,
+    // The emails with all they say, and which screen wrote each one last.
+    campaigns: start.campaigns ?? [],
+    editors: {} as Record<number, string>,
+    // The text the server answers about a picture it does not take.
+    pictureProblem: null as string | null,
     // What the next request of this kind answers, instead of working.
     next: {} as Record<string, { status: number; body: unknown } | 'network'>,
     handle: (call: Call): Response => {
@@ -54,6 +94,9 @@ export function fakeEmails(start: Start = {}) {
         return answer(200, { emails: fake.emails, audiences: fake.audiences, dryRun: fake.dryRun, quiet: false, senderReady: fake.senderReady });
       }
       if (key === 'GET /attention') return answer(200, { stopped: fake.emails.some(({ status }) => status === 'paused') });
+      if (key === 'POST /drafts') return fake.saveDraft(call);
+      const one = /^(GET|DELETE) \/(\d+)$/.exec(key);
+      if (one) return fake.touch(one[1], Number(one[2]));
       const resume = /^POST \/(\d+)\/resume$/.exec(key);
       if (resume) {
         const id = Number(resume[1]);
@@ -61,6 +104,50 @@ export function fakeEmails(start: Start = {}) {
         return answer(200, { ok: true });
       }
       return answer(404, { error: 'not found' });
+    },
+    saveDraft: ({ body }: Call): Response => {
+      const field = (name: string) => String(body[name] ?? '');
+      const id = field('id') === '' ? null : Number(field('id'));
+      const revision = field('revision') === '' ? null : Number(field('revision'));
+      const editor = field('editor');
+      const image = body.image instanceof File ? body.image : null;
+      const texts = Object.fromEntries(
+        (['name', 'subject', 'preheader', 'headline', 'body', 'buttonLabel', 'buttonUrl'] as const).map((name) => [name, field(name)])
+      );
+
+      const found = id === null ? undefined : fake.campaigns.find((campaign) => campaign.id === id);
+      if (id !== null && (!found || found.status !== 'draft' || (found.revision !== revision && fake.editors[id] !== editor))) {
+        return answer(409, { error: CHANGED_TEXT });
+      }
+      // A first save that comes twice is one draft.
+      const twin = id === null ? Object.entries(fake.editors).find(([, who]) => who === editor) : undefined;
+      const saved = found ?? (twin && fake.campaigns.find((campaign) => campaign.id === Number(twin[0])));
+      const stored = saved?.content.imageUrl ?? null;
+      let imageUrl = field('keepImage') === '1' ? stored : null;
+      let imageProblem: { field: 'imageUrl'; text: string } | undefined;
+      if (image && fake.pictureProblem) {
+        imageProblem = { field: 'imageUrl', text: fake.pictureProblem };
+        imageUrl = stored;
+      } else if (image) {
+        imageUrl = `https://pictures.example/${image.name}`;
+      }
+
+      const next = saved?.id ?? Math.max(0, ...fake.campaigns.map((campaign) => campaign.id), ...fake.emails.map((row) => row.id)) + 1;
+      const campaign = aCampaign(next, { revision: (saved?.revision ?? 0) + 1 }, { ...texts, imageUrl });
+      fake.campaigns = [campaign, ...fake.campaigns.filter((other) => other.id !== next)];
+      fake.editors[next] = editor;
+      const row = anEmail(next, { status: 'draft', name: campaign.content.name, subject: campaign.content.subject, imageUrl, total: 0, handled: 0, sent: 0, clicked: 0 });
+      fake.emails = [row, ...fake.emails.filter((other) => other.id !== next)];
+      return answer(200, { id: next, revision: campaign.revision, ...(imageProblem && { imageProblem }) });
+    },
+    touch: (method: string, id: number): Response => {
+      const campaign = fake.campaigns.find((other) => other.id === id);
+      if (!campaign) return answer(404, { error: 'המייל לא נמצא.' });
+      if (method === 'GET') return answer(200, { email: campaign, results: null, problems: emailProblems(campaign.content) });
+      if (campaign.status !== 'draft') return answer(409, { error: 'אפשר למחוק רק טיוטה.' });
+      fake.campaigns = fake.campaigns.filter((other) => other.id !== id);
+      fake.emails = fake.emails.filter((row) => row.id !== id);
+      return new Response(null, { status: 204 });
     },
   };
   return fake;

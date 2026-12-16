@@ -1,5 +1,5 @@
 import type { EmailAttention, EmailPayload, EmailsPayload } from '@/lib/email-campaigns/admin-types';
-import type { Audience } from '@/lib/email-campaigns/types';
+import type { Audience, EmailProblem } from '@/lib/email-campaigns/types';
 import { json, request, SignedOutError } from './api';
 
 const ROOT = '/api/admin/emails';
@@ -29,17 +29,18 @@ async function ask<T extends object>(path: string, init: RequestInit): Promise<O
   if (response.status === 401) throw new SignedOutError();
   if (response.status >= SERVER_FAILED) return { kind: 'unclear' };
 
-  // The status says it worked: an answer without a body, or not JSON, is a
-  // success with nothing in it (a delete answers 204).
-  const isEmptySuccess = response.status === NO_CONTENT;
-  let body: unknown;
-  try {
-    body = isEmptySuccess ? {} : await response.json();
-  } catch {
-    if (response.ok) return {} as T;
-    return { kind: 'unclear' };
+  // Only a delete answers without a body (204). Every other route answers a JSON
+  // object, so anything else that says 200 is a proxy or a login page in the
+  // server's place, and nothing is known about what became of the request.
+  let body: unknown = {};
+  if (response.status !== NO_CONTENT) {
+    try {
+      body = await response.json();
+    } catch {
+      return { kind: 'unclear' };
+    }
   }
-  if (typeof body !== 'object' || body === null) return response.ok ? ({} as T) : { kind: 'unclear' };
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return { kind: 'unclear' };
   const fields = body as Record<string, unknown>;
   if (response.ok) return fields as T;
   // The people counted differ from the number that was confirmed: the body is
@@ -48,7 +49,14 @@ async function ask<T extends object>(path: string, init: RequestInit): Promise<O
   return typeof fields.error === 'string' ? { kind: 'refused', text: fields.error } : { kind: 'unclear' };
 }
 
-export const postDraft = (form: FormData) => ask<{ id: number; revision: number }>('/drafts', { method: 'POST', body: form });
+// The words are kept even when the picture was not: then the problem comes with
+// the answer.
+export interface SavedDraft {
+  id: number;
+  revision: number;
+  imageProblem?: EmailProblem;
+}
+export const postDraft = (form: FormData) => ask<SavedDraft>('/drafts', { method: 'POST', body: form });
 export const removeDraft = (id: number) => ask<object>(`/${id}`, { method: 'DELETE' });
 export const postCopy = (id: number, editor: string) => ask<{ id: number }>(`/${id}/copy`, json('POST', { editor }));
 

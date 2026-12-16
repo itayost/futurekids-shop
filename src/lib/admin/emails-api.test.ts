@@ -38,11 +38,16 @@ describe('answers that say it worked', () => {
     expect('kind' in result).toBe(false);
   });
 
-  it('reads an empty or non-JSON 200 as a success', async () => {
+  it('reads a 200 that is empty, not JSON, or not an object as unclear', async () => {
+    // Every route but the delete answers JSON: anything else is a proxy or a login page.
     reply(200, '');
-    expect('kind' in (await postResume(1))).toBe(false);
+    expect(await postResume(1)).toEqual({ kind: 'unclear' });
     reply(200, '<html>');
-    expect('kind' in (await postResume(1))).toBe(false);
+    expect(await postResume(1)).toEqual({ kind: 'unclear' });
+    reply(200, 'null');
+    expect(await postResume(1)).toEqual({ kind: 'unclear' });
+    reply(200, '[1]');
+    expect(await postResume(1)).toEqual({ kind: 'unclear' });
   });
 
   it('sends the test body and returns what came back', async () => {

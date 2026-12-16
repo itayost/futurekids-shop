@@ -47,3 +47,9 @@ export const sendMessagePath = (id: number) => `${messagePath(id)}/send`;
 export const emailPath = (id: number) => `${EMAILS_PATH}/${id}`;
 export const emailCheckPath = (id: number) => `${emailPath(id)}/check`;
 export const emailSendPath = (id: number) => `${emailPath(id)}/send`;
+
+/** The email an address is about. null for a new one. */
+export function emailIdIn(pathname: string): number | null {
+  const id = /^\/admin\/emails\/(\d+)(\/|$)/.exec(pathname)?.[1];
+  return id ? Number(id) : null;
+}

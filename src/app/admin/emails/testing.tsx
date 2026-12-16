@@ -4,7 +4,9 @@ import type { FakeEmails } from '@/components/admin/emails/testing';
 import { fakeAdminServer } from '@/components/admin/testing';
 import { nav, usePath } from '@/components/admin/testing-nav';
 import { isEmailsPath } from '@/lib/admin/path';
+import EmailPage from './[id]/page';
 import EmailsLayout from './layout';
+import NewEmailPage from './new/page';
 import EmailsPage from './page';
 
 // Test helpers only: the email screens inside the admin frame. The test file
@@ -17,16 +19,19 @@ function Area({ children }: { children: React.ReactNode }) {
 
 function Screens() {
   const path = usePath();
-  return path === '/admin/emails' ? <EmailsPage /> : <p>{path}</p>;
+  if (path === '/admin/emails') return <EmailsPage />;
+  if (path === '/admin/emails/new') return <NewEmailPage />;
+  if (/^\/admin\/emails\/\d+$/.test(path)) return <EmailPage />;
+  return <p>{path}</p>;
 }
 
-export function openEmails(emails: FakeEmails, path = '/admin/emails') {
+export function openEmails(emails: FakeEmails, path = '/admin/emails', screens = <Screens />) {
   const server = fakeAdminServer([], { emails });
   nav.go(path);
   render(
     <AdminShell>
       <Area>
-        <Screens />
+        {screens}
       </Area>
     </AdminShell>
   );
