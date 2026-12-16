@@ -5,7 +5,12 @@ import {
   fetchBouncedAddresses,
   insertBounces,
   parseAddresses,
+  shopDomain,
 } from './load-email-bounces.mjs';
+
+// The shop sends as EMAIL_FROM; the Resend team also sends for other domains.
+const SHOP = 'kidcode.test';
+const SHOP_FROM = 'KidCode <club@kidcode.test>';
 
 const db: { current: null | Awaited<ReturnType<typeof import('@/test/pg').createTestDb>> } = { current: null };
 
@@ -73,9 +78,25 @@ describe('bouncedAddresses', () => {
   });
 });
 
+describe('shopDomain', () => {
+  it('reads the lowercased domain of EMAIL_FROM, bare or with a display name', () => {
+    expect(shopDomain({ EMAIL_FROM: 'club@KidCode.test' })).toBe(SHOP);
+    expect(shopDomain({ EMAIL_FROM: SHOP_FROM })).toBe(SHOP);
+  });
+
+  it('stops with an error when EMAIL_FROM is missing or has no domain', () => {
+    for (const env of [{}, { EMAIL_FROM: '' }, { EMAIL_FROM: 'club' }, { EMAIL_FROM: 'club@' }]) {
+      expect(() => shopDomain(env)).toThrow(/EMAIL_FROM/);
+    }
+  });
+});
+
 describe('fetchBouncedAddresses', () => {
+  // An email without its own `from` is one the shop sent.
+  const fromShop = (email: unknown) =>
+    typeof email === 'object' && email !== null && !('from' in email) ? { from: SHOP_FROM, ...email } : email;
   const page = (data: unknown[], hasMore: boolean) =>
-    new Response(JSON.stringify({ object: 'list', has_more: hasMore, data }), { status: 200 });
+    new Response(JSON.stringify({ object: 'list', has_more: hasMore, data: data.map(fromShop) }), { status: 200 });
 
   it('pages with the last id as the cursor until there are no more, and sends the key', async () => {
     const calls: { url: string; auth: string | null }[] = [];
@@ -88,9 +109,9 @@ describe('fetchBouncedAddresses', () => {
       return pages.shift()!;
     }) as unknown as typeof fetch;
 
-    const result = await fetchBouncedAddresses({ apiKey: 'test-key', fetchImpl, sleep: async () => {} });
+    const result = await fetchBouncedAddresses({ apiKey: 'test-key', ownDomain: SHOP, fetchImpl, sleep: async () => {} });
 
-    expect(result).toEqual({ read: 3, addresses: ['a@x.test', 'c@x.test'] });
+    expect(result).toEqual({ read: 3, fromShop: 3, addresses: ['a@x.test', 'c@x.test'] });
     expect(calls).toHaveLength(2);
     expect(calls[0].url).toBe('https://api.resend.com/emails?limit=100');
     expect(calls[1].url).toBe('https://api.resend.com/emails?limit=100&after=e2');
@@ -103,8 +124,43 @@ describe('fetchBouncedAddresses', () => {
       page([{ id: 'e1', to: ['a@x.test'], last_event: 'bounced' }, { id: 'e0', to: ['b@x.test'], last_event: 'bounced' }], false),
     ];
     const fetchImpl = (async () => pages.shift()!) as unknown as typeof fetch;
-    const result = await fetchBouncedAddresses({ apiKey: 'test-key', fetchImpl, sleep: async () => {} });
+    const result = await fetchBouncedAddresses({ apiKey: 'test-key', ownDomain: SHOP, fetchImpl, sleep: async () => {} });
     expect(result.addresses).toEqual(['b@x.test']);
+  });
+
+  it('decides only by the emails the shop sent: another domain in the team neither suppresses nor keeps', async () => {
+    const pages = [
+      page(
+        [
+          { id: 'e5', to: ['a@x.test'], last_event: 'delivered', from: 'Other <news@other-client.test>' },
+          { id: 'e4', to: ['a@x.test'], last_event: 'bounced' },
+          { id: 'e3', to: ['b@x.test'], last_event: 'bounced', from: 'news@other-client.test' },
+          { id: 'e2', to: ['c@x.test'], last_event: 'bounced', from: 'news@notkidcode.test' },
+          { id: 'e1', to: ['d@x.test'], last_event: 'bounced', from: 'news@mail.kidcode.test' },
+          { id: 'e0', to: ['e@x.test'], last_event: 'bounced', from: null },
+        ],
+        false,
+      ),
+    ];
+    const fetchImpl = (async () => pages.shift()!) as unknown as typeof fetch;
+    const result = await fetchBouncedAddresses({ apiKey: 'test-key', ownDomain: SHOP, fetchImpl, sleep: async () => {} });
+    expect(result).toEqual({ read: 6, fromShop: 1, addresses: ['a@x.test'] });
+  });
+
+  it('refuses to read anything without the shop domain', async () => {
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls += 1;
+      return page([], false);
+    }) as unknown as typeof fetch;
+    for (const ownDomain of [undefined, '', '  ']) {
+      const error = await fetchBouncedAddresses({ apiKey: 'test-key', ownDomain, fetchImpl, sleep: async () => {} }).catch(
+        (e: Error) => e,
+      );
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toMatch(/sender domain/);
+    }
+    expect(calls).toBe(0);
   });
 
   it('waits and tries the same page again after a 429', async () => {
@@ -116,6 +172,7 @@ describe('fetchBouncedAddresses', () => {
     const fetchImpl = (async () => answers.shift()!) as unknown as typeof fetch;
     const result = await fetchBouncedAddresses({
       apiKey: 'test-key',
+      ownDomain: SHOP,
       fetchImpl,
       sleep: async (ms: number) => void waits.push(ms),
     });
@@ -134,7 +191,7 @@ describe('fetchBouncedAddresses', () => {
       if (calls > RUNAWAY) throw new Error('runaway pager');
       return answers();
     }) as unknown as typeof fetch;
-    return fetchBouncedAddresses({ apiKey: 'secret-key', fetchImpl, sleep: async () => {} }).then(
+    return fetchBouncedAddresses({ apiKey: 'secret-key', ownDomain: SHOP, fetchImpl, sleep: async () => {} }).then(
       () => null,
       (e: Error) => e,
     );
@@ -207,7 +264,7 @@ describe('fetchBouncedAddresses', () => {
 
   it('fails without echoing the key or any address when Resend refuses', async () => {
     const fetchImpl = (async () => new Response('{"message":"nope a@x.test"}', { status: 401 })) as unknown as typeof fetch;
-    const error = await fetchBouncedAddresses({ apiKey: 'secret-key', fetchImpl, sleep: async () => {} }).catch(
+    const error = await fetchBouncedAddresses({ apiKey: 'secret-key', ownDomain: SHOP, fetchImpl, sleep: async () => {} }).catch(
       (e: Error) => e,
     );
     expect(error).toBeInstanceOf(Error);

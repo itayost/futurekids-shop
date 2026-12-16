@@ -18,14 +18,19 @@
 // one, so a soft bounce that is the newest decisive event also suppresses.
 // Recipients may come as `Name <email>`; the bare address is stored.
 //
+// The Resend team also sends for other domains, so only the emails sent from
+// the shop's own domain (the domain of EMAIL_FROM) are looked at; an email from
+// another domain neither suppresses an address nor keeps it.
+//
 // The walk stops with an error, and inserts nothing, when Resend's answers do not
 // add up: more pages promised with no new cursor, more than MAX_PAGES pages, or a
 // first page that comes oldest first (the newest-event rule needs newest first).
 //
-// Prints counts only (read, bounced, inserted, already there), never an
-// address and never the key.
+// Prints counts only (read, from the shop, bounced, inserted, already there),
+// never an address and never the key.
 // Run: node --env-file=.env.local scripts/load-email-bounces.mjs
-// Needs RESEND_API_KEY and DATABASE_URL in the environment.
+// Needs RESEND_API_KEY (a full-access key: a sending-only key cannot list
+// emails), EMAIL_FROM and DATABASE_URL in the environment.
 import { pathToFileURL } from 'node:url';
 
 const RESEND_LIST_URL = 'https://api.resend.com/emails';
@@ -43,6 +48,22 @@ export const MAX_PAGES = 1000;
 const bare = (value) => (/<([^<>]*)>\s*$/.exec(value)?.[1] ?? value).trim().toLowerCase();
 
 const KEEPING_EVENTS = new Set(['delivered', 'opened', 'clicked']);
+
+// Copy of addressDomain in src/lib/email-campaigns/address.ts (this file runs under plain node).
+/** The lowercased domain of an address, or null without a local part or a domain. */
+const domainOf = (value) => {
+  const address = bare(String(value ?? ''));
+  const at = address.lastIndexOf('@');
+  const domain = at > 0 ? address.slice(at + 1) : '';
+  return domain === '' ? null : domain;
+};
+
+/** The shop's sender domain, from EMAIL_FROM. Stops with an error without one. */
+export function shopDomain(env) {
+  const domain = domainOf(env.EMAIL_FROM ?? '');
+  if (!domain) throw new Error('EMAIL_FROM is not set or has no domain');
+  return domain;
+}
 
 /** Bare, lowercased, without entries that are not addresses, each once. */
 export function parseAddresses(values) {
@@ -113,8 +134,11 @@ function nextCursor(data, previous) {
 }
 
 /** Pages through every sent email. Returns how many were read and who bounced. */
-export async function fetchBouncedAddresses({ apiKey, fetchImpl = fetch, sleep = defaultSleep }) {
+export async function fetchBouncedAddresses({ apiKey, ownDomain, fetchImpl = fetch, sleep = defaultSleep }) {
+  const shop = typeof ownDomain === 'string' ? ownDomain.trim().toLowerCase() : '';
+  if (!shop) throw new Error("The shop's sender domain is not set; refusing to read");
   let read = 0;
+  let fromShop = 0;
   let after = null;
   const decided = new Map();
   for (let pages = 1; ; pages += 1) {
@@ -123,13 +147,15 @@ export async function fetchBouncedAddresses({ apiKey, fetchImpl = fetch, sleep =
     const data = Array.isArray(page.data) ? page.data : [];
     if (pages === 1) checkNewestFirst(data);
     read += data.length;
-    decideAddresses(data, decided);
+    const own = data.filter((email) => typeof email?.from === 'string' && domainOf(email.from) === shop);
+    fromShop += own.length;
+    decideAddresses(own, decided);
     if (!page.has_more) break;
     if (pages >= MAX_PAGES) throw new Error(`Resend still had more emails after ${MAX_PAGES} pages; stopping`);
     after = nextCursor(data, after);
     await sleep(PAGE_DELAY_MS);
   }
-  return { read, addresses: [...decided].filter(([, bounced]) => bounced).map(([address]) => address) };
+  return { read, fromShop, addresses: [...decided].filter(([, bounced]) => bounced).map(([address]) => address) };
 }
 
 /** Inserts the addresses as source 'backfill'. Returns how many were new. */
@@ -152,12 +178,13 @@ async function main() {
   if (!apiKey) throw new Error('RESEND_API_KEY not set');
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL not set');
+  const ownDomain = shopDomain(process.env);
   const { neon } = await import('@neondatabase/serverless');
 
-  const { read, addresses } = await fetchBouncedAddresses({ apiKey });
+  const { read, fromShop, addresses } = await fetchBouncedAddresses({ apiKey, ownDomain });
   const inserted = await insertBounces(neon(url), addresses);
   console.log(
-    `Read ${read} emails, ${addresses.length} bounced addresses, ` +
+    `Read ${read} emails, ${fromShop} from the shop's domain, ${addresses.length} bounced addresses, ` +
       `${inserted} inserted, ${addresses.length - inserted} already there`,
   );
 }
