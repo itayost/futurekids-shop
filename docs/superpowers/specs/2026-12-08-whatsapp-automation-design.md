@@ -37,8 +37,8 @@ Success looks like this:
 3. An admin area where the client writes a message, submits it to Meta, waits
    for approval, and sends it as a campaign to the WhatsApp list.
 4. One do-not-message list that both features honour, fed by "הסר" replies and
-   by the unsubscribe button on the reminder templates (campaign messages have
-   none since 16.12.2026).
+   until 16.12.2026 also by an unsubscribe button. Since then no template has one:
+   each says "להסרה השיבו "הסר"" in its footer.
 
 ## Non-goals
 
@@ -214,7 +214,8 @@ cron. A send that went out but whose recording failed is not retried (the refere
 `run.ts` lesson: an unknown outcome is treated as sent).
 
 Templates: one per step, Hebrew, MARKETING, body parameter the first name, a URL
-button to the restore link, and a "הסרה מרשימה" quick reply. The step 1 template
+button to the restore link, and the footer "להסרה השיבו "הסר"" (until 16.12.2026
+a "הסרה מרשימה" quick reply instead). The step 1 template
 is required; steps 2 and 3 are optional, and a missing one ends the sequence.
 Since 13.12.2026 only step 1 is used: `WHATSAPP_CART_TEMPLATE_STEP2` and `_STEP3`
 stay unset. The code for the later steps remains.
@@ -232,7 +233,9 @@ button and not part of the text. The first line ends with a smiling-face emoji
 >
 > להשלמת ההזמנה בכל רגע שנוח לך, לוחצים על הכפתור:
 
-URL button: "להשלמת ההזמנה". Quick reply: "הסרה מרשימה".
+URL button: "להשלמת ההזמנה". Footer: "להסרה השיבו "הסר"". The quick reply "הסרה
+מרשימה" was taken off on 16.12.2026 at the shop's request; the edited template
+went back to Meta for review the same day, under the same name.
 
 The message invites a reply, so the shop answers replies from the WhatsApp Business app.
 
@@ -270,7 +273,7 @@ back to back.
 - A whole-message opt-out phrase ("הסר", "הסירו", "stop" and the rest of
   the reference project's list in `src/lib/inbound/opt-out.ts`, after stripping invisible
   direction marks, emoji and polite words), or a tap on the "הסרה מרשימה"
-  button, adds the phone to `wa_opt_outs`, stops its active sequence, and sends
+  button (on no template since 16.12.2026; still honoured), adds the phone to `wa_opt_outs`, stops its active sequence, and sends
   a short Hebrew confirmation as free text (allowed, because the customer has
   just written): "הסרנו אותך מהרשימה. לא יישלחו אליך יותר הודעות שיווקיות
   מ-KidCode, לא בוואטסאפ ולא במייל."
