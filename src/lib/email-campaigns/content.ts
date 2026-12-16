@@ -1,0 +1,65 @@
+import type { EmailContent, EmailProblem } from './types';
+
+export const LIMITS = {
+  name: 80,
+  subject: 120,
+  preheader: 150,
+  headline: 120,
+  body: 5000,
+  buttonLabel: 25,
+  buttonUrl: 2000,
+} as const;
+
+export const SUBJECT_PREFIX = 'פרסומת: ';
+export const TEST_PREFIX = 'בדיקה · ';
+export const NAME_TOKEN = '«שם פרטי»';
+
+const REQUIRED_TEXT = 'צריך למלא את השדה הזה.';
+const HTTPS_TEXT = 'הקישור צריך להתחיל ב-https://';
+
+export function fullSubject(subject: string, kind: 'real' | 'test'): string {
+  const base = `${SUBJECT_PREFIX}${subject.trim()}`;
+  return kind === 'test' ? `${TEST_PREFIX}${base}` : base;
+}
+
+export function applyName(text: string, firstName: string): string {
+  const name = firstName.trim();
+  if (name) return text.split(NAME_TOKEN).join(name);
+  return text.split(` ${NAME_TOKEN}`).join('').split(NAME_TOKEN).join('');
+}
+
+function isHttps(value: string): boolean {
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+type Rule = { field: keyof typeof LIMITS; required: boolean };
+
+const RULES: Rule[] = [
+  { field: 'subject', required: true },
+  { field: 'preheader', required: false },
+  { field: 'headline', required: true },
+  { field: 'body', required: true },
+  { field: 'buttonLabel', required: true },
+  { field: 'buttonUrl', required: true },
+  { field: 'name', required: false },
+];
+
+export function emailProblems(content: EmailContent): EmailProblem[] {
+  const problems: EmailProblem[] = [];
+  for (const { field, required } of RULES) {
+    const value = content[field];
+    const limit = LIMITS[field];
+    if (required && value.trim() === '') {
+      problems.push({ field, text: REQUIRED_TEXT });
+    } else if (value.length > limit) {
+      problems.push({ field, text: `עד ${limit} תווים.` });
+    } else if (field === 'buttonUrl' && !isHttps(value.trim())) {
+      problems.push({ field, text: HTTPS_TEXT });
+    }
+  }
+  return problems;
+}
