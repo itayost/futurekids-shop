@@ -5,6 +5,7 @@ export interface EmailsPayload {
   audiences: { all: number; nonBuyers: number };
   dryRun: boolean;
   quiet: boolean;
+  /** Whether a real send can go: the shop address and the email service secrets are set. */
   senderReady: boolean;
   /** People per cron run: the send screen's minutes come from it. */
   batchSize: number;

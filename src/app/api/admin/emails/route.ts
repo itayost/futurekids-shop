@@ -21,7 +21,7 @@ export async function GET() {
       dryRun,
       batchSize,
       quiet: isQuietHours(new Date()),
-      senderReady: isSenderReady(),
+      senderReady: isSenderReady({ real: true }),
     };
     return NextResponse.json(payload);
   } catch (error) {

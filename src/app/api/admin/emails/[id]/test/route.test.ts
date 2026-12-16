@@ -4,6 +4,8 @@ const state = vi.hoisted(() => ({
   admin: true,
   email: null as Record<string, unknown> | null,
   ready: true,
+  readyReal: true,
+  readyAsks: [] as unknown[],
   allowed: true,
   firstName: 'דנה',
   result: { kind: 'sent', ids: ['r1'] } as Record<string, unknown>,
@@ -33,7 +35,10 @@ vi.mock('@/lib/email-campaigns/campaigns', () => ({
 }));
 vi.mock('@/lib/email-campaigns/shop', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/email-campaigns/shop')>()),
-  isSenderReady: () => state.ready,
+  isSenderReady: (options: { real: boolean }) => {
+    state.readyAsks.push(options);
+    return options.real ? state.readyReal : state.ready;
+  },
 }));
 vi.mock('@/lib/email-campaigns/resend-batch', () => ({
   sendBatch: async (emails: Record<string, unknown>[], options: Record<string, unknown>) => {
@@ -72,6 +77,8 @@ beforeEach(() => {
     admin: true,
     email: draft(),
     ready: true,
+    readyReal: true,
+    readyAsks: [],
     allowed: true,
     firstName: 'דנה',
     result: { kind: 'sent', ids: ['r1'] },
@@ -134,12 +141,20 @@ describe('POST /api/admin/emails/[id]/test', () => {
     expect(body.problems.length).toBeGreaterThan(0);
   });
 
-  it('refuses while the shop address is missing', async () => {
+  it('refuses while a test send is not ready: the address or the unsubscribe secret is missing', async () => {
     state.ready = false;
     const res = await POST(post(valid), ctx('1'));
     expect(res.status).toBe(409);
     expect((await res.json()).error).toBe(SENDER_NOT_READY);
     expect(state.sendCalls).toHaveLength(0);
+    expect(state.readyAsks).toEqual([{ real: false }]);
+  });
+
+  it('sends a test without the webhook secret, which only a real send needs', async () => {
+    state.readyReal = false;
+    const res = await POST(post(valid), ctx('1'));
+    expect(res.status).toBe(200);
+    expect(state.sendCalls).toHaveLength(1);
   });
 
   it('counts a try against 10 per hour per email, only after every other check', async () => {
@@ -192,17 +207,24 @@ describe('POST /api/admin/emails/[id]/test', () => {
   });
 
   it.each([
-    [{ kind: 'invalid', message: 'x' }, 'שירות המיילים לא קיבל את המייל. כדאי לבדוק את הכתובת.'],
-    [{ kind: 'rate-limited' }, 'שירות המיילים עמוס כרגע. כדאי לנסות שוב בעוד דקה.'],
-    [{ kind: 'quota', period: 'daily' }, 'נגמרה מכסת המיילים. אפשר לנסות שוב אחרי שהיא מתחדשת.'],
-    [{ kind: 'auth' }, 'שירות המיילים לא מחובר כרגע. צריך לבדוק את ההגדרות.'],
-    [{ kind: 'not-configured' }, 'שירות המיילים לא מחובר כרגע. צריך לבדוק את ההגדרות.'],
-    [{ kind: 'unknown', message: 'x' }, 'לא ברור אם המייל נשלח. כדאי לבדוק את תיבת הדואר לפני שמנסים שוב.'],
-  ])('answers 502 with a Hebrew text for %o and does not mark tested', async (result, text) => {
+    [{ kind: 'invalid', message: 'x' }, 422, 'שירות המיילים לא קיבל את המייל. כדאי לבדוק את הכתובת.'],
+    [{ kind: 'rate-limited' }, 409, 'שירות המיילים עמוס כרגע. כדאי לנסות שוב בעוד דקה.'],
+    [{ kind: 'quota', period: 'daily' }, 409, 'נגמרה מכסת המיילים. אפשר לנסות שוב אחרי שהיא מתחדשת.'],
+    [{ kind: 'auth' }, 409, 'שירות המיילים לא מחובר כרגע. צריך לבדוק את ההגדרות.'],
+    [{ kind: 'not-configured' }, 409, 'שירות המיילים לא מחובר כרגע. צריך לבדוק את ההגדרות.'],
+  ])('answers a refusal that sent nothing, %o, with %i and its Hebrew text, and does not mark tested', async (result, status, text) => {
     state.result = result;
     const res = await POST(post(valid), ctx('1'));
-    expect(res.status).toBe(502);
+    expect(res.status).toBe(status);
     expect((await res.json()).error).toBe(text);
+    expect(state.testedCalls).toHaveLength(0);
+  });
+
+  it('answers 502 only when it is not known whether the test went out', async () => {
+    state.result = { kind: 'unknown', message: 'x' };
+    const res = await POST(post(valid), ctx('1'));
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toBe('לא ברור אם המייל נשלח. כדאי לבדוק את תיבת הדואר לפני שמנסים שוב.');
     expect(state.testedCalls).toHaveLength(0);
   });
 

@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
       send: (emails, key) => sendBatch(emails, { idempotencyKey: key }),
       dryRun: config.dryRun,
       batchSize: config.batchSize,
-      senderReady: isSenderReady(),
+      senderReady: isSenderReady({ real: true }),
     });
     return NextResponse.json(summary);
   } catch (error) {

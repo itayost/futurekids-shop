@@ -6,6 +6,9 @@ const drain = vi.hoisted(() => ({ run: vi.fn() }));
 vi.mock('@/lib/email-campaigns/drain', () => ({ drainEmailCampaigns: drain.run }));
 vi.mock('@/lib/email-campaigns/campaigns', () => ({ marker: 'store' }));
 vi.mock('@/lib/email-campaigns/resend-batch', () => ({ sendBatch: vi.fn(async () => ({ kind: 'ok' })) }));
+// The shop's readiness (address and secrets) is shop.ts's own test; here only what the route does with it.
+const shop = vi.hoisted(() => ({ ready: vi.fn((options: { real: boolean }) => options.real) }));
+vi.mock('@/lib/email-campaigns/shop', () => ({ isSenderReady: shop.ready }));
 
 import { GET } from './route';
 import * as resend from '@/lib/email-campaigns/resend-batch';
@@ -22,6 +25,7 @@ describe('GET /api/cron/email-drain-campaigns', () => {
   beforeEach(() => {
     drain.run.mockReset();
     drain.run.mockResolvedValue(SUMMARY);
+    shop.ready.mockClear();
     vi.stubEnv('CRON_SECRET', SECRET);
     vi.stubEnv('EMAIL_CAMPAIGN_DRY_RUN', undefined);
     vi.stubEnv('EMAIL_CAMPAIGN_BATCH_SIZE', undefined);
@@ -58,8 +62,18 @@ describe('GET /api/cron/email-drain-campaigns', () => {
     expect(await response.json()).toEqual(SUMMARY);
     expect(drain.run).toHaveBeenCalledTimes(1);
     const deps = drain.run.mock.calls[0][0];
-    expect(deps).toMatchObject({ dryRun: false, batchSize: 40, senderReady: false });
+    expect(deps).toMatchObject({ dryRun: false, batchSize: 40, senderReady: true });
     expect(deps.store).toMatchObject({ marker: 'store' });
+  });
+
+  it('tells the loop whether a real send can go', async () => {
+    await GET(request(`Bearer ${SECRET}`));
+    expect(shop.ready).toHaveBeenCalledWith({ real: true });
+    expect(drain.run.mock.calls[0][0].senderReady).toBe(true);
+
+    shop.ready.mockReturnValueOnce(false);
+    await GET(request(`Bearer ${SECRET}`));
+    expect(drain.run.mock.calls[1][0].senderReady).toBe(false);
   });
 
   it('keeps dry run on by default', async () => {

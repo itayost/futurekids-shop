@@ -67,7 +67,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!input) return error(TEXT.badRequest, 400);
 
   if (input.dryRun !== loadEmailCampaignConfig().dryRun) return error(TEXT.modeChanged, 409);
-  if (!input.dryRun && !isSenderReady()) return error(SENDER_NOT_READY, 409);
+  if (!input.dryRun && !isSenderReady({ real: true })) return error(SENDER_NOT_READY, 409);
 
   try {
     const email = await loadEmail(id);

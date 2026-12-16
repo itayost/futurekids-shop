@@ -100,6 +100,19 @@ describe('the check screen', () => {
     expect(buttonNamed(GO_ON)?.disabled).toBe(true);
   });
 
+  it("shows the email service's refusal of the test in place, as the route answers it with a 4xx", async () => {
+    const refused = 'שירות המיילים לא קיבל את המייל. כדאי לבדוק את הכתובת.';
+    const emails = draft();
+    emails.next['POST /4/test'] = { status: 422, body: { error: refused } };
+    await openAt(emails, CHECK);
+    typeInto('המייל שלי', 'shop@example.com');
+    press(SEND_TEST);
+    await pass();
+    expect(screen.getByRole('alert').textContent).toBe(refused);
+    expect(screen.queryByText(/לא ברור אם הבדיקה יצאה/)).toBeNull();
+    expect(buttonNamed(GO_ON)?.disabled).toBe(true);
+  });
+
   it('says when it is not known what became of the test', async () => {
     const emails = draft();
     emails.next['POST /4/test'] = 'network';

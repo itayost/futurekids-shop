@@ -65,7 +65,8 @@ export function SendForm({ email, payload }: { email: EmailCampaign; payload: Em
     recount && recount.audience === option.value && recount.against === payload ? recount.count : option.countOf(payload.audiences);
   const count = countFor(AUDIENCES.find(({ value }) => value === audience) ?? AUDIENCES[0]);
   const to = toPeople(count);
-  const needsAddress = !payload.dryRun && !payload.senderReady;
+  // A real send waits for the shop address and the email service settings; a dry run sends nothing.
+  const isSenderMissing = !payload.dryRun && !payload.senderReady;
   const isConfirmed = typed.trim() === String(count);
   const isUnclear = problem?.kind === 'unclear' || failed;
 
@@ -100,7 +101,7 @@ export function SendForm({ email, payload }: { email: EmailCampaign; payload: Em
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (isConfirmed && !needsAddress) void start();
+    if (isConfirmed && !isSenderMissing) void start();
   };
 
   if (isUnclear) {
@@ -170,7 +171,7 @@ export function SendForm({ email, payload }: { email: EmailCampaign; payload: Em
               },
             ]}
           />
-          {needsAddress && <p className={NOTE}>{SENDER_NOT_READY}</p>}
+          {isSenderMissing && <p className={NOTE}>{SENDER_NOT_READY}</p>}
           <form onSubmit={submit} noValidate className={`${CARD} flex flex-col gap-3.5 p-[18px]`}>
             <p className="font-bold leading-normal text-ink-strong">
               {payload.dryRun ? 'זה תרגול. אף אחד לא יקבל כלום.' : 'שליחה אמיתית. מייל שיצא אי אפשר להחזיר.'}
@@ -187,7 +188,7 @@ export function SendForm({ email, payload }: { email: EmailCampaign; payload: Em
             <div role="alert" className={LIVE}>
               {problem?.kind === 'told' && <p className={ERROR}>{problem.text}</p>}
             </div>
-            <button type="submit" disabled={busy || !isConfirmed || needsAddress} className={PRIMARY}>
+            <button type="submit" disabled={busy || !isConfirmed || isSenderMissing} className={PRIMARY}>
               <Send aria-hidden className="h-5 w-5" />
               {busy ? 'מתחיל...' : payload.dryRun ? 'להתחיל את התרגול' : `לשלוח ${to}`}
             </button>

@@ -48,19 +48,30 @@ async function readBody(request: Request): Promise<{ to: string; revision: numbe
   return { to: to.trim(), revision };
 }
 
-function failureText(result: Exclude<BatchResult, { kind: 'sent' }>): string {
+// Unprocessable: Resend refused the address.
+const REFUSED_ADDRESS = 422;
+const NOT_NOW = 409;
+// Bad gateway: it is not known whether Resend sent it.
+const NOT_KNOWN = 502;
+
+/**
+ * The words and status for a test that was not confirmed sent. Every outcome but
+ * unknown sent nothing, so it is a 4xx the screen shows in place; only unknown,
+ * where the email may have gone out, stays a 502.
+ */
+function failureOf(result: Exclude<BatchResult, { kind: 'sent' }>): { text: string; status: number } {
   switch (result.kind) {
     case 'invalid':
-      return TEXT.invalid;
+      return { text: TEXT.invalid, status: REFUSED_ADDRESS };
     case 'rate-limited':
-      return TEXT.rateLimited;
+      return { text: TEXT.rateLimited, status: NOT_NOW };
     case 'quota':
-      return TEXT.quota;
+      return { text: TEXT.quota, status: NOT_NOW };
     case 'auth':
     case 'not-configured':
-      return TEXT.notConnected;
+      return { text: TEXT.notConnected, status: NOT_NOW };
     default:
-      return TEXT.unknown;
+      return { text: TEXT.unknown, status: NOT_KNOWN };
   }
 }
 
@@ -81,7 +92,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (email.revision !== revision) return error(TEXT.revisionChanged, 409);
     const problems = emailProblems(email.content);
     if (problems.length > 0) return NextResponse.json({ error: TEXT.problems, problems }, { status: 409 });
-    if (!isSenderReady()) return error(SENDER_NOT_READY, 409);
+    if (!isSenderReady({ real: false })) return error(SENDER_NOT_READY, 409);
 
     if (!(await rateLimitAllows({ ...TEST_LIMIT, ip: String(id) }))) return error(TEXT.tooMany, 429);
 
@@ -99,7 +110,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     );
     if (result.kind !== 'sent') {
       console.warn(`Admin email test send ${id}: ${result.kind}`, 'message' in result ? describeError(result.message) : '');
-      return error(failureText(result), 502);
+      const failure = failureOf(result);
+      return error(failure.text, failure.status);
     }
 
     const sentAt = new Date().toISOString();

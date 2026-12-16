@@ -4,6 +4,7 @@ const state = vi.hoisted(() => ({
   admin: true,
   email: null as Record<string, unknown> | null,
   ready: true,
+  readyAsks: [] as unknown[],
   dryRun: false,
   started: true,
   refusal: { kind: 'unclear' } as Record<string, unknown>,
@@ -34,7 +35,10 @@ vi.mock('@/lib/email-campaigns/config', () => ({
 }));
 vi.mock('@/lib/email-campaigns/shop', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/email-campaigns/shop')>()),
-  isSenderReady: () => state.ready,
+  isSenderReady: (options: { real: boolean }) => {
+    state.readyAsks.push(options);
+    return state.ready;
+  },
 }));
 
 import { SENDER_NOT_READY } from '@/lib/email-campaigns/shop';
@@ -58,6 +62,7 @@ beforeEach(() => {
     admin: true,
     email: { id: 1, status: 'draft', revision: 3, content },
     ready: true,
+    readyAsks: [],
     dryRun: false,
     started: true,
     refusal: { kind: 'unclear' },
@@ -99,19 +104,21 @@ describe('POST /api/admin/emails/[id]/send', () => {
     expect(state.startCalls).toHaveLength(0);
   });
 
-  it('refuses a real send while the shop address is missing', async () => {
+  it('refuses a real send while a real send is not ready (address, unsubscribe or webhook secret)', async () => {
     state.ready = false;
     const res = await POST(post(valid), ctx('1'));
     expect(res.status).toBe(409);
     expect((await res.json()).error).toBe(SENDER_NOT_READY);
     expect(state.startCalls).toHaveLength(0);
+    expect(state.readyAsks).toEqual([{ real: true }]);
   });
 
-  it('passes a dry run on to startCampaign without the shop address', async () => {
+  it('passes a dry run on to startCampaign without asking whether a real send could go', async () => {
     state.ready = false;
     state.dryRun = true;
     const res = await POST(post({ ...valid, dryRun: true }), ctx('1'));
     expect(res.status).toBe(201);
+    expect(state.readyAsks).toEqual([]);
   });
 
   it('answers 404 when the email is missing', async () => {

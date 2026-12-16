@@ -1,12 +1,57 @@
-import { describe, expect, it } from 'vitest';
-import { isSenderReady } from './shop';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SENDER_NOT_READY, isSenderReady } from './shop';
+
+const ADDRESS = 'רחוב הדוגמה 1, תל אביב';
+const ALL_SET = { UNSUBSCRIBE_SECRET: 'unsubscribe-test-secret', RESEND_WEBHOOK_SECRET: 'webhook-test-secret' };
+
+const ready = (real: boolean, address: string, env: Record<string, string | undefined>) =>
+  isSenderReady({ real, address, env });
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe('isSenderReady', () => {
-  it('is false for an empty or blank address', () => {
-    expect(isSenderReady('')).toBe(false);
-    expect(isSenderReady('   ')).toBe(false);
+  it('lets a test send and a real send go once the address and both secrets are set', () => {
+    expect(ready(false, ADDRESS, ALL_SET)).toBe(true);
+    expect(ready(true, ADDRESS, ALL_SET)).toBe(true);
   });
-  it('is true once an address is given', () => {
-    expect(isSenderReady('רחוב הדוגמה 1, תל אביב')).toBe(true);
+
+  it('blocks a test send and a real send while the address is empty or blank', () => {
+    for (const address of ['', '   ']) {
+      expect(ready(false, address, ALL_SET)).toBe(false);
+      expect(ready(true, address, ALL_SET)).toBe(false);
+    }
+  });
+
+  it('blocks a test send and a real send without the unsubscribe secret', () => {
+    for (const secret of [undefined, '']) {
+      const env = { ...ALL_SET, UNSUBSCRIBE_SECRET: secret };
+      expect(ready(false, ADDRESS, env)).toBe(false);
+      expect(ready(true, ADDRESS, env)).toBe(false);
+    }
+  });
+
+  it('blocks only a real send without the webhook secret', () => {
+    for (const secret of [undefined, '']) {
+      const env = { ...ALL_SET, RESEND_WEBHOOK_SECRET: secret };
+      expect(ready(false, ADDRESS, env)).toBe(true);
+      expect(ready(true, ADDRESS, env)).toBe(false);
+    }
+  });
+
+  it('reads the server environment by default', () => {
+    vi.stubEnv('UNSUBSCRIBE_SECRET', 'unsubscribe-test-secret');
+    vi.stubEnv('RESEND_WEBHOOK_SECRET', '');
+    expect(isSenderReady({ real: false, address: ADDRESS })).toBe(true);
+    expect(isSenderReady({ real: true, address: ADDRESS })).toBe(false);
+    vi.stubEnv('RESEND_WEBHOOK_SECRET', 'webhook-test-secret');
+    expect(isSenderReady({ real: true, address: ADDRESS })).toBe(true);
+  });
+});
+
+describe('SENDER_NOT_READY', () => {
+  it('names the missing details without any value', () => {
+    expect(SENDER_NOT_READY).toBe('השליחה עוד לא מוכנה: חסרים פרטי העסק או הגדרות של שירות המיילים.');
   });
 });

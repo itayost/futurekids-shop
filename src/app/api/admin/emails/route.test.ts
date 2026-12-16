@@ -15,13 +15,20 @@ vi.mock('@/lib/email-campaigns/drafts', () => ({
 vi.mock('@/lib/email-campaigns/campaigns', () => ({
   countAudiences: async () => ({ all: 10, nonBuyers: 4 }),
 }));
-vi.mock('@/lib/email-campaigns/shop', () => ({ isSenderReady: () => false }));
+const shop = vi.hoisted(() => ({ asks: [] as unknown[] }));
+vi.mock('@/lib/email-campaigns/shop', () => ({
+  isSenderReady: (options: { real: boolean }) => {
+    shop.asks.push(options);
+    return false;
+  },
+}));
 vi.mock('@/lib/quiet-hours', () => ({ isQuietHours: () => true }));
 
 import { GET } from './route';
 
 beforeEach(() => {
   Object.assign(state, { admin: true, fails: false });
+  shop.asks = [];
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -41,6 +48,8 @@ describe('GET /api/admin/emails', () => {
       quiet: true,
       senderReady: false,
     });
+    // The flag says whether a real send can go.
+    expect(shop.asks).toEqual([{ real: true }]);
   });
 
   it('logs a failure without any address', async () => {
