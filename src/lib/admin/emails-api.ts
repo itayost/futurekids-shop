@@ -17,6 +17,7 @@ export type Unclear = { kind: 'unclear' };
 export type Outcome<T> = T | Refused | Unclear;
 
 const SERVER_FAILED = 500;
+const NO_CONTENT = 204;
 
 async function ask<T extends object>(path: string, init: RequestInit): Promise<Outcome<T>> {
   let response: Response;
@@ -28,13 +29,17 @@ async function ask<T extends object>(path: string, init: RequestInit): Promise<O
   if (response.status === 401) throw new SignedOutError();
   if (response.status >= SERVER_FAILED) return { kind: 'unclear' };
 
+  // The status says it worked: an answer without a body, or not JSON, is a
+  // success with nothing in it (a delete answers 204).
+  const isEmptySuccess = response.status === NO_CONTENT;
   let body: unknown;
   try {
-    body = await response.json();
+    body = isEmptySuccess ? {} : await response.json();
   } catch {
+    if (response.ok) return {} as T;
     return { kind: 'unclear' };
   }
-  if (typeof body !== 'object' || body === null) return { kind: 'unclear' };
+  if (typeof body !== 'object' || body === null) return response.ok ? ({} as T) : { kind: 'unclear' };
   const fields = body as Record<string, unknown>;
   if (response.ok) return fields as T;
   // The people counted differ from the number that was confirmed: the body is
