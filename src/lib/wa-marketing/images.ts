@@ -25,9 +25,9 @@ export function imagesEnabled(appId: string | null, env: Env = process.env): boo
 }
 
 /** Returns the public address of the stored image. */
-export async function storeImage(image: MessageImage, name: string): Promise<string> {
+export async function storeImage(image: MessageImage, name: string, folder: string = BLOB_FOLDER): Promise<string> {
   const extension = image.mimeType === 'image/png' ? 'png' : 'jpg';
-  const blob = await put(`${BLOB_FOLDER}/${name}.${extension}`, Buffer.from(image.bytes), {
+  const blob = await put(`${folder}/${name}.${extension}`, Buffer.from(image.bytes), {
     access: 'public',
     contentType: image.mimeType,
     addRandomSuffix: true,
