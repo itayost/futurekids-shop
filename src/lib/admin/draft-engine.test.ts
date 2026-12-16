@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useDraftEngine, type DraftStart, type DraftWork, type Picture, type SaveAnswer, type SaveEnd } from './draft-engine';
+import {
+  useDraftEngine,
+  type DraftEngineOptions,
+  type DraftStart,
+  type DraftWork,
+  type Picture,
+  type SaveAnswer,
+  type SaveEnd,
+} from './draft-engine';
 
 // The rules every editor's draft keeps, whatever its server: tried here with a
 // server whose answers come only when the test gives them.
@@ -43,7 +51,11 @@ function slowServer() {
   return { save, asked, mostOpen: () => mostOpen };
 }
 
-function mount(storedUrl?: (id: number) => Promise<string | null>, start: DraftStart<Note> = { path: NEW_PATH, work: blank, isUnsaved: false }) {
+function mount(
+  storedUrl?: (id: number) => Promise<string | null>,
+  start: DraftStart<Note> = { path: NEW_PATH, work: blank, isUnsaved: false },
+  extra: Partial<DraftEngineOptions<Note>> = {}
+) {
   const server = slowServer();
   const keepUnsaved = vi.fn();
   const forgetUnsaved = vi.fn();
@@ -58,6 +70,7 @@ function mount(storedUrl?: (id: number) => Promise<string | null>, start: DraftS
       forgetUnsaved,
       onLeft,
       storedUrl,
+      ...extra,
     })
   );
   const draft = () => hook.result.current;
@@ -270,5 +283,61 @@ describe('any other refusal', () => {
     expect(forgetUnsaved).toHaveBeenLastCalledWith(NEW_PATH);
     expect(keepUnsaved).toHaveBeenLastCalledWith({ path: NEW_PATH, work: { ...blank, text: 'שלום' }, isSaving: false });
     expect(onLeft).not.toHaveBeenCalled();
+  });
+});
+
+describe('keeping it as a draft of its own', () => {
+  const keptPath = { path: '/notes/7', work: kept, isUnsaved: false };
+
+  it('writes a new draft even when nothing changed, and leaves the old one as it was', async () => {
+    const { server, draft } = mount(undefined, keptPath, { keepsUntouched: true });
+    let end: SaveEnd | null = null;
+
+    await act(async () => void draft().keepAsNew({}).then((result) => (end = result)));
+
+    expect(server.asked).toHaveLength(1);
+    expect(server.asked[0].work).toEqual({ ...kept, id: null, revision: null });
+    await server.asked[0].answer({ kind: 'saved', id: 8, revision: 1 });
+    expect(end).toEqual({ kind: 'kept' });
+    expect(draft().latest()).toMatchObject({ id: 8, revision: 1, text: 'שלום' });
+    expect(window.history.replaceState).toHaveBeenCalledWith(null, '', '/notes/8');
+  });
+
+  it('takes what is new about the copy with it', async () => {
+    const { server, draft } = mount(undefined, keptPath, { keepsUntouched: true });
+    await act(async () => void draft().keepAsNew({ text: 'עותק' }));
+    expect(server.asked[0].work).toEqual({ ...kept, id: null, revision: null, text: 'עותק' });
+  });
+
+  it('without keepsUntouched, a new draft nobody touched is not written', async () => {
+    const { server, draft } = mount();
+    let end: SaveEnd | null = null;
+    await act(async () => void draft().keep().then((result) => (end = result)));
+    await pass(SAVE_AFTER_MS);
+    expect(server.asked).toHaveLength(0);
+    expect(end).toEqual({ kind: 'kept' });
+  });
+});
+
+describe('the last save, on the way out', () => {
+  it.each<[string, SaveAnswer, SaveEnd]>([
+    ['kept everything', { kind: 'saved', id: 7, revision: 1 }, { kind: 'kept' }],
+    ['kept the words without the picture', { kind: 'saved', id: 7, revision: 1, pictureProblem: 'התמונה פגומה.' }, { kind: 'withoutPicture', problem: 'התמונה פגומה.' }],
+  ])('when the server %s, hands the kept draft to the next screen and keeps nothing as unsaved', async (_, answer, end) => {
+    const { server, write, choose, unmount, keepUnsaved, forgetUnsaved, onLeft } = mount();
+    write('שלום');
+    choose(fileOf('first'));
+    unmount();
+    expect(keepUnsaved).toHaveBeenCalledTimes(1);
+    expect(keepUnsaved).toHaveBeenLastCalledWith(expect.objectContaining({ path: NEW_PATH, isSaving: true }));
+
+    await server.asked[0].answer(answer);
+
+    expect(forgetUnsaved).toHaveBeenLastCalledWith(NEW_PATH);
+    expect(keepUnsaved).toHaveBeenCalledTimes(1);
+    expect(onLeft).toHaveBeenCalledTimes(1);
+    expect(onLeft).toHaveBeenCalledWith(7, expect.objectContaining({ id: 7, revision: 1, text: 'שלום' }), end);
+    // The screen is gone: its address is not changed any more.
+    expect(window.history.replaceState).not.toHaveBeenCalled();
   });
 });
