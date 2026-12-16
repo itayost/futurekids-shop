@@ -77,18 +77,22 @@ describe('email campaign housekeeping and results', () => {
       await addMember('b@x.test');
       await addMember('c@x.test');
       const done = await startEmail(3);
-      await claimBatch(1, false);
       await stopCampaign(done);
+      // A person left waiting in the done campaign: finishDrained's job, not this one.
+      await sql`UPDATE email_campaign_recipients SET status = 'queued' WHERE campaign_id = ${done} AND email = 'b@x.test'`;
       const open = await startEmail(3);
-      await sql`UPDATE email_campaigns SET status = 'paused' WHERE id = ${open}`;
-      await sql`UPDATE club_members SET unsubscribed_at = now() WHERE email = 'b@x.test'`;
-      await addBounce('C@x.test ');
 
-      expect(await skipRefused()).toBe(2);
-      expect((await recipientRow(open, 'a@x.test')).status).toBe('queued');
+      await sql`UPDATE club_members SET unsubscribed_at = now() WHERE email = 'b@x.test'`;
+      expect(await skipRefused()).toBe(1);
       expect((await recipientRow(open, 'b@x.test')).status).toBe('skipped');
+
+      await pauseCampaign(open, PAUSE_NOTE.auth);
+      await addBounce('C@x.test ');
+      expect(await skipRefused()).toBe(1);
       expect((await recipientRow(open, 'c@x.test')).status).toBe('skipped');
-      expect((await recipientRow(done, 'b@x.test')).status).toBe('cancelled');
+
+      expect((await recipientRow(open, 'a@x.test')).status).toBe('queued');
+      expect((await recipientRow(done, 'b@x.test')).status).toBe('queued');
       expect(await skipRefused()).toBe(0);
     });
 
@@ -172,6 +176,25 @@ describe('email campaign housekeeping and results', () => {
       await pauseCampaign(id, PAUSE_NOTE.auth);
       await finishDrained(false);
       expect((await campaignRow(id)).status).toBe('paused');
+    });
+
+    it('cancels anyone requeued into a campaign that was stopped meanwhile', async () => {
+      await addMember('a@x.test');
+      await addMember('b@x.test');
+      const stopped = await startEmail(2);
+      const [claimed] = await claimBatch(1, false);
+      expect(await stopCampaign(stopped)).toBe(1);
+      // A requeue that read the campaign as sending just before the stop landed.
+      await sql`
+        UPDATE email_campaign_recipients SET status = 'queued'
+        WHERE campaign_id = ${stopped} AND email = ${claimed.email}`;
+      const open = await startEmail(2);
+
+      // Either mode's run cleans up: a done campaign is never sent again.
+      await finishDrained(true);
+      expect((await recipientRow(stopped, claimed.email)).status).toBe('cancelled');
+      expect((await recipientRow(open, 'a@x.test')).status).toBe('queued');
+      expect((await campaignRow(open)).status).toBe('sending');
     });
 
     it('pauses and resumes only an open campaign', async () => {

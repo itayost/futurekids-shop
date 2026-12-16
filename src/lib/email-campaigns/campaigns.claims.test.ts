@@ -5,6 +5,7 @@ vi.mock('@/lib/db', async () => {
   return { sql: helpers.sql };
 });
 
+import { unsubscribeEmailFromClub } from '@/lib/club-unsubscribe';
 import {
   MAX_ATTEMPTS,
   claimBatch,
@@ -13,6 +14,7 @@ import {
   markTrial,
   markUnknown,
   requeue,
+  skipRefused,
   stopCampaign,
 } from './campaigns';
 import {
@@ -74,6 +76,19 @@ describe('email campaign claims and results', () => {
       expect((await recipientRow(id, 'a@x.test')).status).toBe('queued');
       expect((await recipientRow(id, 'b@x.test')).status).toBe('queued');
       expect(await claimBatch(100, false)).toEqual([]);
+    });
+
+    it('refuses and skips a person who unsubscribed under another written form after the start', async () => {
+      // An older row stored as typed; the unsubscribe adds a normalized row and leaves it subscribed.
+      await sql`INSERT INTO club_members (email) VALUES (' Dana@X.test ')`;
+      await addMember('noa@x.test');
+      const id = await startEmail(2);
+      await unsubscribeEmailFromClub('dana@x.test');
+
+      expect((await claimBatch(100, false)).map((r) => r.email)).toEqual(['noa@x.test']);
+      expect((await recipientRow(id, 'dana@x.test')).status).toBe('queued');
+      expect(await skipRefused()).toBe(1);
+      expect((await recipientRow(id, 'dana@x.test')).status).toBe('skipped');
     });
 
     it('claims only from a sending campaign of the same mode', async () => {

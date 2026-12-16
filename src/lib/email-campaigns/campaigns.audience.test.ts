@@ -5,6 +5,7 @@ vi.mock('@/lib/db', async () => {
   return { sql: helpers.sql };
 });
 
+import { unsubscribeEmailFromClub } from '@/lib/club-unsubscribe';
 import { countAudience, countAudiences, startCampaign, stopCampaign, whyNotStarted } from './campaigns';
 import { markTested, saveEmailDraft } from './drafts';
 import {
@@ -76,6 +77,20 @@ describe('email campaign audience and start', () => {
         { email: 'dana@x.test', first_name: 'דנה' },
         { email: 'noa@x.test', first_name: '' },
       ]);
+    });
+
+    it('leaves out an address unsubscribed under another written form of it', async () => {
+      // An older row stored as typed. The unsubscribe adds a second, normalized row.
+      await sql`INSERT INTO club_members (email, first_name) VALUES (' Dana@X.test ', 'דנה')`;
+      await addMember('noa@x.test');
+      await unsubscribeEmailFromClub(' Dana@X.test ');
+      const [legacy] = await sql`SELECT unsubscribed_at FROM club_members WHERE email = ' Dana@X.test '`;
+      expect(legacy.unsubscribed_at).toBeNull();
+
+      expect(await countAudiences()).toEqual({ all: 1, nonBuyers: 1 });
+      const id = await startEmail(1);
+      const queued = await sql`SELECT email FROM email_campaign_recipients WHERE campaign_id = ${id}`;
+      expect(queued).toEqual([{ email: 'noa@x.test' }]);
     });
   });
 
@@ -208,9 +223,10 @@ describe('email campaign audience and start', () => {
     it('passes on any other database error', async () => {
       await addMember('a@x.test');
       const id = await testedDraft();
+      // The audience CHECK refuses the value: check_violation.
       await expect(
         startCampaign({ id, audience: 'everyone' as 'all', confirmedCount: 1, revision: 1, dryRun: false }),
-      ).rejects.toThrow();
+      ).rejects.toMatchObject({ code: '23514' });
     });
   });
 });

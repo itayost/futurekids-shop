@@ -56,11 +56,13 @@ const ONE_OPEN_INDEX = 'email_campaigns_one_open';
 const normalize = (email: string): string => email.trim().toLowerCase();
 
 /**
- * Who a campaign reaches: club members who did not unsubscribe and never bounced,
- * and for non_buyers nobody with a paid, shipped or delivered order. Addresses are
- * compared trimmed and lowercased, and one address is one person (the row with a
- * first name, then the oldest). Written once: the count the shop confirms and the
- * people who get queued come from the same fragment.
+ * Who a campaign reaches: club members who never bounced, and for non_buyers
+ * nobody with a paid, shipped or delivered order. Addresses are compared trimmed
+ * and lowercased, and one address is one person (the row with a first name, then
+ * the oldest). An unsubscribe on any written form of the address wins: the
+ * unsubscribe upserts the normalized form, and an older row stored as typed stays
+ * subscribed. Written once: the count the shop confirms and the people who get
+ * queued come from the same fragment.
  */
 function audienceOf(audience: Audience) {
   return sql`
@@ -68,6 +70,9 @@ function audienceOf(audience: Audience) {
       LOWER(TRIM(m.email)) AS email, COALESCE(m.first_name, '') AS first_name
     FROM club_members m
     WHERE m.unsubscribed_at IS NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM club_members u
+        WHERE LOWER(TRIM(u.email)) = LOWER(TRIM(m.email)) AND u.unsubscribed_at IS NOT NULL)
       AND NOT EXISTS (SELECT 1 FROM email_bounces b WHERE LOWER(TRIM(b.email)) = LOWER(TRIM(m.email)))
       AND (${audience}::text = 'all' OR NOT EXISTS (
         SELECT 1 FROM orders o
@@ -76,12 +81,14 @@ function audienceOf(audience: Audience) {
 }
 
 /**
- * True for a queued person `q` who may no longer get the email: no club row of
- * the address is still subscribed, or the address bounced.
+ * True for a queued person `q` who may no longer get the email, the negation of
+ * the audience: no club row of the address is still subscribed, any row of it is
+ * unsubscribed, or the address bounced.
  */
 function refused() {
   return sql`(
     NOT EXISTS (SELECT 1 FROM club_members m WHERE LOWER(TRIM(m.email)) = q.email AND m.unsubscribed_at IS NULL)
+    OR EXISTS (SELECT 1 FROM club_members m WHERE LOWER(TRIM(m.email)) = q.email AND m.unsubscribed_at IS NOT NULL)
     OR EXISTS (SELECT 1 FROM email_bounces b WHERE LOWER(TRIM(b.email)) = q.email))`;
 }
 
@@ -283,9 +290,19 @@ export async function pauseIfBouncing(): Promise<boolean> {
   return rows.length > 0;
 }
 
-/** A sending campaign of this mode with nobody queued or in sending is done. */
+/**
+ * A sending campaign of this mode with nobody queued or in sending is done. In the
+ * same statement, whoever a requeue put back into a campaign in the very moment it
+ * was stopped is cancelled, in either mode: nobody sends from a done campaign, so
+ * they would wait forever.
+ */
 export async function finishDrained(dryRun: boolean): Promise<void> {
   await sql`
+    WITH left_behind AS (
+      UPDATE email_campaign_recipients r SET status = 'cancelled'
+      FROM email_campaigns d
+      WHERE d.id = r.campaign_id AND d.status = 'done' AND r.status = 'queued'
+    )
     UPDATE email_campaigns c SET status = 'done', finished_at = now()
     WHERE c.status = 'sending' AND c.dry_run = ${dryRun}
       AND NOT EXISTS (
