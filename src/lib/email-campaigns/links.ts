@@ -1,5 +1,6 @@
 import crypto from 'crypto';
-import { appBaseUrl, buildUnsubscribeUrl, decodeUnsubscribeEmail } from '@/lib/unsubscribe';
+import { appBaseUrl } from '@/lib/app-url';
+import { buildUnsubscribeUrl, decodeUnsubscribeEmail } from '@/lib/unsubscribe';
 
 // Click links are stateless and signed like the unsubscribe links: the address
 // travels base64url-encoded and an HMAC over the campaign id and address proves

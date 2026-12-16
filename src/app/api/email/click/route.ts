@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { buttonTarget, recordClick } from '@/lib/email-campaigns/campaigns';
 import { readClick, withUtm } from '@/lib/email-campaigns/links';
 import { describeError } from '@/lib/cart-sequence/redact';
-import { appBaseUrl } from '@/lib/unsubscribe';
+import { appBaseUrl } from '@/lib/app-url';
 
 // The button of a campaign email goes through here. The link is signed (see
 // lib/email-campaigns/links.ts) and only identifies the campaign and the

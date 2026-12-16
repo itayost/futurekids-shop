@@ -6,7 +6,10 @@ const db = vi.hoisted(() => ({
   coupon: null as unknown,
   failConsentUpdate: false,
 }));
-const icount = vi.hoisted(() => ({ items: [] as { name: string; price: number; quantity: number }[] }));
+const icount = vi.hoisted(() => ({
+  items: [] as { name: string; price: number; quantity: number }[],
+  urls: {} as { successUrl?: string; failureUrl?: string; ipnUrl?: string },
+}));
 const intake = vi.hoisted(() => ({
   calls: [] as Record<string, unknown>[],
   fail: false,
@@ -43,8 +46,9 @@ vi.mock('@/lib/db', () => ({
 }));
 
 vi.mock('@/lib/icount', () => ({
-  createPaymentUrl: async (options: { items: typeof icount.items }) => {
+  createPaymentUrl: async (options: { items: typeof icount.items } & typeof icount.urls) => {
     icount.items = options.items;
+    icount.urls = { successUrl: options.successUrl, failureUrl: options.failureUrl, ipnUrl: options.ipnUrl };
     return { saleUrl: 'https://pay.example.test', saleUniqid: 'sale-1' };
   },
 }));
@@ -114,6 +118,7 @@ beforeEach(() => {
   db.coupon = null;
   db.failConsentUpdate = false;
   icount.items = [];
+  icount.urls = {};
   intake.calls = [];
   intake.fail = false;
   intake.withdrawals = [];
@@ -127,6 +132,18 @@ afterEach(() => vi.useRealTimers());
 // Pickup ships free from ₪120 of products; the carts below it pay ₪20.
 describe('POST /api/checkout on a regular day', () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: REGULAR }));
+
+  it('gives iCount payment links with a single slash, also when the site address ends with one', async () => {
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://www.kidcode.org.il/');
+    try {
+      await checkout([unit('riddles-book-1')]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(icount.urls.ipnUrl).toBe('https://www.kidcode.org.il/api/payment/ipn');
+    expect(icount.urls.successUrl).toMatch(/^https:\/\/www\.kidcode\.org\.il\/payment\/success\?orderId=/);
+    expect(icount.urls.failureUrl).toMatch(/^https:\/\/www\.kidcode\.org\.il\/payment\/failed\?orderId=/);
+  });
 
   it('charges the riddles book its ₪120 list price and stores it on the order', async () => {
     const res = await checkout([unit('riddles-book-1')]);

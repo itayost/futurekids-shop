@@ -14,6 +14,14 @@ beforeEach(() => {
 
 afterEach(() => {
   delete process.env.UNSUBSCRIBE_SECRET;
+  delete process.env.NEXT_PUBLIC_APP_URL;
+});
+
+describe('the unsubscribe link', () => {
+  test('has a single slash before its path when the site address ends with one', () => {
+    process.env.NEXT_PUBLIC_APP_URL = 'https://www.kidcode.org.il/';
+    expect(buildUnsubscribeUrl(EMAIL).startsWith('https://www.kidcode.org.il/api/club/unsubscribe?')).toBe(true);
+  });
 });
 
 describe('unsubscribe signing', () => {
