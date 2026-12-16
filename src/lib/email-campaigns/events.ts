@@ -1,12 +1,17 @@
 import { sql } from '@/lib/db';
 import { unsubscribeEmailFromClub } from '@/lib/club-unsubscribe';
-import { bareAddress } from './address';
+import { addressDomain, bareAddress } from './address';
 
 // Confirmed with the Resend docs (resend.com/docs/webhooks/emails/bounced and .../complained):
 // { type, created_at, data: { email_id, to: string[], tags: Record<string,string>, ... } }.
 // email.bounced adds data.bounce { type: 'Permanent' | 'Temporary', subType, message };
 // email.complained has no `bounce`. Tags arrive as an object, not a list.
 // Not in the docs: that the sender's `campaign` tag comes back unchanged (our own convention).
+//
+// The Resend team also sends for other domains, and a webhook cannot be limited
+// to one domain, so an event counts only when data.from is on the shop's own
+// sender domain (the domain of EMAIL_FROM, the sender of every shop email).
+// With EMAIL_FROM unset or without a domain, every event is ignored.
 
 export type ResendEventResult = 'bounce' | 'complaint' | 'ignored';
 
@@ -40,6 +45,14 @@ function parse(event: unknown): Parsed | null {
   };
 }
 
+/** True only when the event's sender is on the shop's own sender domain. */
+function sentByShop(event: unknown, env: NodeJS.ProcessEnv): boolean {
+  const shop = addressDomain(env.EMAIL_FROM ?? '');
+  if (!shop || !isRecord(event) || !isRecord(event.data)) return false;
+  const { from } = event.data;
+  return typeof from === 'string' && addressDomain(from) === shop;
+}
+
 /** The two columns a webhook can set; fixed statements, no dynamic identifiers. */
 type Mark = 'bounced' | 'complained';
 
@@ -65,7 +78,8 @@ async function markRecipient(mark: Mark, p: Parsed, address: string): Promise<vo
 }
 
 /** Records a Resend event. Throws when storing fails, so the caller can ask Resend to retry. */
-export async function handleResendEvent(event: unknown): Promise<ResendEventResult> {
+export async function handleResendEvent(event: unknown, env: NodeJS.ProcessEnv = process.env): Promise<ResendEventResult> {
+  if (!sentByShop(event, env)) return 'ignored';
   const p = parse(event);
   if (!p) return 'ignored';
 
