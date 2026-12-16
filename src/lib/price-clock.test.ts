@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  FOREVER,
   PRICE_BOUNDARIES,
   PRICE_CLOCK_SCRIPT,
   priceBoundaries,
@@ -74,10 +75,15 @@ describe('priceClockScript', () => {
   it('escapes markup in attribute names', () =>
     expect(priceClockScript([{ ...SALE_W, attr: '</script>' }])).not.toContain('</script>'));
 
-  it('is built from the live catalog', () => expect(PRICE_CLOCK_SCRIPT).toContain('data-promo-riddles-book-1'));
+  it('is built from the live catalog', () => {
+    for (const p of products) {
+      if (p.promo) expect(PRICE_CLOCK_SCRIPT).toContain(`data-promo-${p.id}`);
+      else expect(PRICE_CLOCK_SCRIPT).not.toContain(`data-promo-${p.id}`);
+    }
+  });
 
   it('carries the live sale window', () =>
-    expect(PRICE_CLOCK_SCRIPT).toContain(`["data-sale",${Date.parse('2026-11-29T00:00:00+02:00')},${Date.parse('2026-12-16T00:00:00+02:00')}]`));
+    expect(PRICE_CLOCK_SCRIPT).toContain(`["data-sale",${Date.parse('2026-11-29T00:00:00+02:00')},${FOREVER}]`));
 });
 
 describe('promoCss', () => {

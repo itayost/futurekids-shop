@@ -46,22 +46,21 @@ describe('priceVariants for the riddles book', () => {
     }
   });
 
-  it('keeps the launch price while it overlaps the Hanukkah sale', () => {
-    const [shown] = shownAt(variants, '2026-11-30T23:59:59+02:00');
-    expect(shown).toMatchObject({ key: 'promo', price: 102, was: 120, label: 'מחיר השקה', noCoupons: true });
-  });
-
-  it('names the Hanukkah sale from the moment the launch price ends', () => {
-    for (const when of ['2026-12-01T00:00:00+02:00', '2026-12-15T23:59:59+02:00']) {
+  // The client's call of 15.12.2026: the sale runs on as the end-of-year sale.
+  it('names the end-of-year sale and strikes ₪120, on past 15.12', () => {
+    for (const when of ['2026-12-15T23:59:59+02:00', '2026-12-16T00:00:00+02:00', '2027-06-01T12:00:00+03:00']) {
       const [shown] = shownAt(variants, when);
-      expect(shown).toMatchObject({ key: 'sale', price: 102, was: 120, label: 'מבצע חנוכה', percent: 15, noCoupons: true });
+      expect(shown).toMatchObject({ key: 'sale', price: 102, was: 120, label: 'מבצע סוף שנה', percent: 15, noCoupons: true });
     }
   });
 
-  it('returns to the list price when the sale ends', () => {
-    const [shown] = shownAt(variants, '2026-12-16T00:00:00+02:00');
+  it('shows its plain ₪120 list price before the sale', () => {
+    const [shown] = shownAt(variants, '2026-11-28T12:00:00+02:00');
     expect(shown).toMatchObject({ key: 'regular', price: 120, was: null, label: null, noCoupons: false });
   });
+
+  it('gives each variant its own id', () =>
+    expect(new Set(variants.map((v) => v.id)).size).toBe(variants.length));
 });
 
 describe('priceVariants for other products', () => {
@@ -76,7 +75,7 @@ describe('priceVariants for other products', () => {
   it('has only the list price, always shown, when excluded from the sale', () => {
     const variants = priceVariants({ id: 'excluded', price: 100, excludeFromSale: true });
     expect(variants).toEqual([
-      { key: 'regular', className: '', price: 100, was: null, label: null, percent: null, noCoupons: false },
+      { id: 'regular', key: 'regular', className: '', price: 100, was: null, label: null, percent: null, noCoupons: false },
     ]);
   });
 });

@@ -25,7 +25,7 @@ export function PriceTicket({ label, meta, className = '' }: PriceTicketProps) {
           prices.map(
             (v) =>
               v.label && (
-                <p key={v.key} className={`${v.className} text-sm font-black text-(--r-red-deep)`}>
+                <p key={v.id} className={`${v.className} text-sm font-black text-(--r-red-deep)`}>
                   {v.label}
                 </p>
               )
@@ -35,7 +35,7 @@ export function PriceTicket({ label, meta, className = '' }: PriceTicketProps) {
           <span className="text-[44px] font-black leading-none tracking-[-0.02em] tabular-nums md:text-[56px]">
             <span className="text-[0.5em]">₪</span>
             {prices.map((v) => (
-              <span key={v.key} className={v.className}>
+              <span key={v.id} className={v.className}>
                 {v.price}
               </span>
             ))}
@@ -43,7 +43,7 @@ export function PriceTicket({ label, meta, className = '' }: PriceTicketProps) {
           {prices.map(
             (v) =>
               v.was && (
-                <Fragment key={v.key}>
+                <Fragment key={v.id}>
                   <span className={`${v.className} sr-only`}>במקום</span>
                   <s className={`${v.className} text-[22px] font-bold text-[#767676] tabular-nums decoration-(--r-red) decoration-[3px]`}>
                     ₪{v.was}
@@ -60,7 +60,7 @@ export function PriceTicket({ label, meta, className = '' }: PriceTicketProps) {
         {prices.map(
           (v) =>
             v.noCoupons && (
-              <p key={v.key} className={`${v.className} mt-2 text-sm font-bold text-(--r-ink-strong)`}>
+              <p key={v.id} className={`${v.className} mt-2 text-sm font-bold text-(--r-ink-strong)`}>
                 {NO_COUPONS_NOTE}
               </p>
             )

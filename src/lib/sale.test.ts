@@ -3,7 +3,9 @@ import { isSaleActive, priceOf, salePriceOf, SALE } from './sale';
 import { bundles, products, riddlesBook, getProductById } from './products';
 
 const DURING = Date.parse('2026-12-07T12:00:00+02:00');
-const AFTER = Date.parse('2026-12-16T09:00:00+02:00');
+const BEFORE = Date.parse('2026-11-28T12:00:00+02:00');
+// Kept running past its first end, 15.12, with no end date for now.
+const LATER = Date.parse('2027-03-01T12:00:00+02:00');
 
 describe('isSaleActive', () => {
   it('is off one second before midnight into 29.11 Israel time', () =>
@@ -15,13 +17,15 @@ describe('isSaleActive', () => {
   it('is still on one second before the end of Tuesday 15.12 Israel time', () =>
     expect(isSaleActive(Date.parse('2026-12-15T23:59:59+02:00'))).toBe(true));
 
-  it('ends at midnight after Tuesday 15.12 Israel time', () =>
-    expect(isSaleActive(Date.parse('2026-12-16T00:00:00+02:00'))).toBe(false));
+  it('keeps running past midnight after Tuesday 15.12, with no end date for now', () => {
+    expect(isSaleActive(Date.parse('2026-12-16T00:00:00+02:00'))).toBe(true);
+    expect(isSaleActive(LATER)).toBe(true);
+  });
 });
 
 describe('SALE', () => {
   it('is 15% off', () => expect(SALE.percent).toBe(15));
-  it('is called Hanukkah', () => expect(SALE.name).toBe('חנוכה'));
+  it('is called the end-of-year sale', () => expect(SALE.name).toBe('סוף שנה'));
 });
 
 describe('salePriceOf', () => {
@@ -51,22 +55,11 @@ describe('priceOf', () => {
 
   it('charges the sale price during the sale', () => expect(priceOf(book, DURING)).toBe(63));
 
-  it('charges the list price before and after the sale', () => {
-    expect(priceOf(book, Date.parse('2026-11-28T12:00:00+02:00'))).toBe(75);
-    expect(priceOf(book, AFTER)).toBe(75);
-  });
+  it('charges the list price before the sale', () => expect(priceOf(book, BEFORE)).toBe(75));
 
-  // The riddles book is already 15% off at its launch price, which runs into
-  // the sale until 1.12. The two never stack, and the sale's 15% lands on the
-  // same ₪102, so it stays there from launch to the end of the sale.
-  it('holds the riddles book at its ₪102 launch price where the two overlap', () =>
-    expect(priceOf(riddlesBook, Date.parse('2026-11-30T12:00:00+02:00'))).toBe(102));
-
-  it('keeps the riddles book at ₪102 once its launch price ends on 1.12', () => {
-    expect(priceOf(riddlesBook, Date.parse('2026-12-01T00:00:00+02:00'))).toBe(102);
+  it('takes the riddles book from ₪120 to ₪102 while the sale runs', () => {
+    expect(priceOf(riddlesBook, BEFORE)).toBe(120);
     expect(priceOf(riddlesBook, DURING)).toBe(102);
+    expect(priceOf(riddlesBook, LATER)).toBe(102);
   });
-
-  it('returns the riddles book to ₪120 when the sale ends', () =>
-    expect(priceOf(riddlesBook, AFTER)).toBe(120));
 });

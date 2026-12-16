@@ -87,26 +87,47 @@ export function purchaseEcommerce(order: OrderSummary) {
   };
 }
 
+type OrderStorage = Pick<Storage, 'getItem' | 'setItem'>;
+
 const SENT_KEY = 'ga4_purchases_sent';
+const STARTED_KEY = 'checkout_orders_started';
 const REMEMBERED_ORDERS = 20;
+
+function readOrderIds(storage: OrderStorage, key: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(storage.getItem(key) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function addOrderId(storage: OrderStorage, key: string, ids: string[], orderId: string): void {
+  try {
+    storage.setItem(key, JSON.stringify([...ids, orderId].slice(-REMEMBERED_ORDERS)));
+  } catch {
+    // Storage full or blocked: nothing to remember it by.
+  }
+}
 
 // True the first time an order is seen in this browser, so a refresh or a
 // return visit to the success page does not report the purchase again.
-export function claimPurchase(orderId: string, storage: Pick<Storage, 'getItem' | 'setItem'>): boolean {
-  let sent: string[] = [];
-  try {
-    const parsed: unknown = JSON.parse(storage.getItem(SENT_KEY) ?? '[]');
-    if (Array.isArray(parsed)) sent = parsed.filter((id): id is string => typeof id === 'string');
-  } catch {
-    sent = [];
-  }
-
+export function claimPurchase(orderId: string, storage: OrderStorage): boolean {
+  const sent = readOrderIds(storage, SENT_KEY);
   if (sent.includes(orderId)) return false;
-
-  try {
-    storage.setItem(SENT_KEY, JSON.stringify([...sent, orderId].slice(-REMEMBERED_ORDERS)));
-  } catch {
-    // Storage full or blocked: report this once rather than never.
-  }
+  // Storage full or blocked: report this once rather than never.
+  addOrderId(storage, SENT_KEY, sent, orderId);
   return true;
+}
+
+// Marks the browser the buyer checked out in. A payment app can send the buyer
+// back to the success page in a different browser; this one keeps the visit
+// that came from the ad, so it gets to report the purchase first.
+export function rememberCheckoutStarted(orderId: string, storage: OrderStorage): void {
+  const started = readOrderIds(storage, STARTED_KEY);
+  if (!started.includes(orderId)) addOrderId(storage, STARTED_KEY, started, orderId);
+}
+
+export function checkoutStartedHere(orderId: string, storage: OrderStorage): boolean {
+  return readOrderIds(storage, STARTED_KEY).includes(orderId);
 }

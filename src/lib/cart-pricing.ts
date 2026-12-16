@@ -1,4 +1,5 @@
 import { computeBundleDiscount } from './bundle-discount';
+import { listPriceOf } from './list-price';
 import { getProductById } from './products';
 import { isSaleActive, priceOf } from './sale';
 import { isShippingMethod, shippingCostFor } from './shipping';
@@ -36,7 +37,7 @@ export function priceCart<T extends CartLine>(items: T[], now: number): PricedCa
     return {
       ...item,
       price: product ? priceOf(product, now) : item.price,
-      regularPrice: product ? product.price : item.price,
+      regularPrice: product ? listPriceOf(product, now) : item.price,
     };
   });
 

@@ -67,13 +67,13 @@ describe('the welcome email during a sale', () => {
 
   // The client asked to keep the end date off the site and out of the email.
   test('offers the sale on the whole site, without an end date', () => {
-    expect(html).toContain('חנוכה');
+    expect(html).toContain('מבצע סוף שנה');
     expect(html).toContain('15% הנחה על כל האתר');
     expect(html).not.toContain('בדצמבר');
   });
 
   test('has a subject that promises the sale, not a code', () => {
-    expect(welcomeEmailSubject(SALE_OFFER)).toContain('חנוכה');
+    expect(welcomeEmailSubject(SALE_OFFER)).toContain('מבצע סוף שנה');
     expect(welcomeEmailSubject(SALE_OFFER)).not.toContain('קוד');
     expect(welcomeEmailSubject(COUPON)).toBe(WELCOME_EMAIL_SUBJECT);
   });

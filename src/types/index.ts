@@ -1,3 +1,4 @@
+import type { PriceChange } from '@/lib/list-price';
 import type { ProductPromo } from '@/lib/promo';
 
 export interface ExamplePage {
@@ -30,6 +31,8 @@ export interface Product {
   excludeFromSale?: boolean;
   // A time-boxed price of its own, such as a launch price (see lib/promo.ts).
   promo?: ProductPromo;
+  // A new list price from a set date, with no deploy (see lib/list-price.ts).
+  priceChange?: PriceChange;
   // Not in stock yet; shipsBy is a Hebrew label such as 'נובמבר 2026'.
   preorder?: { shipsBy: string };
   // A dedicated page that replaces the generic /products/[slug] page.

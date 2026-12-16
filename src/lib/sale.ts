@@ -1,18 +1,23 @@
 import type { Product } from '@/types';
+import { listPriceOf } from './list-price';
 import { activePromo, discountedPrice } from './promo';
 
-// The Hanukkah sale. Everything time-boxed reads from here, so it turns itself
+// The sitewide sale. Everything time-boxed reads from here, so it turns itself
 // on and off with no deploy at either end, and goes inert once the window passes.
 // The banner, price tags, popup, welcome email, checkout note and coupon message
 // all take the name from here too. No end date is shown anywhere, at the
 // client's request.
 export const SALE = {
-  name: 'חנוכה',
+  // Began as the Hanukkah sale; renamed the end-of-year sale on 15.12.2026,
+  // when the client chose to keep it running.
+  name: 'סוף שנה',
   percent: 15,
   // Picks up at midnight Israel time (UTC+2 through December) where Black Friday
-  // closed, 29.11, and runs through the end of Tuesday 15.12.
+  // closed, 29.11.
   startsAt: Date.parse('2026-11-29T00:00:00+02:00'),
-  endsAt: Date.parse('2026-12-16T00:00:00+02:00'),
+  // No end date for now, at the client's request of 15.12.2026: the latest
+  // moment a Date can hold. Set a real end here to close it with no deploy.
+  endsAt: 8.64e15,
 } as const;
 
 export function isSaleActive(now: number): boolean {
@@ -26,13 +31,16 @@ export function salePriceOf(price: number): number {
 }
 
 // What a product costs at a given moment. A product's own promo wins over the
-// sitewide sale; the two never stack. The riddles book's launch price is already
-// 15% off and runs until 1.12, after which the sale's 15% takes over, so it stays
-// at ₪102 throughout.
-export function priceOf(product: Pick<Product, 'price' | 'excludeFromSale' | 'promo'>, now: number): number {
+// sitewide sale; the two never stack. Either takes its percent off the list
+// price in force at that moment (lib/list-price.ts).
+export function priceOf(
+  product: Pick<Product, 'price' | 'priceChange' | 'excludeFromSale' | 'promo'>,
+  now: number
+): number {
+  const list = listPriceOf(product, now);
   const promo = activePromo(product, now);
-  if (promo) return discountedPrice(product.price, promo.percent);
-  return isSaleActive(now) && !product.excludeFromSale ? salePriceOf(product.price) : product.price;
+  if (promo) return discountedPrice(list, promo.percent);
+  return isSaleActive(now) && !product.excludeFromSale ? salePriceOf(list) : list;
 }
 
 // The prerendered pages carry both prices; the head clock in lib/price-clock.ts
