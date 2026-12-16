@@ -30,7 +30,7 @@ describe('popup copy', () => {
 
 describe('MARKETING_FOOTER_TEXT', () => {
   it('is the exact footer, within the 60 characters Meta allows', () => {
-    expect(MARKETING_FOOTER_TEXT).toBe('נשלח מ-KidCode. להסרה: הכפתור למטה או השיבו "הסר"');
+    expect(MARKETING_FOOTER_TEXT).toBe('להסרה השיבו "הסר"');
     expect(MARKETING_FOOTER_TEXT.length).toBeLessThanOrEqual(60);
   });
 

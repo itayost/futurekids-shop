@@ -37,7 +37,8 @@ Success looks like this:
 3. An admin area where the client writes a message, submits it to Meta, waits
    for approval, and sends it as a campaign to the WhatsApp list.
 4. One do-not-message list that both features honour, fed by "הסר" replies and
-   by an unsubscribe button on every template.
+   by the unsubscribe button on the reminder templates (campaign messages have
+   none since 16.12.2026).
 
 ## Non-goals
 
@@ -307,13 +308,13 @@ Copied from the reference project's project (`src/lib/templates/*`, `src/lib/cam
   pending, rejected with the reason). Opening the page refreshes pending
   statuses from Meta.
 - **The editor**: her own title, an optional image, the text with a "הוסף שם
-  פרטי" chip, an optional link button, and the "הסרה מרשימה" button, which is always on and shown as
-  fixed (14.12.2026).
+  פרטי" chip and an optional link button. Marketing messages carry no
+  opt-out button: the footer asks for a "הסר" reply instead (16.12.2026).
   A live WhatsApp-style preview sits beside the form. Meta's rules are checked as
   she types. Submitting creates the template on Meta.
-- **The footer** is the same on every message and cannot be edited: "נשלח
-  מ-KidCode. להסרה: הכפתור למטה או השיבו "הסר"". It says who sent the message and
-  how to stop, and the preview shows it (14.12.2026).
+- **The footer** is the same on every message and cannot be edited: "להסרה
+  השיבו "הסר"". It says how to stop; WhatsApp already shows the shop's name
+  above the message. The preview shows it (16.12.2026).
 - **Images** upload to Vercel Blob for the send-time URL, and through Meta's
   resumable upload API (which needs the app id) for the template example.
 - **Sending**: one audience at launch, every `wa_subscribers` row not on the

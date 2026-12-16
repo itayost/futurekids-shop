@@ -2,7 +2,6 @@ import { SquareArrowOutUpLeft } from 'lucide-react';
 import { toPreviewBody } from '@/lib/wa-marketing/compose';
 import type { MarketingMessage } from '@/lib/wa-marketing/types';
 import { MARKETING_FOOTER_TEXT } from '@/lib/whatsapp/consent-text';
-import { OPT_OUT_BUTTON_LABEL } from '@/lib/whatsapp/opt-out-text';
 
 // The colours of WhatsApp itself.
 const BUTTON = 'flex min-h-[42px] items-center justify-center gap-2 rounded-[10px] bg-white px-3 py-2 text-center text-[15px] font-bold text-[#0369a1]';
@@ -38,7 +37,6 @@ export function MessagePreview({ body, imageUrl, buttonLabel }: Props) {
           <span className="min-w-0 break-words">{label}</span>
         </span>
       )}
-      <span className={BUTTON}>{OPT_OUT_BUTTON_LABEL}</span>
     </div>
   );
 }

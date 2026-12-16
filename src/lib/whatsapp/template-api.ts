@@ -1,7 +1,6 @@
 import type { MarketingConfig } from './config';
 import { MARKETING_FOOTER_TEXT } from './consent-text';
 import { GraphClient } from './graph';
-import { OPT_OUT_BUTTON_LABEL } from './opt-out-text';
 import { accessTokenFor } from './token';
 
 export interface MetaTemplate {
@@ -109,10 +108,10 @@ export class TemplateApi {
     });
     components.push({ type: 'FOOTER', text: MARKETING_FOOTER_TEXT });
 
-    const buttons: unknown[] = [];
-    if (input.button) buttons.push({ type: 'URL', text: input.button.label, url: input.button.url });
-    buttons.push({ type: 'QUICK_REPLY', text: OPT_OUT_BUTTON_LABEL });
-    components.push({ type: 'BUTTONS', buttons });
+    // No opt-out button: the footer asks for a "הסר" reply, which the webhook acts on.
+    if (input.button) {
+      components.push({ type: 'BUTTONS', buttons: [{ type: 'URL', text: input.button.label, url: input.button.url }] });
+    }
 
     const result = await this.graph.request<{ status?: string }>({
       action: 'create template',

@@ -6,7 +6,7 @@ import { Send } from 'lucide-react';
 import { messagePath } from '@/lib/admin/path';
 import { submitDraft } from '@/lib/admin/whatsapp-api';
 import { checkDraft, type DraftProblem, type MessageDraft } from '@/lib/wa-marketing/compose';
-import { OPT_OUT_BUTTON_LABEL } from '@/lib/whatsapp/opt-out-text';
+import { MARKETING_FOOTER_TEXT } from '@/lib/whatsapp/consent-text';
 import { Field } from '../../../Field';
 import { INPUT } from '../../FormField';
 import { NOTE, PRIMARY } from '../../styles';
@@ -191,7 +191,7 @@ export function MessageEditor({ start, note }: Props) {
       </div>
       <div className="flex min-w-0 flex-col gap-5 md:col-start-1">
         <p className="text-sm leading-normal text-quiet">
-          כפתור &quot;{OPT_OUT_BUTTON_LABEL}&quot; ושורת &quot;נשלח מ-KidCode&quot; מתווספים לבד לכל הודעה.
+          השורה &quot;{MARKETING_FOOTER_TEXT}&quot; מתווספת לבד בסוף כל הודעה.
         </p>
         {!isUnclear && action}
         {id !== null && !isUnclear && (

@@ -167,8 +167,8 @@ describe('writing', () => {
     type('מה כותבים ללקוחות', 'היי «שם פרטי», <b>יש ספר</b>');
     const preview = section('איך זה ייראה');
     expect(preview.getByText('היי דנה, <b>יש ספר</b>')).toBeTruthy();
-    expect(preview.getByText('הסרה מרשימה')).toBeTruthy();
-    expect(preview.getByText(/נשלח מ-KidCode/)).toBeTruthy();
+    expect(preview.getByText('להסרה השיבו "הסר"')).toBeTruthy();
+    expect(preview.queryByText('הסרה מרשימה')).toBeNull();
   });
 
   it('leads the button to a page that is picked by its name', async () => {
