@@ -75,6 +75,9 @@ export const EXISTING_TABLES: string[] = [
 ];
 
 const TABLES = [
+  'email_campaign_recipients',
+  'email_campaigns',
+  'email_bounces',
   'campaign_recipients',
   'campaigns',
   'wa_templates',

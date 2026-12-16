@@ -4,6 +4,7 @@ import path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import type { TestProject } from 'vitest/node';
 import { MARKETING_SCHEMA } from '../../scripts/whatsapp-marketing-schema.mjs';
+import { EMAIL_CAMPAIGN_SCHEMA } from '../../scripts/email-campaign-schema.mjs';
 import { EXISTING_TABLES } from './pg';
 
 declare module 'vitest' {
@@ -18,7 +19,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
   const directory = await mkdtemp(path.join(tmpdir(), 'pg-snapshot-'));
   const pg = new PGlite();
   await pg.waitReady;
-  for (const statement of [...EXISTING_TABLES, ...MARKETING_SCHEMA]) await pg.exec(statement);
+  for (const statement of [...EXISTING_TABLES, ...MARKETING_SCHEMA, ...EMAIL_CAMPAIGN_SCHEMA]) await pg.exec(statement);
   const dump = await pg.dumpDataDir('none');
   await pg.close();
 
