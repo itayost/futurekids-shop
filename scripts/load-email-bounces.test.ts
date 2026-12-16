@@ -16,6 +16,10 @@ describe('parseAddresses', () => {
     ]);
   });
 
+  it('takes the address from inside angle brackets', () => {
+    expect(parseAddresses(['Dana <Dana@X.test>', 'plain@x.test', 'Dana@x.test'])).toEqual(['dana@x.test', 'plain@x.test']);
+  });
+
   it('drops lines without an @', () => {
     expect(parseAddresses(['email', '', '   ', 'not-an-address', 'a@b.test'])).toEqual(['a@b.test']);
   });
@@ -33,7 +37,38 @@ describe('bouncedAddresses', () => {
       { id: '3', to: ['c@x.test', 'd@x.test'], last_event: 'bounced' },
       { id: '4', to: null, last_event: 'bounced' },
     ];
-    expect(bouncedAddresses(data)).toEqual(['A@x.test', 'c@x.test', 'd@x.test']);
+    expect(bouncedAddresses(data)).toEqual(['a@x.test', 'c@x.test', 'd@x.test']);
+  });
+
+  it('reads a recipient written as a display name and an address', () => {
+    expect(bouncedAddresses([{ id: '1', to: ['Dana <Dana@X.test>'], last_event: 'bounced' }])).toEqual(['dana@x.test']);
+  });
+
+  it('does not return an address whose newer email was delivered, opened or clicked, even if an older one bounced', () => {
+    for (const newer of ['delivered', 'opened', 'clicked']) {
+      const data = [
+        { id: '2', to: ['a@x.test'], last_event: newer },
+        { id: '1', to: ['A@x.test'], last_event: 'bounced' },
+      ];
+      expect(bouncedAddresses(data)).toEqual([]);
+    }
+  });
+
+  it('returns an address whose newer email bounced and older one was delivered', () => {
+    const data = [
+      { id: '2', to: ['a@x.test'], last_event: 'bounced' },
+      { id: '1', to: ['a@x.test'], last_event: 'delivered' },
+    ];
+    expect(bouncedAddresses(data)).toEqual(['a@x.test']);
+  });
+
+  it('skips events that decide nothing and looks at the next older email', () => {
+    const data = [
+      { id: '3', to: ['a@x.test'], last_event: 'sent' },
+      { id: '2', to: ['a@x.test'], last_event: 'delivery_delayed' },
+      { id: '1', to: ['a@x.test'], last_event: 'bounced' },
+    ];
+    expect(bouncedAddresses(data)).toEqual(['a@x.test']);
   });
 });
 
@@ -59,6 +94,16 @@ describe('fetchBouncedAddresses', () => {
     expect(calls[0].url).toBe('https://api.resend.com/emails?limit=100');
     expect(calls[1].url).toBe('https://api.resend.com/emails?limit=100&after=e2');
     expect(calls[0].auth).toBe('Bearer test-key');
+  });
+
+  it('lets a newer delivered email on an earlier page outweigh an older bounce on the next page', async () => {
+    const pages = [
+      page([{ id: 'e2', to: ['a@x.test'], last_event: 'delivered' }], true),
+      page([{ id: 'e1', to: ['a@x.test'], last_event: 'bounced' }, { id: 'e0', to: ['b@x.test'], last_event: 'bounced' }], false),
+    ];
+    const fetchImpl = (async () => pages.shift()!) as unknown as typeof fetch;
+    const result = await fetchBouncedAddresses({ apiKey: 'test-key', fetchImpl, sleep: async () => {} });
+    expect(result.addresses).toEqual(['b@x.test']);
   });
 
   it('waits and tries the same page again after a 429', async () => {

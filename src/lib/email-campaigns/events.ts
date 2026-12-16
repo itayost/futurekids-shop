@@ -1,5 +1,6 @@
 import { sql } from '@/lib/db';
 import { unsubscribeEmailFromClub } from '@/lib/club-unsubscribe';
+import { bareAddress } from './address';
 
 // Confirmed with the Resend docs (resend.com/docs/webhooks/emails/bounced and .../complained):
 // { type, created_at, data: { email_id, to: string[], tags: Record<string,string>, ... } }.
@@ -28,7 +29,7 @@ function parse(event: unknown): Parsed | null {
   const campaignId = typeof tag === 'string' && /^\d{1,15}$/.test(tag) ? Number(tag) : null;
   return {
     type: event.type,
-    addresses: (to as string[]).map((a) => a.trim().toLowerCase()),
+    addresses: (to as string[]).map(bareAddress),
     emailId: typeof emailId === 'string' && emailId !== '' ? emailId : null,
     campaignId,
     bounceType: isRecord(bounce) && typeof bounce.type === 'string' ? bounce.type : null,

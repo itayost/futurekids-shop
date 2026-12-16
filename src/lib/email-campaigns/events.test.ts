@@ -33,6 +33,14 @@ describe('handleResendEvent', () => {
     expect((await recipientRow(id, 'dana@x.test')).bounced_at).not.toBeNull();
   });
 
+  it('reads a recipient with a display name as the bare address and marks the row by campaign tag and address', async () => {
+    const id = await addDraft();
+    await addRecipient(id, 'dana@x.test', 'rid-1');
+    await handleResendEvent(bounce({ email_id: 'not-stored', to: ['Dana <Dana@X.test>'], tags: { campaign: String(id) } }));
+    expect(await sql`SELECT email FROM email_bounces`).toEqual([{ email: 'dana@x.test' }]);
+    expect((await recipientRow(id, 'dana@x.test')).bounced_at).not.toBeNull();
+  });
+
   it('marks the row by campaign tag and address when the Resend id is not stored yet', async () => {
     const id = await addDraft();
     await addRecipient(id, 'dana@x.test', null);

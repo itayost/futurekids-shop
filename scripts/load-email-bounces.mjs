@@ -10,6 +10,14 @@
 // only as a CLI command (`resend suppressions list --origin bounce`), with no
 // documented REST endpoint, so the email list is the source. No CSV is read.
 //
+// Pages come newest first, and the newest decisive event of an address decides:
+// "bounced" suppresses it; "delivered", "opened" or "clicked" keeps it (it is
+// never inserted, even if an older email to it bounced); any other event
+// ("sent", "queued", "delivery_delayed" ...) decides nothing and the next older
+// email is looked at. The list cannot tell a temporary bounce from a permanent
+// one, so a soft bounce that is the newest decisive event also suppresses.
+// Recipients may come as `Name <email>`; the bare address is stored.
+//
 // Prints counts only (read, bounced, inserted, already there), never an
 // address and never the key.
 // Run: node --env-file=.env.local scripts/load-email-bounces.mjs
@@ -24,21 +32,39 @@ const MAX_RETRIES = 5;
 const DEFAULT_RETRY_SECONDS = 1;
 const INSERT_CHUNK = 1000;
 
-/** Lowercased, trimmed, without lines that are not addresses, each once. */
+// One-line copy of src/lib/email-campaigns/address.ts (this file runs under plain node).
+const bare = (value) => (/<([^<>]*)>\s*$/.exec(value)?.[1] ?? value).trim().toLowerCase();
+
+const KEEPING_EVENTS = new Set(['delivered', 'opened', 'clicked']);
+
+/** Bare, lowercased, without entries that are not addresses, each once. */
 export function parseAddresses(values) {
   const seen = new Set();
   for (const value of values) {
-    const address = String(value ?? '').trim().toLowerCase();
+    const address = bare(String(value ?? ''));
     if (address.includes('@')) seen.add(address);
   }
   return [...seen];
 }
 
-/** Every recipient of the emails of one page whose last event is "bounced". */
+/**
+ * Walks emails newest first and records, per address, the first decisive event
+ * into `decided` (address -> true when it bounced). Returns the same map.
+ */
+export function decideAddresses(emails, decided = new Map()) {
+  for (const email of emails) {
+    const bounced = email.last_event === 'bounced';
+    if (!bounced && !KEEPING_EVENTS.has(email.last_event)) continue;
+    for (const address of parseAddresses(Array.isArray(email.to) ? email.to : [])) {
+      if (!decided.has(address)) decided.set(address, bounced);
+    }
+  }
+  return decided;
+}
+
+/** The addresses whose newest decisive event, among these emails, is a bounce. */
 export function bouncedAddresses(emails) {
-  return emails
-    .filter((email) => email.last_event === 'bounced')
-    .flatMap((email) => (Array.isArray(email.to) ? email.to : []));
+  return [...decideAddresses(emails)].filter(([, bounced]) => bounced).map(([address]) => address);
 }
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -61,18 +87,18 @@ async function fetchPage(url, apiKey, fetchImpl, sleep) {
 export async function fetchBouncedAddresses({ apiKey, fetchImpl = fetch, sleep = defaultSleep }) {
   let read = 0;
   let after = null;
-  const found = [];
+  const decided = new Map();
   for (;;) {
     const url = `${RESEND_LIST_URL}?limit=${PAGE_SIZE}${after ? `&after=${after}` : ''}`;
     const page = await fetchPage(url, apiKey, fetchImpl, sleep);
     const data = Array.isArray(page.data) ? page.data : [];
     read += data.length;
-    found.push(...bouncedAddresses(data));
+    decideAddresses(data, decided);
     if (!page.has_more || data.length === 0) break;
     after = data[data.length - 1].id;
     await sleep(PAGE_DELAY_MS);
   }
-  return { read, addresses: parseAddresses(found) };
+  return { read, addresses: [...decided].filter(([, bounced]) => bounced).map(([address]) => address) };
 }
 
 /** Inserts the addresses as source 'backfill'. Returns how many were new. */
