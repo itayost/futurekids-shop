@@ -117,6 +117,20 @@ export function SendForm({ email, payload }: { email: EmailCampaign; payload: Em
   return (
     <>
       <EmailSteps at={3} />
+      {count > 0 && (
+        <>
+          <h2 className="text-[26px] font-black leading-tight text-ink-strong">
+            {payload.dryRun ? `לתרגל שליחה ${to}?` : `לשלוח ${to}?`}
+          </h2>
+          <div className="flex items-center gap-3 rounded-[14px] border-2 border-ink bg-white px-3.5 py-3">
+            <EmailThumb imageUrl={email.content.imageUrl} isDraft={false} />
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="break-words font-bold leading-snug text-ink-strong">{fullSubject(email.content.subject, 'real')}</span>
+              {email.testedRevision === email.revision && <span className="text-sm leading-normal text-quiet">נבדק אצלך</span>}
+            </div>
+          </div>
+        </>
+      )}
       <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
         <legend className="mb-2 p-0 font-black text-ink-strong">למי</legend>
         <div className="divide-y divide-rule overflow-hidden rounded-[14px] border-2 border-ink bg-white">
@@ -146,19 +160,7 @@ export function SendForm({ email, payload }: { email: EmailCampaign; payload: Em
         <p className={NOTE}>{TEXT_OF.nobody}</p>
       ) : (
         <>
-          <h2 className="text-[26px] font-black leading-tight text-ink-strong">
-            {payload.dryRun ? `לתרגל שליחה ${to}?` : `לשלוח ${to}?`}
-          </h2>
           <Facts
-            lead={
-              <div className="flex items-center gap-3 border-b border-rule px-3.5 py-3">
-                <EmailThumb imageUrl={email.content.imageUrl} isDraft={false} />
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="break-words font-bold leading-snug text-ink-strong">{fullSubject(email.content.subject, 'real')}</span>
-                  {email.testedRevision === email.revision && <span className="text-sm leading-normal text-quiet">נבדק אצלך</span>}
-                </div>
-              </div>
-            }
             facts={[
               { name: 'מתי', value: payload.quiet ? 'מתחילים כשייגמרו שעות השקט' : 'מתחילים עכשיו', more: TEXT_OF.where },
               {

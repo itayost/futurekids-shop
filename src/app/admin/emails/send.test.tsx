@@ -35,6 +35,20 @@ describe('the send screen', () => {
     expect(screen.getByRole('link', { name: 'עוד לא, לחזור למיילים' }).getAttribute('href')).toBe('/admin/emails');
   });
 
+  it("follows the mockup's order: the question, the email, who, when and how long, the confirmation", async () => {
+    await open();
+    const after = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const question = screen.getByRole('heading', { name: 'לשלוח ל-841 אנשים?' });
+    const lead = screen.getByText('פרסומת: חידה חדשה לכל ערב של חנוכה').closest('div.rounded-\\[14px\\]') as Element;
+    const who = screen.getByRole('group', { name: 'למי' });
+    const when = screen.getByText('מתי', { selector: 'dt' });
+    const confirm = number();
+    expect(lead).toBeTruthy();
+    expect(lead.contains(who) || who.contains(lead)).toBe(false);
+    expect(lead.contains(when)).toBe(false);
+    expect([after(question, lead), after(lead, who), after(who, when), after(when, confirm)]).toEqual([true, true, true, true]);
+  });
+
   it('says when and for how long: a batch a minute, at least one minute', async () => {
     await open();
     const text = document.body.textContent;
