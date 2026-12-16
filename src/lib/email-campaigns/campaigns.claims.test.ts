@@ -6,8 +6,8 @@ vi.mock('@/lib/db', async () => {
 });
 
 import { unsubscribeEmailFromClub } from '@/lib/club-unsubscribe';
+import * as campaigns from './campaigns';
 import {
-  MAX_ATTEMPTS,
   claimBatch,
   markFailed,
   markSent,
@@ -27,6 +27,10 @@ import {
   startEmail,
   useEmailDb,
 } from './campaigns.test-helpers';
+import { drainEmailCampaigns, type EmailDrainDeps } from './drain';
+
+// Outside quiet hours.
+const TUESDAY_NOON = new Date('2026-12-08T12:00:00+02:00');
 
 describe('email campaign claims and results', () => {
   useEmailDb();
@@ -182,20 +186,34 @@ describe('email campaign claims and results', () => {
       expect(await recipientRow(id, 'c@x.test')).toMatchObject({ status: 'unknown', last_error: 'no answer' });
     });
 
-    it('a person requeued for the third time is failed', async () => {
+    it('a person requeued four times is still queued, and is sent at the next healthy run', async () => {
       await addMember('a@x.test');
       const id = await startEmail(1);
-      for (let attempt = 1; attempt < MAX_ATTEMPTS; attempt++) {
+      for (let attempt = 1; attempt <= 4; attempt++) {
         const [run] = await claimBatch(100, false);
         expect(run.attempts).toBe(attempt);
         await requeue([run], `busy ${attempt}`);
         expect(await recipientRow(id, 'a@x.test')).toMatchObject({ status: 'queued', last_error: `busy ${attempt}` });
       }
-      const [last] = await claimBatch(100, false);
-      expect(last.attempts).toBe(MAX_ATTEMPTS);
-      await requeue([last], 'busy 3');
-      expect(await recipientRow(id, 'a@x.test')).toMatchObject({ status: 'failed', last_error: 'busy 3' });
-      expect(await claimBatch(100, false)).toEqual([]);
+
+      // The links are signed; without a secret the unsubscribe builder only complains.
+      vi.stubEnv('UNSUBSCRIBE_SECRET', 'test-unsubscribe-secret');
+      const send = vi.fn<EmailDrainDeps['send']>(async (emails) => ({ kind: 'sent', ids: emails.map((_, i) => `re_${i}`) }));
+      const summary = await drainEmailCampaigns({
+        store: campaigns,
+        send,
+        dryRun: false,
+        batchSize: 100,
+        senderReady: true,
+        now: () => TUESDAY_NOON,
+        logger: { info: () => {}, warn: () => {}, error: () => {} },
+      });
+
+      expect(summary).toMatchObject({ sent: 1, failed: 0, stopped: null });
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send.mock.calls[0][0].map((e) => e.to)).toEqual(['a@x.test']);
+      expect(await recipientRow(id, 'a@x.test')).toMatchObject({ status: 'sent', attempts: 5, resend_id: 're_0', last_error: '' });
+      vi.unstubAllEnvs();
     });
 
     it('a person requeued after the campaign was stopped is cancelled', async () => {

@@ -25,7 +25,7 @@ export type EmailCampaignStore = Pick<
 
 export interface EmailDrainSummary {
   held: 'quiet' | 'sender' | null;
-  stopped: 'rate-limited' | 'quota' | 'auth' | 'unknown' | 'bounces' | null;
+  stopped: 'rate-limited' | 'quota' | 'auth' | 'unknown' | 'bounces' | 'deadline' | null;
   sent: number;
   trial: number;
   failed: number;
@@ -37,21 +37,30 @@ export interface EmailDrainDeps {
   send(emails: OutgoingEmail[], key: string): Promise<BatchResult>;
   dryRun: boolean;
   batchSize: number;
-  /** False while the shop's postal address is missing: real sends wait, dry runs go on. */
+  /** False while a real send cannot go (see isSenderReady): real sends wait, dry runs go on. */
   senderReady: boolean;
+  /** The clock: quiet hours and the run's deadline. */
   now?: () => Date;
   newKey?: () => string;
   logger?: Pick<Console, 'info' | 'warn' | 'error'>;
 }
+
+/**
+ * One by one stops this long after the run began: the cron route's ceiling is 60
+ * seconds and one single may take a 20-second try, so the rest go back to the queue in time.
+ */
+export const RUN_BUDGET_MS = 40_000;
 
 /** Notes written on people who go back to the queue. No addresses. */
 const REQUEUE_NOTE = {
   rateLimited: 'Resend ביקש להאט. ננסה שוב בדקה הבאה.',
   quota: 'נגמרה מכסת המיילים ב-Resend. ננסה שוב כשהשליחה תימשך.',
   auth: 'Resend לא קיבל את מפתח השליחה. ננסה שוב כשהשליחה תימשך.',
+  deadline: 'לא נשאר זמן בריצה הזאת. ננסה שוב בדקה הבאה.',
+  afterUnknown: 'מייל קודם באותה מנה לא קיבל תשובה ברורה. ננסה שוב בדקה הבאה.',
 } as const;
 
-type Stop = Exclude<EmailDrainSummary['stopped'], 'unknown' | 'bounces' | null>;
+type Stop = Exclude<EmailDrainSummary['stopped'], 'unknown' | 'bounces' | 'deadline' | null>;
 
 /** The ways a result ends the run with the people sent back to the queue. */
 interface Halt {
@@ -83,6 +92,9 @@ interface Context {
   deps: EmailDrainDeps;
   summary: EmailDrainSummary;
   key: string;
+  now: () => Date;
+  /** Epoch ms after which no new single is tried. */
+  deadline: number;
 }
 
 function toOutgoing(row: ClaimedEmail): OutgoingEmail {
@@ -109,10 +121,17 @@ export async function drainEmailCampaigns(deps: EmailDrainDeps): Promise<EmailDr
   const now = deps.now ?? (() => new Date());
   const summary: EmailDrainSummary = { held: null, stopped: null, sent: 0, trial: 0, failed: 0, unknown: 0 };
 
-  if (isQuietHours(now())) return { ...summary, held: 'quiet' };
+  const startedAt = now();
+  if (isQuietHours(startedAt)) return { ...summary, held: 'quiet' };
   if (!deps.dryRun && !deps.senderReady) return { ...summary, held: 'sender' };
 
-  const ctx: Context = { deps, summary, key: (deps.newKey ?? (() => crypto.randomUUID()))() };
+  const ctx: Context = {
+    deps,
+    summary,
+    key: (deps.newKey ?? (() => crypto.randomUUID()))(),
+    now,
+    deadline: startedAt.getTime() + RUN_BUDGET_MS,
+  };
   try {
     await deps.store.expireStuck();
     await deps.store.skipRefused();
@@ -184,20 +203,36 @@ async function halt(ctx: Context, rows: ClaimedEmail[], result: BatchResult): Pr
   ctx.summary.stopped = reason.stop;
 }
 
-/** Each email alone, so one bad address fails by itself. Keys are `${key}/${index}`. */
+const isPastDeadline = (ctx: Context): boolean => ctx.now().getTime() >= ctx.deadline;
+
+/** The people not tried in this run go back to the queue; Resend sent them nothing. */
+async function requeueRest(ctx: Context, rest: ClaimedEmail[], note: string): Promise<void> {
+  if (rest.length > 0) await ctx.deps.store.requeue(rest, note);
+}
+
+/** One email; after an unknown answer, asked once more with the same key while there is time. */
+async function sendSingle(ctx: Context, email: OutgoingEmail, key: string): Promise<BatchResult> {
+  const first = await ctx.deps.send([email], key);
+  if (first.kind !== 'unknown' || isPastDeadline(ctx)) return first;
+  return ctx.deps.send([email], key);
+}
+
+/**
+ * Each email alone, so one bad address fails by itself. Keys are `${key}/${index}`.
+ * Stops at the deadline, and after the first single whose outcome is unknown: the
+ * people not tried go back to the queue, so none of them is left in sending.
+ */
 async function sendOneByOne(ctx: Context, rows: ClaimedEmail[], emails: OutgoingEmail[]): Promise<void> {
   const { deps, summary } = ctx;
   for (let i = 0; i < rows.length; i += 1) {
-    const key = `${ctx.key}/${i}`;
-    let result = await deps.send([emails[i]], key);
+    if (isPastDeadline(ctx)) {
+      summary.stopped = 'deadline';
+      return requeueRest(ctx, rows.slice(i), REQUEUE_NOTE.deadline);
+    }
+    const result = await sendSingle(ctx, emails[i], `${ctx.key}/${i}`);
     if (result.kind === 'unknown') {
-      result = await deps.send([emails[i]], key);
-      if (result.kind !== 'sent') {
-        await deps.store.markUnknown([rows[i]], UNKNOWN_NOTE);
-        summary.unknown += 1;
-        summary.stopped = 'unknown';
-        continue;
-      }
+      await recordUnknown(ctx, [rows[i]]);
+      return requeueRest(ctx, rows.slice(i + 1), REQUEUE_NOTE.afterUnknown);
     }
     if (result.kind === 'sent') {
       await deps.store.markSent([rows[i]], result.ids);

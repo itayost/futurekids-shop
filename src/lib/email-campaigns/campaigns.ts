@@ -28,9 +28,6 @@ export type StartRefusal =
   | { kind: 'not-draft' | 'not-tested' | 'other-open' | 'unclear' }
   | { kind: 'count'; count: number };
 
-/** Claims allowed per person before the person is marked failed. */
-export const MAX_ATTEMPTS = 3;
-
 /** A person in sending for longer than this may or may not have the email. */
 export const STUCK_AFTER_MINUTES = 10;
 
@@ -246,16 +243,16 @@ export async function markUnknown(rows: Recipient[], note: string): Promise<void
 }
 
 /**
- * Back to the queue, or failed once the claims have used up MAX_ATTEMPTS. In a
- * campaign stopped meanwhile nobody queues again: the person is cancelled, as
- * stopCampaign did with the others.
+ * Back to the queue. Every requeue follows an answer where Resend sent nothing,
+ * so nobody is ever failed for it: the person waits for a healthy run. The
+ * claim token (`attempts`) keeps going up. In a campaign stopped meanwhile nobody
+ * queues again: the person is cancelled, as stopCampaign did with the others.
  */
 export async function requeue(rows: Recipient[], note: string): Promise<void> {
   if (rows.length === 0) return;
   await sql`
     UPDATE email_campaign_recipients r
-    SET status = CASE WHEN r.attempts >= ${MAX_ATTEMPTS}::int THEN 'failed'
-                      WHEN EXISTS (SELECT 1 FROM email_campaigns c WHERE c.id = r.campaign_id AND c.status = 'done')
+    SET status = CASE WHEN EXISTS (SELECT 1 FROM email_campaigns c WHERE c.id = r.campaign_id AND c.status = 'done')
                         THEN 'cancelled'
                       ELSE 'queued' END,
         last_error = ${note}

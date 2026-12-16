@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { BatchResult } from './resend-batch';
 import { PAUSE_NOTE, UNKNOWN_NOTE, type ClaimedEmail } from './campaigns';
-import { drainEmailCampaigns, type EmailDrainDeps } from './drain';
+import { RUN_BUDGET_MS, drainEmailCampaigns, type EmailDrainDeps } from './drain';
 
 vi.mock('@/lib/db', () => ({ sql: vi.fn() }));
 
@@ -302,23 +302,128 @@ describe('drainEmailCampaigns', () => {
     expect(store.pauseCampaign).toHaveBeenCalledWith(7, PAUSE_NOTE.quotaDaily);
   });
 
-  it('retries a single unknown answer with the same per-email key, then marks only that row unknown', async () => {
-    const people = [person(1), person(2)];
+  it('retries a single unknown answer with the same per-email key, then marks it unknown and queues the rest again', async () => {
+    const people = [person(1), person(2), person(3)];
     const { store, send, deps } = setup(people, [
       { kind: 'invalid', message: 'bad' },
       { kind: 'unknown', message: 'x' },
       { kind: 'unknown', message: 'y' },
-      sent('s2'),
     ]);
 
     const summary = await drainEmailCampaigns(deps);
 
+    expect(send).toHaveBeenCalledTimes(3);
     expect(send.mock.calls[1][1]).toBe('k/0');
     expect(send.mock.calls[2][1]).toBe('k/0');
-    expect(send.mock.calls[3][1]).toBe('k/1');
     expect(store.markUnknown).toHaveBeenCalledWith([people[0]], UNKNOWN_NOTE);
-    expect(store.markSent).toHaveBeenCalledWith([people[1]], ['s2']);
+    expect(store.markSent).not.toHaveBeenCalled();
+    expect(store.requeue).toHaveBeenCalledTimes(1);
+    expect(store.requeue).toHaveBeenCalledWith([people[1], people[2]], expect.any(String));
+    expect(summary).toEqual({ ...EMPTY, unknown: 1, stopped: 'unknown' });
+  });
+
+  it('stops one by one after the first unknown single, so nobody after it is tried or sent twice', async () => {
+    const people = [person(1), person(2), person(3), person(4)];
+    const { store, send, deps } = setup(people, [
+      { kind: 'invalid', message: 'bad' },
+      sent('s1'),
+      { kind: 'unknown', message: 'x' },
+      { kind: 'unknown', message: 'y' },
+    ]);
+
+    const summary = await drainEmailCampaigns(deps);
+
+    const singles = send.mock.calls.slice(1).map(([emails]) => emails.map((e) => e.to));
+    expect(singles).toEqual([['p1@example.test'], ['p2@example.test'], ['p2@example.test']]);
+    expect(store.markSent).toHaveBeenCalledTimes(1);
+    expect(store.markSent).toHaveBeenCalledWith([people[0]], ['s1']);
+    expect(store.markUnknown).toHaveBeenCalledWith([people[1]], UNKNOWN_NOTE);
+    expect(store.requeue).toHaveBeenCalledWith([people[2], people[3]], expect.any(String));
     expect(summary).toEqual({ ...EMPTY, sent: 1, unknown: 1, stopped: 'unknown' });
+  });
+
+  it('queues nobody again when the unknown single was the last one', async () => {
+    const people = [person(1)];
+    const { store, deps } = setup(people, [
+      { kind: 'invalid', message: 'bad' },
+      { kind: 'unknown', message: 'x' },
+      { kind: 'unknown', message: 'y' },
+    ]);
+
+    await drainEmailCampaigns(deps);
+
+    expect(store.markUnknown).toHaveBeenCalledWith([people[0]], UNKNOWN_NOTE);
+    expect(store.requeue).not.toHaveBeenCalled();
+  });
+
+  describe('the deadline', () => {
+    /** A clock that moves forward by `stepMs` with every call to Resend. */
+    function ticking(stepMs: number) {
+      let at = TUESDAY_NOON.getTime();
+      return { now: () => new Date(at), tick: () => void (at += stepMs) };
+    }
+
+    it('is run start plus 40 seconds', () => {
+      expect(RUN_BUDGET_MS).toBe(40_000);
+    });
+
+    it('stops sending one by one at the deadline and queues the untried people again', async () => {
+      const clock = ticking(15_000);
+      const people = [person(1), person(2), person(3), person(4), person(5)];
+      const { store, send, deps } = setup(people, [{ kind: 'invalid', message: 'bad' }], { now: clock.now });
+      send.mockImplementation(async (emails) => {
+        clock.tick();
+        if (emails.length > 1) return { kind: 'invalid', message: 'bad' };
+        return sent(`s-${emails[0].to}`);
+      });
+
+      const summary = await drainEmailCampaigns(deps);
+
+      // The batch ends at 15 s, p1 at 30 s, p2 at 45 s: past 40 s nothing more is tried.
+      const singles = send.mock.calls.slice(1).map(([emails]) => emails.map((e) => e.to));
+      expect(singles).toEqual([['p1@example.test'], ['p2@example.test']]);
+      expect(store.markSent).toHaveBeenNthCalledWith(1, [people[0]], ['s-p1@example.test']);
+      expect(store.markSent).toHaveBeenNthCalledWith(2, [people[1]], ['s-p2@example.test']);
+      expect(store.requeue).toHaveBeenCalledTimes(1);
+      expect(store.requeue).toHaveBeenCalledWith(people.slice(2), expect.any(String));
+      expect(summary).toEqual({ ...EMPTY, sent: 2, stopped: 'deadline' });
+      expect(store.finishDrained).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not ask about an unknown single again once the deadline passed', async () => {
+      const clock = ticking(25_000);
+      const people = [person(1), person(2)];
+      const { store, send, deps } = setup(people, [], { now: clock.now });
+      send.mockImplementation(async (emails) => {
+        clock.tick();
+        if (emails.length > 1) return { kind: 'invalid', message: 'bad' };
+        return { kind: 'unknown', message: 'timeout' };
+      });
+
+      const summary = await drainEmailCampaigns(deps);
+
+      // The batch ends at 25 s, p1's first try at 50 s: no second try, and p2 waits for the next run.
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(store.markUnknown).toHaveBeenCalledWith([people[0]], UNKNOWN_NOTE);
+      expect(store.requeue).toHaveBeenCalledWith([people[1]], expect.any(String));
+      expect(summary).toEqual({ ...EMPTY, unknown: 1, stopped: 'unknown' });
+    });
+
+    it('the requeue notes carry no address', async () => {
+      const clock = ticking(30_000);
+      const people = [person(1), person(2), person(3)];
+      const { store, send, deps } = setup(people, [], { now: clock.now });
+      send.mockImplementation(async (emails) => {
+        clock.tick();
+        return emails.length > 1 ? { kind: 'invalid', message: 'bad' } : sent('s');
+      });
+
+      await drainEmailCampaigns(deps);
+
+      const note = String(store.requeue.mock.calls[0][1]);
+      expect(note).not.toContain('@');
+      expect(note.trim()).not.toBe('');
+    });
   });
 
   it('stops when the bounce guard pauses the campaign', async () => {
