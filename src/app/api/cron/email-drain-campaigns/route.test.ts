@@ -1,0 +1,88 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { NextRequest } from 'next/server';
+
+const drain = vi.hoisted(() => ({ run: vi.fn() }));
+
+vi.mock('@/lib/email-campaigns/drain', () => ({ drainEmailCampaigns: drain.run }));
+vi.mock('@/lib/email-campaigns/campaigns', () => ({ marker: 'store' }));
+vi.mock('@/lib/email-campaigns/resend-batch', () => ({ sendBatch: vi.fn(async () => ({ kind: 'ok' })) }));
+
+import { GET } from './route';
+import * as resend from '@/lib/email-campaigns/resend-batch';
+
+const SECRET = 'test-cron-secret';
+const SUMMARY = { held: null, stopped: null, sent: 2, trial: 0, failed: 0, unknown: 0 };
+
+function request(authorization?: string) {
+  const headers: Record<string, string> = authorization ? { authorization } : {};
+  return new Request('http://localhost/api/cron/email-drain-campaigns', { headers }) as NextRequest;
+}
+
+describe('GET /api/cron/email-drain-campaigns', () => {
+  beforeEach(() => {
+    drain.run.mockReset();
+    drain.run.mockResolvedValue(SUMMARY);
+    vi.stubEnv('CRON_SECRET', SECRET);
+    vi.stubEnv('EMAIL_CAMPAIGN_DRY_RUN', undefined);
+    vi.stubEnv('EMAIL_CAMPAIGN_BATCH_SIZE', undefined);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it('answers 401 without the secret and does not run the loop', async () => {
+    expect((await GET(request())).status).toBe(401);
+    expect(drain.run).not.toHaveBeenCalled();
+  });
+
+  it('answers 401 with a wrong secret', async () => {
+    expect((await GET(request('Bearer nope'))).status).toBe(401);
+    expect(drain.run).not.toHaveBeenCalled();
+  });
+
+  it('answers 401 when CRON_SECRET is not set, even with a matching header', async () => {
+    vi.stubEnv('CRON_SECRET', undefined);
+    expect((await GET(request('Bearer undefined'))).status).toBe(401);
+    expect((await GET(request('Bearer '))).status).toBe(401);
+    expect(drain.run).not.toHaveBeenCalled();
+  });
+
+  it('runs the loop with the config and answers its summary', async () => {
+    vi.stubEnv('EMAIL_CAMPAIGN_DRY_RUN', 'false');
+    vi.stubEnv('EMAIL_CAMPAIGN_BATCH_SIZE', '40');
+
+    const response = await GET(request(`Bearer ${SECRET}`));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(SUMMARY);
+    expect(drain.run).toHaveBeenCalledTimes(1);
+    const deps = drain.run.mock.calls[0][0];
+    expect(deps).toMatchObject({ dryRun: false, batchSize: 40, senderReady: false });
+    expect(deps.store).toMatchObject({ marker: 'store' });
+  });
+
+  it('keeps dry run on by default', async () => {
+    await GET(request(`Bearer ${SECRET}`));
+    expect(drain.run.mock.calls[0][0]).toMatchObject({ dryRun: true, batchSize: 100 });
+  });
+
+  it('sends through Resend with the loop key as the idempotency key', async () => {
+    await GET(request(`Bearer ${SECRET}`));
+    const deps = drain.run.mock.calls[0][0];
+    await deps.send([], 'key-1');
+    expect(resend.sendBatch).toHaveBeenCalledWith([], { idempotencyKey: 'key-1' });
+  });
+
+  it('answers 500 with a generic body and no address in the log when the run throws', async () => {
+    drain.run.mockRejectedValue(new Error('boom for dana@example.com'));
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const response = await GET(request(`Bearer ${SECRET}`));
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: 'Run failed' });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(String(spy.mock.calls[0].join(' '))).not.toContain('dana@example.com');
+  });
+});
