@@ -80,18 +80,33 @@ describe('email drafts', () => {
   });
 
   it('lists open campaigns first, then drafts by last change, then sent ones by finish', async () => {
-    const doneOld = await addDraft();
+    // The later date always has the lower id, so the id tiebreak cannot pass this by itself.
     const doneNew = await addDraft();
-    const draftOld = await addDraft();
+    const doneOld = await addDraft();
     const draftNew = await addDraft();
+    const draftOld = await addDraft();
     const open = await addDraft();
-    await sql`UPDATE email_campaigns SET status = 'done', finished_at = '2026-01-01' WHERE id = ${doneOld}`;
     await sql`UPDATE email_campaigns SET status = 'done', finished_at = '2026-02-01' WHERE id = ${doneNew}`;
-    await sql`UPDATE email_campaigns SET updated_at = '2026-03-01' WHERE id = ${draftOld}`;
+    await sql`UPDATE email_campaigns SET status = 'done', finished_at = '2026-01-01' WHERE id = ${doneOld}`;
     await sql`UPDATE email_campaigns SET updated_at = '2026-04-01' WHERE id = ${draftNew}`;
-    await sql`UPDATE email_campaigns SET status = 'sending', started_at = now() WHERE id = ${open}`;
+    await sql`UPDATE email_campaigns SET updated_at = '2026-03-01' WHERE id = ${draftOld}`;
+    await sql`UPDATE email_campaigns SET status = 'paused', started_at = now() WHERE id = ${open}`;
     const ids = (await listEmails()).map((r) => r.id);
     expect(ids).toEqual([open, draftNew, draftOld, doneNew, doneOld]);
+  });
+
+  it('lists a sending campaign ahead of drafts too', async () => {
+    const draft = await addDraft();
+    const open = await addDraft();
+    await sql`UPDATE email_campaigns SET status = 'sending', started_at = now() WHERE id = ${open}`;
+    expect((await listEmails()).map((r) => r.id)).toEqual([open, draft]);
+  });
+
+  it('a save with an old revision by the same editor still succeeds', async () => {
+    const { id } = await firstSave('e1');
+    await saveEmailDraft({ id, revision: 1, editor: 'e1', content }); // revision 2
+    const retry = await saveEmailDraft({ id, revision: 1, editor: 'e1', content });
+    expect(retry).toEqual({ id, revision: 3 });
   });
 
   it("counts each listed email's people, handled, sent and clicks", async () => {
