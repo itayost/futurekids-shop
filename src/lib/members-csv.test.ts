@@ -6,13 +6,14 @@ const BASE = {
   first_name: 'דנה',
   created_at: '2026-07-30T12:00:00Z',
   unsubscribed_at: null,
+  whatsapp: null,
 };
 
 describe('buildMembersCsv', () => {
   test('starts with a BOM and a Hebrew header row', () => {
     const csv = buildMembersCsv([]);
     expect(csv.startsWith('﻿')).toBe(true);
-    expect(csv).toContain('אימייל,שם,תאריך הצטרפות,סטטוס');
+    expect(csv).toContain('אימייל,שם,תאריך הצטרפות,סטטוס,וואטסאפ');
   });
 
   test('maps status and empty first name', () => {
@@ -29,6 +30,18 @@ describe('buildMembersCsv', () => {
   test('leaves the joining date of someone who never joined empty', () => {
     const csv = buildMembersCsv([{ ...BASE, first_name: null, created_at: null, unsubscribed_at: '2026-07-30T13:00:00Z' }]);
     expect(csv).toContain('user@example.com,,,הוסר');
+  });
+
+  test('has the number of whoever gets WhatsApp, also without an email', () => {
+    const csv = buildMembersCsv([
+      { ...BASE, whatsapp: '050-000-0034' },
+      { ...BASE, email: null, whatsapp: '050-000-0088' },
+      BASE,
+    ]);
+    const [, dana, number, emailOnly] = csv.split('\r\n');
+    expect(dana).toMatch(/^user@example\.com,.*,פעיל,050-000-0034$/);
+    expect(number).toMatch(/^,דנה,.*,050-000-0088$/);
+    expect(emailOnly).toMatch(/,פעיל,$/);
   });
 
   test('escapes commas, quotes and newlines per RFC 4180', () => {

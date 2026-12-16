@@ -12,12 +12,14 @@ import { countPeople, peopleInFilter, type PeopleFilter } from '@/lib/admin/peop
 
 const FILTERS: { value: PeopleFilter; label: string }[] = [
   { value: 'all', label: 'כולם' },
+  { value: 'whatsapp', label: 'וואטסאפ' },
   { value: 'cart', label: 'סל פתוח' },
   { value: 'removed', label: 'הוסרו' },
 ];
 
 const EMPTY: Record<PeopleFilter, string> = {
   all: 'עוד אין חברים במועדון. מי שיצטרף באתר יופיע כאן.',
+  whatsapp: 'עוד אף אחד לא הצטרף לוואטסאפ. מצטרפים באתר, בחלון של המועדון.',
   cart: 'אין כרגע סלים פתוחים.',
   removed: 'אף אחד לא הוסר.',
 };

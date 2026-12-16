@@ -97,6 +97,11 @@ body {
   box-shadow: 4px 4px 0px 0px #545454;
 }
 
+.input-brutal[aria-invalid="true"] {
+  border-color: var(--color-brick);
+  background-color: var(--color-brick-wash);
+}
+
 /* Prevent iOS zoom on select elements */
 select.input-brutal {
   font-size: 16px;

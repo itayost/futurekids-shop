@@ -4,7 +4,7 @@ import { describeError } from '@/lib/cart-sequence/redact';
 import { runCartSequences } from '@/lib/cart-sequence/run';
 import { loadWhatsAppConfig } from '@/lib/whatsapp/config';
 import { WhatsAppClient } from '@/lib/whatsapp/client';
-import { isOptedOut } from '@/lib/whatsapp/opt-out-store';
+import { isOptedOutSince } from '@/lib/whatsapp/opt-out-store';
 import { accessTokenFor } from '@/lib/whatsapp/token';
 
 // A batch of sequential Meta calls plus per-sequence queries; the run keeps its
@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
   try {
     const summary = await runCartSequences({
       repository: postgresCartSequenceRepository,
-      isOptedOut,
+      isOptedOutSince,
       whatsapp: new WhatsAppClient({ phoneNumberId: config.phoneNumberId, accessToken: tokens }),
       templates: config.cartTemplates,
       dryRun: config.dryRun,

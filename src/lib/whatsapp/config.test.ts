@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { loadVerifyToken, loadWebhookConfig, loadWhatsAppConfig } from './config';
+import { loadMarketingConfig, loadVerifyToken, loadWebhookConfig, loadWhatsAppConfig } from './config';
 
 const FULL_ENV: Record<string, string | undefined> = {
   WHATSAPP_PHONE_NUMBER_ID: 'pn-id',
@@ -120,5 +120,38 @@ describe('loadVerifyToken', () => {
   it('is null when the verify token is missing or empty', () => {
     expect(loadVerifyToken({})).toBeNull();
     expect(loadVerifyToken({ WHATSAPP_VERIFY_TOKEN: '' })).toBeNull();
+  });
+});
+
+describe('loadMarketingConfig', () => {
+  const ENV = { ...FULL_ENV, WHATSAPP_WABA_ID: 'waba-1', WHATSAPP_APP_ID: 'app-1' };
+
+  it('adds the account id, app id and limits to the webhook settings', () => {
+    expect(loadMarketingConfig(ENV)).toMatchObject({
+      phoneNumberId: 'pn-id',
+      dryRun: false,
+      wabaId: 'waba-1',
+      appId: 'app-1',
+      sendsPerMinute: 30,
+      dailyCap: 200,
+    });
+  });
+
+  it('is null without the account id or without the webhook settings', () => {
+    expect(loadMarketingConfig({ ...ENV, WHATSAPP_WABA_ID: undefined })).toBeNull();
+    expect(loadMarketingConfig({ ...ENV, WHATSAPP_VERIFY_TOKEN: undefined })).toBeNull();
+  });
+
+  it('turns images off without an app id', () => {
+    expect(loadMarketingConfig({ ...ENV, WHATSAPP_APP_ID: undefined })?.appId).toBeNull();
+  });
+
+  it('reads the limits, and falls back to the defaults for anything but a positive integer', () => {
+    const limits = (rate: string, cap: string) =>
+      loadMarketingConfig({ ...ENV, CAMPAIGN_SEND_RATE_PER_MINUTE: rate, CAMPAIGN_DAILY_CAP: cap });
+    expect(limits('12', '90')).toMatchObject({ sendsPerMinute: 12, dailyCap: 90 });
+    for (const bad of ['0', '-5', '2.5', 'abc', '']) {
+      expect(limits(bad, bad)).toMatchObject({ sendsPerMinute: 30, dailyCap: 200 });
+    }
   });
 });

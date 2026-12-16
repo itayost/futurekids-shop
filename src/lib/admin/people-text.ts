@@ -23,4 +23,10 @@ export const reasonText = ({ reason }: NonNullable<Person['removed']>) => (reaso
 export const removedText = (removed: NonNullable<Person['removed']>, now: Date) =>
   `${reasonText(removed)}, ${formatWhen(removed.at, now, 'never')}`;
 
+/** What someone who was not removed gets. */
+export function getsText({ email, whatsapp }: Pick<Person, 'email' | 'whatsapp'>): string {
+  if (!whatsapp) return 'רק מייל';
+  return email ? 'וואטסאפ ומייל' : 'רק וואטסאפ';
+}
+
 export const cartText = ({ total }: NonNullable<Person['cart']>) => `סל פתוח, ${formatMoney(total)}`;

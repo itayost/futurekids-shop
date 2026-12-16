@@ -19,11 +19,14 @@ async function optOutPhones(phones: string[]): Promise<void> {
   `;
 }
 
+// Known from an order, a reminder, or any time they joined the WhatsApp list.
 async function phonesOfEmail(email: string): Promise<string[]> {
   const rows = await sql`
     SELECT phone FROM orders WHERE LOWER(TRIM(email)) = ${email}
     UNION
     SELECT phone FROM wa_cart_sequences WHERE LOWER(email) = ${email}
+    UNION
+    SELECT phone FROM wa_subscriber_emails WHERE LOWER(email) = ${email}
   `;
   const mobiles = rows.map((row) => normalizeIsraeliMobile(row.phone as string | null));
   return [...new Set(mobiles.flatMap((mobile) => (mobile.ok ? [mobile.e164] : [])))];
@@ -36,6 +39,8 @@ async function emailsOfPhone(phone: string): Promise<string[]> {
     WHERE RIGHT(regexp_replace(phone, '[^0-9]', '', 'g'), ${LOCAL_DIGITS}) = ${phone.slice(-LOCAL_DIGITS)} AND email <> ''
     UNION
     SELECT LOWER(email) FROM wa_cart_sequences WHERE phone = ${phone} AND email <> ''
+    UNION
+    SELECT LOWER(email) FROM wa_subscriber_emails WHERE phone = ${phone} AND email <> ''
   `;
   return rows.map((row) => row.email as string);
 }

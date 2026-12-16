@@ -4,8 +4,8 @@ import { normalizeIsraeliMobile, maskPhone } from './phone';
 import { isOptOutMessage } from './opt-out-text';
 import type { InboundMessage } from './meta-payload';
 
-// Marketing only: support replies still come from this number, and Stage 1
-// has no way to join WhatsApp again.
+// Marketing only: support replies still come from this number. Joining the
+// WhatsApp list again through the club popup clears the opt-out.
 export const OPT_OUT_CONFIRMATION =
   'הסרנו אותך מהרשימה. לא יישלחו אליך יותר הודעות שיווקיות מ-KidCode, לא בוואטסאפ ולא במייל.';
 
@@ -113,9 +113,14 @@ export async function handleInboundMessage(
     throw error;
   }
 
-  await attempt(log, message.wamid, masked, 'sequence cancel', () => deps.cancelSequencesForPhone(phone));
+  let cancelled = 0;
+  await attempt(log, message.wamid, masked, 'sequence cancel', async () => {
+    cancelled = await deps.cancelSequencesForPhone(phone);
+  });
   await unsubscribeEmails(deps, phone, log, message.wamid, masked);
-  if (isNewOptOut) {
+  // A repeated opt-out is confirmed only when it stopped something: reminders
+  // that were asked for again at checkout after the first one.
+  if (isNewOptOut || cancelled > 0) {
     await attempt(log, message.wamid, masked, 'confirmation', () => deps.sendConfirmation(phone));
   }
 

@@ -2,10 +2,11 @@ import { NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
 import { isAdmin, unauthorized } from '@/lib/admin-auth';
 import { describeError } from '@/lib/cart-sequence/redact';
+import { loadWhatsAppConfig } from '@/lib/whatsapp/config';
 import type { SequenceStatus } from '@/lib/cart-sequence/store';
 import type {
-  AdminWhatsappStats,
-  OptOutRow,
+  ReminderStats,
+  RemindersPayload,
   SequenceRow,
   SequenceStepRow,
 } from '@/lib/cart-sequence/admin-types';
@@ -33,14 +34,7 @@ function mapSequence(row: Record<string, unknown>): SequenceRow {
     status: row.status as SequenceStatus,
     steps: mapSteps(row.steps),
     convertedAt: row.converted_at ? iso(row.converted_at) : null,
-  };
-}
-
-function mapOptOut(row: Record<string, unknown>): OptOutRow {
-  return {
-    phone: row.phone as string,
-    reason: row.reason as string,
-    optedOutAt: iso(row.opted_out_at),
+    nextDueAt: row.next_due_at ? iso(row.next_due_at) : null,
   };
 }
 
@@ -50,7 +44,7 @@ function wasRecovered(seq: SequenceRow): boolean {
   return seq.steps.some((s) => s.status === 'sent' && s.sentAt !== null && s.sentAt < convertedAt);
 }
 
-function computeStats(sequences: SequenceRow[]): AdminWhatsappStats {
+function computeStats(sequences: SequenceRow[]): ReminderStats {
   return {
     started: sequences.length,
     sent: sequences.reduce((n, s) => n + s.steps.filter((x) => x.status === 'sent').length, 0),
@@ -58,14 +52,19 @@ function computeStats(sequences: SequenceRow[]): AdminWhatsappStats {
   };
 }
 
-// Read-only view of the last 30 days of WhatsApp cart reminder series, and of
-// the newest opt-outs whenever they happened: an opt-out never expires.
+function currentMode(): RemindersPayload['mode'] {
+  const config = loadWhatsAppConfig();
+  if (!config) return 'off';
+  return config.dryRun ? 'practice' : 'on';
+}
+
+// Read-only view of the last 30 days of WhatsApp cart reminders.
 export async function GET() {
   if (!(await isAdmin())) return unauthorized();
 
   try {
     const sequenceRows = await sql`
-      SELECT s.id, s.created_at, s.first_name, s.phone, s.email, s.status, s.converted_at,
+      SELECT s.id, s.created_at, s.first_name, s.phone, s.email, s.status, s.converted_at, s.next_due_at,
              COALESCE(
                json_agg(json_build_object('step', m.step, 'status', m.status, 'sentAt', m.sent_at)
                         ORDER BY m.step)
@@ -79,16 +78,9 @@ export async function GET() {
       ORDER BY s.created_at DESC
       LIMIT 200
     `;
-    const optOutRows = await sql`
-      SELECT phone, reason, opted_out_at
-      FROM wa_opt_outs
-      ORDER BY opted_out_at DESC
-      LIMIT 500
-    `;
-
     const sequences = sequenceRows.map(mapSequence);
-    const optOuts = optOutRows.map(mapOptOut);
-    return NextResponse.json({ stats: computeStats(sequences), sequences, optOuts });
+    const payload: RemindersPayload = { mode: currentMode(), stats: computeStats(sequences), sequences };
+    return NextResponse.json(payload);
   } catch (error) {
     console.error('Admin WhatsApp list error:', describeError(error));
     return NextResponse.json({ error: 'שגיאה בטעינת נתוני הוואטסאפ' }, { status: 500 });

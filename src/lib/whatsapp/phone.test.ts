@@ -10,6 +10,17 @@ describe('normalizeIsraeliMobile', () => {
     expect(normalizeIsraeliMobile('054-123 4567')).toEqual({ ok: true, e164: '+972541234567' });
   });
 
+  it.each([
+    ['direction marks around it', '\u202a+972 54-123-4567\u202c'],
+    ['a left-to-right mark in front', '\u200e0541234567'],
+    ['isolates and a zero-width space', '\u2066054\u200b1234567\u2069'],
+    ['non-breaking hyphens', '+972 54\u2011123\u20114567'],
+    ['an en dash and a Hebrew maqaf', '054\u2013123\u05be4567'],
+    ['a minus sign and a non-breaking space', '054\u2212123\u00a04567'],
+  ])('reads a number pasted from a chat with %s', (_what, pasted) => {
+    expect(normalizeIsraeliMobile(pasted)).toEqual({ ok: true, e164: '+972541234567' });
+  });
+
   it('passes through an already-normalised number', () => {
     expect(normalizeIsraeliMobile('+972541234567')).toEqual({ ok: true, e164: '+972541234567' });
   });

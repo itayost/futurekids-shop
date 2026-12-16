@@ -21,6 +21,7 @@ export function useLoaded<T>(load: () => Promise<T>) {
   // Counts loads and changes. A load whose number is no longer the last one
   // was read before something changed, so its answer is dropped.
   const latest = useRef(0);
+  const underWay = useRef(0);
 
   const guarded = useCallback(
     async <R,>(work: Promise<R>): Promise<R> => {
@@ -37,7 +38,11 @@ export function useLoaded<T>(load: () => Promise<T>) {
   const reload = useCallback((): Promise<void> => {
     latest.current += 1;
     const mine = latest.current;
-    return guarded(load()).then(
+    underWay.current += 1;
+    const work = guarded(load()).finally(() => {
+      underWay.current -= 1;
+    });
+    return work.then(
       (loaded) => {
         if (mine !== latest.current) return;
         loadedAt.current = Date.now();
@@ -53,13 +58,19 @@ export function useLoaded<T>(load: () => Promise<T>) {
     );
   }, [guarded, load]);
 
+  // For a timer: on a slow line the loads would pile up, each one dropping the
+  // answer of the one before it.
+  const refresh = useCallback(() => {
+    if (underWay.current === 0) void reload();
+  }, [reload]);
+
   useEffect(() => {
     void reload();
-    const refresh = () => {
+    const comeBack = () => {
       if (document.visibilityState === 'visible' && Date.now() - loadedAt.current > STALE_AFTER_MS) void reload();
     };
-    document.addEventListener('visibilitychange', refresh);
-    return () => document.removeEventListener('visibilitychange', refresh);
+    document.addEventListener('visibilitychange', comeBack);
+    return () => document.removeEventListener('visibilitychange', comeBack);
   }, [reload]);
 
   // Shows a saved change at once, then loads again: something may have come
@@ -72,5 +83,5 @@ export function useLoaded<T>(load: () => Promise<T>) {
     [reload]
   );
 
-  return { data, now, loadFailed, reload, guarded, show };
+  return { data, now, loadFailed, reload, refresh, guarded, show };
 }

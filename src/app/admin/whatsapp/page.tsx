@@ -1,145 +1,76 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ChevronRight, MessageCircle } from 'lucide-react';
-import type { SequenceStatus } from '@/lib/cart-sequence/store';
-import type { AdminWhatsappPayload } from '@/lib/cart-sequence/admin-types';
+import { Plus } from 'lucide-react';
+import { SECOND } from '@/components/admin/styles';
+import { useLoaded } from '@/components/admin/useLoaded';
+import { FirstSteps } from '@/components/admin/whatsapp/FirstSteps';
+import { MessageRow } from '@/components/admin/whatsapp/MessageRow';
+import { NextCard } from '@/components/admin/whatsapp/NextCard';
+import { NowList } from '@/components/admin/whatsapp/NowList';
+import { Sheet } from '@/components/admin/whatsapp/Row';
+import { Section } from '@/components/admin/whatsapp/Section';
+import { WhatsappLoadState } from '@/components/admin/whatsapp/WhatsappLoadState';
+import { useWhatsapp } from '@/components/admin/whatsapp/WhatsappProvider';
+import { NEW_MESSAGE_PATH } from '@/lib/admin/path';
+import { groupMessages, nextStep } from '@/lib/admin/whatsapp';
+import { fetchConnection, fetchReminders } from '@/lib/admin/whatsapp-api';
 
-const SEQUENCE_LABELS: Record<SequenceStatus, string> = {
-  active: 'פעיל',
-  converted: 'קנה',
-  opted_out: 'הוסר',
-  cancelled: 'בוטל',
-  expired: 'פג תוקף',
-  done: 'הסתיים',
-  failed: 'נכשל',
-};
+export default function WhatsappPage() {
+  const { state, server, isSetUp, now } = useWhatsapp();
+  const { data: connection } = useLoaded(fetchConnection);
+  const { data: reminders } = useLoaded(fetchReminders);
 
-const STEP_LABELS: Record<string, string> = {
-  sent: 'נשלח',
-  dry_run: 'ניסיון',
-  pending: 'ממתין',
-  failed: 'נכשל',
-};
-
-const REASON_LABELS: Record<string, string> = {
-  reply: 'השיב "הסר"',
-  button: 'כפתור הסרה',
-  'email-unsubscribe': 'הסרה מהמייל',
-};
-
-const CARD = 'bg-white border-4 border-[#545454] rounded-xl p-4 hard-shadow';
-const LOAD_ERROR = 'שגיאה בטעינת נתוני הוואטסאפ';
-
-function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' });
-}
-
-export default function WhatsappAdminPage() {
-  const [data, setData] = useState<AdminWhatsappPayload | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const res = await fetch('/api/admin/whatsapp');
-        if (res.ok) {
-          setData((await res.json()) as AdminWhatsappPayload);
-        } else if (res.status === 401) {
-          setError('יש להתחבר דרך עמוד האדמין');
-        } else {
-          setError(LOAD_ERROR);
-        }
-      } catch {
-        setError(LOAD_ERROR);
-      }
-    };
-    load();
-  }, []);
-
-  const stats = [
-    { label: 'סדרות שהתחילו', value: data?.stats.started ?? 0 },
-    { label: 'הודעות שנשלחו', value: data?.stats.sent ?? 0 },
-    { label: 'קנו אחרי תזכורת', value: data?.stats.recovered ?? 0 },
-  ];
+  const next = state && nextStep(state);
+  const sent = state ? groupMessages(state).sent : [];
 
   return (
-    <div className="bg-gray-100 min-h-screen py-10">
-      <div className="container mx-auto px-6 max-w-4xl">
-        <div className="flex justify-between items-center mb-8">
-          <h1 className="text-3xl font-black flex items-center gap-3">
-            <MessageCircle className="w-8 h-8" />
-            תזכורות וואטסאפ
-          </h1>
-          <Link href="/admin" className="inline-flex items-center gap-1 font-bold text-gray-600 hover:text-[#545454]">
-            <ChevronRight className="w-5 h-5" />
-            חזרה להזמנות
-          </Link>
-        </div>
-
-        {error ? (
-          <p className="text-center text-red-600 font-bold">{error}</p>
-        ) : !data ? (
-          <p className="text-center text-gray-500 font-bold">טוען...</p>
-        ) : (
-          <>
-            <div className="grid grid-cols-3 gap-3 mb-2">
-              {stats.map((stat) => (
-                <div key={stat.label} className={`${CARD} text-center`}>
-                  <p className="text-3xl font-black">{stat.value}</p>
-                  <p className="text-sm font-bold text-gray-600">{stat.label}</p>
-                </div>
-              ))}
-            </div>
-            <p className="text-sm text-gray-500 mb-8">30 הימים האחרונים</p>
-
-            <h2 className="text-xl font-black mb-3">תזכורות וואטסאפ</h2>
-            {data.sequences.length === 0 ? (
-              <p className="text-center text-gray-500 font-bold mb-8">אין תזכורות ב-30 הימים האחרונים</p>
-            ) : (
-              <div className="space-y-3 mb-8">
-                {data.sequences.map((seq) => (
-                  <div key={seq.id} className={CARD}>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-black">{seq.firstName || 'ללא שם'}</span>
-                      <span dir="ltr" className="text-gray-600 font-bold">{seq.phone}</span>
-                      <span dir="ltr" className="text-gray-500 text-sm">{seq.email}</span>
-                      <span className="text-sm font-bold rounded-full px-3 py-0.5 border-2 border-[#545454] bg-amber-50">
-                        {SEQUENCE_LABELS[seq.status] ?? seq.status}
-                      </span>
-                    </div>
-                    <p className="text-sm text-gray-500 mt-1">{formatDateTime(seq.createdAt)}</p>
-                    <div className="flex flex-wrap gap-2 mt-2">
-                      {seq.steps.map((s) => (
-                        <span key={s.step} className="text-xs font-bold rounded-full px-3 py-0.5 border-2 border-[#545454] bg-gray-50">
-                          שלב {s.step}: {STEP_LABELS[s.status] ?? s.status}
-                          {s.sentAt && ` (${formatDateTime(s.sentAt)})`}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
+    <div className="mx-auto grid max-w-[1180px] items-start gap-[18px] px-4 pt-5 md:grid-cols-[minmax(0,1fr)_minmax(0,440px)] md:gap-8 md:px-6 md:pt-7">
+      <div className="flex min-w-0 flex-col gap-[18px] md:gap-6">
+        <WhatsappLoadState />
+        {state && server && next?.kind === 'message' && (
+          <NextCard message={next.message} stage={next.stage} state={state} server={server} />
+        )}
+        {server && next?.kind === 'first' && (
+          <FirstSteps connection={connection} listSize={server.listSize} written={next.written} checking={next.checking} />
+        )}
+        {server?.dryRun && (
+          <Section title="מה זה מצב תרגול?">
+            <p className="leading-normal">
+              אפשר לכתוב, לשלוח לאישור ולעבור על כל השלבים. הלקוחות לא מקבלים כלום. כשמוכנים לשליחה אמיתית, כותבים לאיתי.
+            </p>
+          </Section>
+        )}
+        {state && sent.length > 0 && (
+          <div className={next?.kind === 'quiet' ? '' : 'hidden md:block'}>
+            <Section title="כבר נשלחו">
+              <Sheet>
+                {sent.map((message) => (
+                  <MessageRow key={message.id} message={message} state={state} now={now} />
                 ))}
-              </div>
-            )}
-
-            <h2 className="text-xl font-black mb-3">רשימת הסרה</h2>
-            {data.optOuts.length === 0 ? (
-              <p className="text-center text-gray-500 font-bold">אין הסרות עדיין</p>
-            ) : (
-              <div className="space-y-3">
-                {data.optOuts.map((o) => (
-                  <div key={`${o.phone}-${o.optedOutAt}`} className={`${CARD} flex flex-wrap items-center justify-between gap-3`}>
-                    <span dir="ltr" className="font-black">{o.phone}</span>
-                    <span className="font-bold text-gray-600">{REASON_LABELS[o.reason] ?? o.reason}</span>
-                    <span className="text-sm text-gray-500">{formatDateTime(o.optedOutAt)}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </>
+              </Sheet>
+            </Section>
+          </div>
         )}
       </div>
+      {(state || !isSetUp) && (
+        <div className="flex min-w-0 flex-col gap-[18px] md:gap-6">
+          <NowList
+            state={state}
+            server={server}
+            shown={next?.kind === 'message' ? next.message : null}
+            connection={connection}
+            reminders={reminders}
+            now={now}
+          />
+          {next && next.kind !== 'first' && (
+            <Link href={NEW_MESSAGE_PATH} className={`${SECOND} md:order-first`}>
+              <Plus aria-hidden className="h-5 w-5" />
+              הודעה חדשה
+            </Link>
+          )}
+        </div>
+      )}
     </div>
   );
 }

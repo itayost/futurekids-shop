@@ -3,21 +3,29 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ordersCount } from '@/lib/admin/orders-text';
+import { ORDERS_PATH, WHATSAPP_PATH } from '@/lib/admin/path';
+import { messagesWaiting } from '@/lib/admin/whatsapp-text';
 import { AREAS, areaOf, type Area } from './areas';
+import { useAttention } from './AttentionProvider';
 import { useOrders } from './orders/OrdersProvider';
 
-// The number is for the eye; a screen reader hears what it counts.
-function Waiting({ count, className }: { count: number; className: string }) {
-  if (count === 0) return null;
+interface Mark {
+  shown: string;
+  // What it stands for: a screen reader hears this and not the number.
+  meaning: string;
+  isAlarm?: boolean;
+}
+
+function MenuMark({ mark: { shown, meaning, isAlarm }, className }: { mark: Mark; className: string }) {
   return (
     <>
       <span
         aria-hidden
-        className={`inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-marker-pink-deep px-1.5 text-[13px] font-black text-white ${className}`}
+        className={`inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full px-1.5 text-[13px] font-black text-white ${isAlarm ? 'bg-brick' : 'bg-marker-pink-deep'} ${className}`}
       >
-        {count}
+        {shown}
       </span>
-      <span className="sr-only">{ordersCount(count)} לשליחה</span>
+      <span className="sr-only">{meaning}</span>
     </>
   );
 }
@@ -40,10 +48,20 @@ const PLACES = {
 export function AdminMenu({ place }: { place: keyof typeof PLACES }) {
   const open = areaOf(usePathname());
   const { queue } = useOrders();
+  const { attention } = useAttention();
   const look = PLACES[place];
+
+  const markOf = (href: string): Mark | null => {
+    const ready = queue?.readyCount ?? 0;
+    if (href === ORDERS_PATH && ready > 0) return { shown: String(ready), meaning: `${ordersCount(ready)} לשליחה` };
+    if (href !== WHATSAPP_PATH) return null;
+    if (attention.stopped) return { shown: '!', meaning: 'השליחה נעצרה', isAlarm: true };
+    return attention.waiting > 0 ? { shown: String(attention.waiting), meaning: messagesWaiting(attention.waiting) } : null;
+  };
 
   const item = ({ href, label, icon: Icon }: Area) => {
     const isOpen = href === open.href;
+    const mark = markOf(href);
     return (
       <Link
         key={href}
@@ -53,7 +71,7 @@ export function AdminMenu({ place }: { place: keyof typeof PLACES }) {
       >
         <Icon aria-hidden className={`${look.icon} ${isOpen ? 'text-marker-pink-deep' : ''}`} />
         <span>{label}</span>
-        {href === '/admin' && <Waiting count={queue?.readyCount ?? 0} className={look.badge} />}
+        {mark && <MenuMark mark={mark} className={look.badge} />}
       </Link>
     );
   };

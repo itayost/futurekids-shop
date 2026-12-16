@@ -1,6 +1,10 @@
 /** The label on the unsubscribe quick-reply button of the reminder template. */
 export const OPT_OUT_BUTTON_LABEL = 'הסרה מרשימה';
 
+/** The same request in each grammatical form: every verb with every ending. */
+const each = (verbs: string[], ...endings: string[]): string[] =>
+  verbs.flatMap((verb) => endings.map((ending) => `${verb}${ending}`));
+
 /**
  * Opt-out phrases, matched against the whole normalised message.
  *
@@ -11,6 +15,11 @@ export const OPT_OUT_BUTTON_LABEL = 'הסרה מרשימה';
  * The cost asymmetry runs the other way for near-misses: a false positive
  * loses one marketing recipient, a false negative earns a complaint to Meta.
  * That is why the list covers the plural, feminine and infinitive forms.
+ *
+ * This number is also the support line, so a sentence that may be about an order
+ * ("אל תשלחו", "לא מעוניינת", "תורידו") needs the word that makes it about the
+ * messages or the person. What is left out reaches the owner, who reads the
+ * replies and can remove a number by hand.
  */
 const OPT_OUT_PHRASES = new Set([
   'הסר',
@@ -26,11 +35,14 @@ const OPT_OUT_PHRASES = new Set([
   'ביטול הרשמה',
   'בטל הרשמה',
   'בטלו הרשמה',
-  'תפסיק לשלוח',
-  'תפסיקו לשלוח',
   'stop',
   'unsubscribe',
   'remove',
+  ...each(['תפסיק', 'תפסיקו', 'תפסיקי'], '', ' לשלוח', ' לשלוח הודעות', ' לשלוח לי הודעות'),
+  ...each(['הורד', 'הורידו', 'הורידי', 'תוריד', 'תורידו', 'תורידי', 'להוריד'], ' אותי', ' אותנו'),
+  ...each(['אפשר להסיר', 'אפשר להוריד'], ' אותי', ' אותנו'),
+  ...each(['אל תשלח', 'אל תשלחו', 'אל תשלחי'], ' לי יותר', ' לי הודעות', ' לי יותר הודעות'),
+  ...each(['לא מעוניין', 'לא מעוניינת', 'אני לא מעוניין', 'אני לא מעוניינת'], ' לקבל הודעות'),
 ]);
 
 /** Hebrew geresh and gershayim, plus straight and curly quotes. */
@@ -49,6 +61,9 @@ const INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/
 /** Pictographs and their variation selectors. Digits are deliberately untouched. */
 const EMOJI = /[\p{Extended_Pictographic}\u{1f3fb}-\u{1f3ff}]️?/gu;
 
+/** Opens a message without changing it. A greeting alone stays, and matches nothing. */
+const GREETING = /^(?:(?:היי|הי|שלום)[\s,.!]+)+/;
+
 /** Stripped from either end. They soften the request without changing it. */
 const POLITENESS = /^(?:אנא|בבקשה|נא)\s+|\s+(?:בבקשה|תודה|please)$/g;
 
@@ -61,7 +76,7 @@ const SCOPE =
   /\s+(?:אותי|אותנו|לי|מהרשימה|מרשימה|מהרשימות|מרשימת התפוצה|מהתפוצה|מהדיוור|מהמאגר)$/;
 
 function normalise(text: string): string {
-  let value = text
+  const value = text
     .replace(INVISIBLE, '')
     .replace(EMOJI, ' ')
     .replace(QUOTE_MARKS, '')
@@ -71,21 +86,24 @@ function normalise(text: string): string {
     .trim()
     .toLowerCase();
 
-  // Politeness first: it can sit outside the scope words.
-  value = value.replace(POLITENESS, '').trim();
+  // Politeness before the scope words: it can sit outside them.
+  return value.replace(GREETING, '').replace(POLITENESS, '').trim();
+}
 
-  // Then peel the scope words until nothing more comes off.
-  // "הסר אותי מהרשימה" loses two suffixes and lands on the verb.
+/**
+ * Peels the scope words one at a time and looks at each step: "הסר אותי מהרשימה"
+ * has to lose both to land on the verb, while "תורידו אותי מהרשימה" is a request
+ * only as long as it says "אותי".
+ */
+export function isOptOutMessage(text: string): boolean {
+  if (!text) return false;
+
+  let value = normalise(text);
   let previous = '';
   while (previous !== value) {
+    if (OPT_OUT_PHRASES.has(value)) return true;
     previous = value;
     value = value.replace(SCOPE, '').trim();
   }
-
-  return value.replace(POLITENESS, '').trim();
-}
-
-export function isOptOutMessage(text: string): boolean {
-  if (!text) return false;
-  return OPT_OUT_PHRASES.has(normalise(text));
+  return OPT_OUT_PHRASES.has(value.replace(POLITENESS, '').trim());
 }

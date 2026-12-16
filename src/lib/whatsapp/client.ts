@@ -1,8 +1,7 @@
-import { HubTokenError, type AccessTokenProvider } from './token';
+import { GraphClient, WhatsAppSendError } from './graph';
+import type { AccessTokenProvider } from './token';
 
-const GRAPH_API_VERSION = 'v23.0';
-/** Graph error code for an expired or revoked access token. */
-const INVALID_TOKEN_CODE = 190;
+export { WhatsAppSendError };
 
 export interface TemplateSendInput {
   to: string;
@@ -11,6 +10,8 @@ export interface TemplateSendInput {
   bodyParameters: string[];
   /** Dynamic part appended to the template's URL button (button index 0). */
   urlButtonSuffix?: string;
+  /** Public link to the image shown above the body, for a template with an image header. */
+  headerImageUrl?: string;
 }
 
 export interface TextSendInput {
@@ -25,27 +26,8 @@ export interface WhatsAppClientOptions {
   fetchImpl?: typeof fetch;
 }
 
-interface GraphResponse {
+interface SendResponse {
   messages?: { id: string }[];
-  error?: { code?: number; message?: string };
-}
-
-/** A slow Meta call must not outlive the cron's maxDuration. */
-const SEND_TIMEOUT_MS = 15_000;
-
-/**
- * Thrown for any failed send. `code` is the Graph error code when Meta
- * supplied one, otherwise null. Messages never contain the recipient number
- * or the access token.
- */
-export class WhatsAppSendError extends Error {
-  readonly code: number | null;
-
-  constructor(message: string, code: number | null) {
-    super(message);
-    this.name = 'WhatsAppSendError';
-    this.code = code;
-  }
 }
 
 /**
@@ -58,49 +40,20 @@ export function sanitizeTemplateParameter(value: string): string {
 
 export class WhatsAppClient {
   private readonly phoneNumberId: string;
-  private readonly tokens: AccessTokenProvider;
-  private readonly fetchImpl: typeof fetch;
+  private readonly graph: GraphClient;
 
   constructor(options: WhatsAppClientOptions) {
     this.phoneNumberId = options.phoneNumberId;
-    this.tokens = options.accessToken;
-    this.fetchImpl = options.fetchImpl ?? fetch;
-  }
-
-  /** Only a HubTokenError's message is known to hold no key or address. */
-  private async accessToken(): Promise<string> {
-    try {
-      return await this.tokens.get();
-    } catch (error) {
-      const reason = error instanceof HubTokenError ? error.message : 'token provider failed';
-      throw new WhatsAppSendError(`WhatsApp access token unavailable: ${reason}`, null);
-    }
+    this.graph = new GraphClient({ accessToken: options.accessToken, fetchImpl: options.fetchImpl });
   }
 
   private async post(payload: unknown): Promise<string> {
-    const accessToken = await this.accessToken();
-    const response = await this.fetchImpl(
-      `https://graph.facebook.com/${GRAPH_API_VERSION}/${this.phoneNumberId}/messages`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-      },
-    );
-
-    const body = (await response.json().catch(() => ({}))) as GraphResponse;
-
-    if (!response.ok || body.error) {
-      const code = typeof body.error?.code === 'number' ? body.error.code : null;
-      if (code === INVALID_TOKEN_CODE) this.tokens.invalidate();
-      const detail = body.error?.message ?? `HTTP ${response.status}`;
-      const label = code === null ? '' : ` (${code})`;
-      throw new WhatsAppSendError(`WhatsApp send failed${label}: ${detail}`, code);
-    }
+    const body = await this.graph.request<SendResponse>({
+      action: 'send',
+      method: 'POST',
+      path: `/${this.phoneNumberId}/messages`,
+      json: payload,
+    });
 
     const id = body.messages?.[0]?.id;
     if (!id) throw new WhatsAppSendError('WhatsApp send returned no message id', null);
@@ -115,6 +68,9 @@ export class WhatsAppClient {
     }));
 
     const components = [
+      ...(input.headerImageUrl
+        ? [{ type: 'header', parameters: [{ type: 'image', image: { link: input.headerImageUrl } }] }]
+        : []),
       ...(parameters.length > 0 ? [{ type: 'body', parameters }] : []),
       ...(input.urlButtonSuffix
         ? [

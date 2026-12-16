@@ -4,13 +4,16 @@ const state = vi.hoisted(() => ({
   admin: true,
   members: [] as Record<string, unknown>[],
   optOuts: [] as Record<string, unknown>[],
+  subscribers: [] as Record<string, unknown>[],
   fails: false,
 }));
 
 vi.mock('@/lib/db', () => ({
   sql: async (strings: TemplateStringsArray) => {
     if (state.fails) throw new Error('db down for dana@example.com');
-    return strings.join('?').includes('FROM wa_opt_outs') ? state.optOuts : state.members;
+    const query = strings.join('?');
+    if (query.includes('FROM club_members')) return state.members;
+    return query.includes('FROM wa_opt_outs w') ? state.optOuts : state.subscribers;
   },
 }));
 vi.mock('@/lib/admin-auth', () => ({
@@ -21,7 +24,7 @@ vi.mock('@/lib/admin-auth', () => ({
 import { GET } from './route';
 
 beforeEach(() => {
-  Object.assign(state, { admin: true, members: [], optOuts: [], fails: false });
+  Object.assign(state, { admin: true, members: [], optOuts: [], subscribers: [], fails: false });
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -47,6 +50,8 @@ describe('GET /api/admin/members', () => {
     ];
     state.optOuts = [{ phone: '+972530000958', reason: 'button', opted_out_at: new Date('2026-11-22T10:00:00Z'), name: '', emails: [] }];
 
+    state.subscribers = [{ id: 'wa-1', phone: '+972520000118', name: '', email: 'yoav@example.com', created_at: new Date('2026-12-13T10:00:00Z') }];
+
     const { people } = await (await GET()).json();
     expect(people).toEqual([
       {
@@ -54,10 +59,11 @@ describe('GET /api/admin/members', () => {
         id: 'm1',
         name: 'יואב',
         email: 'yoav@example.com',
-        phone: '0520000118',
+        phone: '+972520000118',
         joinedAt: '2026-12-13T10:00:00.000Z',
         cart: { total: 129, at: '2026-12-14T07:00:00.000Z' },
         ordersCount: 2,
+        whatsapp: true,
         removed: null,
       },
       expect.objectContaining({ key: '+972530000958', removed: { at: '2026-11-22T10:00:00.000Z', reason: 'button' } }),

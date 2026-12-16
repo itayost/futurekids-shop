@@ -202,12 +202,12 @@ export const postgresCartSequenceRepository: CartSequenceRepository = {
   },
 
   /** club_members stores emails lower-cased. */
-  async isEmailUnsubscribed(email) {
+  async isEmailUnsubscribedSince(email, since) {
     const normalized = email.trim().toLowerCase();
     if (!normalized) return false;
     const rows = await sql`
       SELECT 1 FROM club_members
-      WHERE email = ${normalized} AND unsubscribed_at IS NOT NULL
+      WHERE email = ${normalized} AND unsubscribed_at >= ${since}::timestamptz
       LIMIT 1
     `;
     return rows.length > 0;

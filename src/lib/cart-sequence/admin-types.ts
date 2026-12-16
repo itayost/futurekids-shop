@@ -15,22 +15,19 @@ export interface SequenceRow {
   status: SequenceStatus;
   steps: SequenceStepRow[];
   convertedAt: string | null;
+  /** When the next reminder goes out; null once nothing waits. */
+  nextDueAt: string | null;
 }
 
-export interface OptOutRow {
-  phone: string;
-  reason: string;
-  optedOutAt: string;
-}
-
-export interface AdminWhatsappStats {
+export interface ReminderStats {
   started: number;
   sent: number;
   recovered: number;
 }
 
-export interface AdminWhatsappPayload {
-  stats: AdminWhatsappStats;
+export interface RemindersPayload {
+  /** Off: not set up on the site. Practice: every step runs and nobody gets anything. */
+  mode: 'off' | 'practice' | 'on';
+  stats: ReminderStats;
   sequences: SequenceRow[];
-  optOuts: OptOutRow[];
 }

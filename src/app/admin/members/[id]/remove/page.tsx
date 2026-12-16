@@ -42,7 +42,7 @@ function RemoveStep({ person }: { person: Person }) {
         onKeep={() => router.push(personPath(id ?? ''))}
       >
         <p className="leading-normal">
-          לא יישלחו {phone ? 'למספר הזה ולמייל הזה' : 'למייל הזה'} יותר הודעות שיווקיות. עדכונים על הזמנות ימשיכו להגיע.
+          לא יישלחו {[phone && 'למספר הזה', email && 'למייל הזה'].filter(Boolean).join(' ו')} יותר הודעות שיווקיות. עדכונים על הזמנות ימשיכו להגיע.
         </p>
         <p className="font-bold leading-normal text-ink-strong">
           אי אפשר לבטל מכאן.{name && ` הבחירה לחזור היא רק של ${name}.`}

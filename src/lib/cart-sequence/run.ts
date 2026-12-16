@@ -1,5 +1,6 @@
 import { isWhatsAppQuietHours } from '@/lib/quiet-hours';
-import { sanitizeTemplateParameter, WhatsAppSendError, type WhatsAppClient } from '@/lib/whatsapp/client';
+import { WhatsAppSendError, type WhatsAppClient } from '@/lib/whatsapp/client';
+import { firstNameParameter } from '@/lib/whatsapp/first-name';
 import { maskPhone, phoneMatchKeys } from '@/lib/whatsapp/phone';
 import { describeError } from './redact';
 import { EXPIRY_MS, gapBeforeStep, MAX_ATTEMPTS, RETRY_DELAY_MS } from './steps';
@@ -8,14 +9,6 @@ import type { CartSequenceRepository, DueSequence, SequenceStatus } from './stor
 type Logger = Pick<Console, 'info' | 'warn' | 'error'>;
 
 const TEMPLATE_LANGUAGE = 'he';
-/** Meta rejects an empty text parameter. */
-const FALLBACK_FIRST_NAME = 'לקוח/ה';
-/**
- * The name typed at checkout goes into a message from the shop's number, so it
- * must read as a name: letters, combining marks, space, apostrophe, Hebrew
- * geresh and gershayim, and hyphen, up to 20 characters. No links, no digits.
- */
-const PLAIN_FIRST_NAME = /^[\p{L}\p{M}' ׳״-]{1,20}$/u;
 const DRY_RUN_MESSAGE_ID = 'dry-run';
 /** Leaves room inside maxDuration = 60 for the response. */
 const DEFAULT_BUDGET_MS = 40_000;
@@ -35,7 +28,11 @@ export interface RunSummary {
 
 export interface RunDeps {
   repository: CartSequenceRepository;
-  isOptedOut(phone: string): Promise<boolean>;
+  /**
+   * True when the phone opted out at or after `since`. An opt-out from before
+   * the checkout does not count: ticking the reminder box asked for them again.
+   */
+  isOptedOutSince(phone: string, since: Date): Promise<boolean>;
   whatsapp: Pick<WhatsAppClient, 'sendTemplate'>;
   /** Step 1 first, contiguous. */
   templates: string[];
@@ -120,8 +117,8 @@ async function processSequence(ctx: Context, sequence: DueSequence): Promise<voi
   // Independent reads, so they run together; the order below still decides the reason.
   const [paid, optedOut, unsubscribed] = await Promise.all([
     deps.repository.hasPaidOrderSince(sequence.email, phoneMatchKeys(sequence.phone), sequence.createdAt),
-    deps.isOptedOut(sequence.phone),
-    deps.repository.isEmailUnsubscribed(sequence.email),
+    deps.isOptedOutSince(sequence.phone, sequence.createdAt),
+    deps.repository.isEmailUnsubscribedSince(sequence.email, sequence.createdAt),
   ]);
   if (paid) return stop(ctx, id, 'converted', 'paid order found');
   if (optedOut) return stop(ctx, id, 'opted_out', 'opted out');
@@ -227,11 +224,6 @@ async function afterStep(ctx: Context, sequence: DueSequence): Promise<void> {
 async function stop(ctx: Context, id: number, status: SequenceStatus, note: string): Promise<void> {
   ctx.summary.stopped += 1;
   await ctx.deps.repository.finish(id, status, note);
-}
-
-function firstNameParameter(firstName: string): string {
-  const name = sanitizeTemplateParameter(firstName);
-  return PLAIN_FIRST_NAME.test(name) ? name : FALLBACK_FIRST_NAME;
 }
 
 function failureNote(error: unknown): string {

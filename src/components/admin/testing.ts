@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 import type { AdminOrder, OrderStatus } from '@/lib/admin/orders';
 import { readAddress, type Person } from '@/lib/admin/people';
 import type { Coupon } from '@/lib/coupons';
+import type { FakeWhatsapp } from './whatsapp/testing';
 
 // Test helpers only: one order, one person, one coupon, and a stand-in for the
 // admin API that keeps them in memory, so a test sees what the owner would see.
@@ -44,6 +45,7 @@ export function aPerson(id: string, over: Partial<Person> = {}): Person {
     joinedAt: '2026-12-07T09:41:00.000Z',
     cart: null,
     ordersCount: 0,
+    whatsapp: false,
     removed: null,
     ...over,
   };
@@ -64,18 +66,24 @@ export function aCoupon(code: string, over: Partial<Coupon> = {}): Coupon {
   };
 }
 
-interface Call {
+export interface Call {
   method: string;
   path: string;
+  // The fields of a form, or the JSON.
   body: Record<string, unknown>;
 }
 
-const answer = (status: number, body: unknown = {}) =>
+export const answer = (status: number, body: unknown = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+const readBody = (body: RequestInit['body']): Call['body'] => {
+  if (body instanceof FormData) return Object.fromEntries(body);
+  return body ? JSON.parse(String(body)) : {};
+};
 
 export function fakeAdminServer(
   initial: AdminOrder[] = [],
-  { people = [], coupons = [] }: { people?: Person[]; coupons?: Coupon[] } = {}
+  { people = [], coupons = [], whatsapp }: { people?: Person[]; coupons?: Coupon[]; whatsapp?: FakeWhatsapp } = {}
 ) {
   const server = {
     orders: initial,
@@ -125,7 +133,7 @@ export function fakeAdminServer(
     const isKnown = server.people.some((person) => person[kind] === value);
     const blocked = aPerson(value, { id: null, name: '', email: null, phone: null, joinedAt: null, [kind]: value, removed });
     server.people = isKnown
-      ? server.people.map((person) => (person[kind] === value ? { ...person, cart: null, removed } : person))
+      ? server.people.map((person) => (person[kind] === value ? { ...person, cart: null, whatsapp: false, removed } : person))
       : [blocked, ...server.people];
     return answer(200, { removed: true });
   };
@@ -164,6 +172,9 @@ export function fakeAdminServer(
     }
     if (call.path === '/api/admin/auth') return auth(call);
     if (!server.signedIn) return answer(401);
+    if (call.path.startsWith('/api/admin/whatsapp/')) {
+      return whatsapp?.handle(call, url) ?? answer(200, { waiting: 0, stopped: false });
+    }
     if (call.path === '/api/admin/orders/export') return exportFile(call.body);
     if (call.path === '/api/coupons') return changeCoupons(call, url.searchParams.get('id'));
     if (call.path === '/api/admin/members') return answer(200, { people: server.people });
@@ -181,7 +192,7 @@ export function fakeAdminServer(
     const call: Call = {
       method: init.method ?? 'GET',
       path: url.pathname,
-      body: init.body ? JSON.parse(String(init.body)) : {},
+      body: readBody(init.body),
     };
     server.calls.push(call);
     const response = handle(call, url);

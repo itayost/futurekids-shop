@@ -1,5 +1,12 @@
 import { sql } from '@/lib/db';
-import { mergePeople, type MemberRow, type OptOutRow, type Person, type RemovalReason } from '@/lib/admin/people';
+import {
+  mergePeople,
+  type MemberRow,
+  type OptOutRow,
+  type Person,
+  type RemovalReason,
+  type SubscriberRow,
+} from '@/lib/admin/people';
 
 type Row = Record<string, unknown>;
 
@@ -33,6 +40,9 @@ const loadOptOuts = () => sql`
   WITH known AS (
     SELECT phone, LOWER(email) AS email, first_name AS name, created_at FROM wa_cart_sequences
     UNION ALL
+    SELECT e.phone, e.email, s.first_name, e.created_at
+    FROM wa_subscriber_emails e JOIN wa_subscribers s ON s.phone = e.phone
+    UNION ALL
     SELECT '+972' || RIGHT(regexp_replace(phone, '[^0-9]', '', 'g'), 9), LOWER(TRIM(email)),
            TRIM(CONCAT_WS(' ', first_name, last_name)), created_at
     FROM orders
@@ -43,6 +53,17 @@ const loadOptOuts = () => sql`
   FROM wa_opt_outs w
   LEFT JOIN known k ON k.phone = w.phone
   GROUP BY w.phone, w.reason, w.opted_out_at
+`;
+
+// Everyone a new message would reach: the same people as countSubscribers. The
+// id goes into an address, so it is made of the moment they joined and not of
+// the number.
+const loadSubscribers = () => sql`
+  SELECT 'wa-' || TO_CHAR(s.created_at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISSUS') AS id,
+         s.phone, LOWER(s.email) AS email, s.first_name AS name, s.created_at
+  FROM wa_subscribers s
+  WHERE NOT EXISTS (SELECT 1 FROM wa_opt_outs o WHERE o.phone = s.phone)
+  ORDER BY s.consented_at DESC
 `;
 
 const toMember = (row: Row): MemberRow => ({
@@ -65,7 +86,15 @@ const toOptOut = (row: Row): OptOutRow => ({
   emails: row.emails as string[],
 });
 
+const toSubscriber = (row: Row): SubscriberRow => ({
+  id: row.id as string,
+  phone: row.phone as string,
+  email: row.email as string,
+  name: row.name as string,
+  created_at: iso(row.created_at),
+});
+
 export async function loadPeople(): Promise<Person[]> {
-  const [members, optOuts] = await Promise.all([loadMembers(), loadOptOuts()]);
-  return mergePeople(members.map(toMember), optOuts.map(toOptOut));
+  const [members, optOuts, subscribers] = await Promise.all([loadMembers(), loadOptOuts(), loadSubscribers()]);
+  return mergePeople(members.map(toMember), optOuts.map(toOptOut), subscribers.map(toSubscriber));
 }

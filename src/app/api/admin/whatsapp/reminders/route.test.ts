@@ -6,7 +6,6 @@ const state = vi.hoisted(() => ({
   fail: false,
   statements: [] as string[],
   sequences: [] as Record<string, unknown>[],
-  optOuts: [] as Record<string, unknown>[],
 }));
 
 vi.mock('@/lib/admin-auth', () => ({
@@ -19,12 +18,18 @@ vi.mock('@/lib/db', () => ({
     state.statements.push(text);
     if (state.fail) throw new Error('connection refused');
     if (text.includes('FROM wa_cart_sequences s')) return state.sequences;
-    if (text.includes('FROM wa_opt_outs')) return state.optOuts;
     return [];
   },
 }));
 
 import { GET } from './route';
+
+const WEBHOOK = {
+  WHATSAPP_PHONE_NUMBER_ID: '555',
+  WHATSAPP_APP_SECRET: 'app-secret',
+  WHATSAPP_VERIFY_TOKEN: 'verify',
+  WHATSAPP_ACCESS_TOKEN: 'static-token-secret',
+};
 
 function seqRow(id: string, status: string, convertedAt: string | null, steps: unknown[]) {
   return {
@@ -42,15 +47,18 @@ const sent = (step: number, sentAt: string) => ({ step, status: 'sent', sentAt }
 const dry = (step: number, sentAt: string) => ({ step, status: 'dry_run', sentAt });
 
 beforeEach(() => {
+  for (const key of Object.keys(process.env).filter((k) => k.startsWith('WHATSAPP_'))) vi.stubEnv(key, '');
   state.admin = true;
   state.fail = false;
   state.statements = [];
   state.sequences = [];
-  state.optOuts = [];
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
-describe('GET /api/admin/whatsapp', () => {
+describe('GET /api/admin/whatsapp/reminders', () => {
   it('returns 401 and runs no SQL when not admin', async () => {
     state.admin = false;
     const res = await GET();
@@ -73,9 +81,6 @@ describe('GET /api/admin/whatsapp', () => {
     state.sequences = [
       seqRow('7', 'active', null, [sent(1, '2026-12-01T11:00:00.000Z'), dry(2, '2026-12-01T12:00:00.000Z')]),
     ];
-    state.optOuts = [
-      { phone: '+972501234567', reason: 'reply', opted_out_at: new Date('2026-12-02T08:00:00.000Z') },
-    ];
     const body = await (await GET()).json();
     const row = body.sequences[0];
     expect(row.id).toBe(7);
@@ -84,21 +89,29 @@ describe('GET /api/admin/whatsapp', () => {
     expect(row.firstName).toBe('דנה');
     expect(row.steps.map((s: { step: number }) => s.step)).toEqual([1, 2]);
     expect(row.steps[1]).toEqual({ step: 2, status: 'dry_run', sentAt: '2026-12-01T12:00:00.000Z' });
-    expect(body.optOuts).toEqual([
-      { phone: '+972501234567', reason: 'reply', optedOutAt: '2026-12-02T08:00:00.000Z' },
-    ]);
+    expect(row.nextDueAt).toBeNull();
   });
 
-  it('lists the newest 500 opt-outs with no time window, and keeps 30 days of series', async () => {
+  it('says when a waiting reminder goes out', async () => {
+    state.sequences = [{ ...seqRow('8', 'active', null, []), next_due_at: new Date('2026-12-01T10:15:00.000Z') }];
+    const { sequences } = await (await GET()).json();
+    expect(sequences[0].nextDueAt).toBe('2026-12-01T10:15:00.000Z');
+  });
+
+  it('keeps to the last 30 days', async () => {
     await GET();
-    const optOuts = state.statements.find((text) => text.includes('FROM wa_opt_outs'));
-    const sequences = state.statements.find((text) => text.includes('FROM wa_cart_sequences s'));
-    expect(optOuts).toBeDefined();
-    expect(optOuts).not.toContain('interval');
-    expect(optOuts).not.toContain('WHERE');
-    expect(optOuts).toContain('ORDER BY opted_out_at DESC');
-    expect(optOuts).toContain('LIMIT 500');
-    expect(sequences).toContain("s.created_at >= NOW() - interval '30 days'");
+    expect(state.statements).toHaveLength(1);
+    expect(state.statements[0]).toContain("s.created_at >= NOW() - interval '30 days'");
+  });
+
+  it.each([
+    ['off', {}],
+    ['off', { ...WEBHOOK, WHATSAPP_CART_TEMPLATE_STEP1: '' }],
+    ['practice', { ...WEBHOOK, WHATSAPP_CART_TEMPLATE_STEP1: 'cart_1' }],
+    ['on', { ...WEBHOOK, WHATSAPP_CART_TEMPLATE_STEP1: 'cart_1', WHATSAPP_DRY_RUN: 'false' }],
+  ])('says whether reminders go out: %s', async (mode, env) => {
+    for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
+    expect((await (await GET()).json()).mode).toBe(mode);
   });
 
   it('returns a Hebrew 500 and logs no phone or email on DB failure', async () => {

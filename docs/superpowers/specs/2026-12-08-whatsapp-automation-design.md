@@ -37,7 +37,8 @@ Success looks like this:
 3. An admin area where the client writes a message, submits it to Meta, waits
    for approval, and sends it as a campaign to the WhatsApp list.
 4. One do-not-message list that both features honour, fed by "הסר" replies and
-   by an unsubscribe button on every template.
+   until 16.12.2026 also by an unsubscribe button. Since then no template has one:
+   each says "להסרה השיבו "הסר"" in its footer.
 
 ## Non-goals
 
@@ -170,7 +171,12 @@ Phones are stored in E.164 (`+9725XXXXXXXX`).
 - `orders.wa_reminder_consent boolean not null default false`
 - `wa_subscribers`: phone (key), first name, email, source (`popup`), the
   consent text shown, consented time, created and updated times.
-- `wa_opt_outs`: phone (key), reason, the raw message, opted-out time.
+- `wa_subscriber_emails`: phone and email (together the key). `wa_subscribers`
+  keeps the latest email only; this keeps every email a number joined with, so
+  that a refusal reaches all of them (14.12.2026).
+- `wa_opt_outs`: phone (key), reason, the raw message, opted-out time. The
+  reason says how the person left; `admin` is a removal by the owner
+  (14.12.2026).
 - `wa_inbound_messages`: WhatsApp message id (key), phone, body, type, received
   time. The key stops Meta's repeated deliveries being handled twice.
 - `wa_cart_sequences`: id, order id (plain text, no foreign key, because the
@@ -208,7 +214,8 @@ cron. A send that went out but whose recording failed is not retried (the refere
 `run.ts` lesson: an unknown outcome is treated as sent).
 
 Templates: one per step, Hebrew, MARKETING, body parameter the first name, a URL
-button to the restore link, and a "הסרה מרשימה" quick reply. The step 1 template
+button to the restore link, and the footer "להסרה השיבו "הסר"" (until 16.12.2026
+a "הסרה מרשימה" quick reply instead). The step 1 template
 is required; steps 2 and 3 are optional, and a missing one ends the sequence.
 Since 13.12.2026 only step 1 is used: `WHATSAPP_CART_TEMPLATE_STEP2` and `_STEP3`
 stay unset. The code for the later steps remains.
@@ -226,7 +233,9 @@ button and not part of the text. The first line ends with a smiling-face emoji
 >
 > להשלמת ההזמנה בכל רגע שנוח לך, לוחצים על הכפתור:
 
-URL button: "להשלמת ההזמנה". Quick reply: "הסרה מרשימה".
+URL button: "להשלמת ההזמנה". Footer: "להסרה השיבו "הסר"". The quick reply "הסרה
+מרשימה" was taken off on 16.12.2026 at the shop's request; the edited template
+went back to Meta for review the same day, under the same name.
 
 The message invites a reply, so the shop answers replies from the WhatsApp Business app.
 
@@ -264,18 +273,33 @@ back to back.
 - A whole-message opt-out phrase ("הסר", "הסירו", "stop" and the rest of
   the reference project's list in `src/lib/inbound/opt-out.ts`, after stripping invisible
   direction marks, emoji and polite words), or a tap on the "הסרה מרשימה"
-  button, adds the phone to `wa_opt_outs`, stops its active sequence, and sends
+  button (on no template since 16.12.2026; still honoured), adds the phone to `wa_opt_outs`, stops its active sequence, and sends
   a short Hebrew confirmation as free text (allowed, because the customer has
   just written): "הסרנו אותך מהרשימה. לא יישלחו אליך יותר הודעות שיווקיות
   מ-KidCode, לא בוואטסאפ ולא במייל."
-- Delivery and read statuses are ignored at launch.
+- The phrase list also covers full sentences ("תורידו אותי מהרשימה", "אל תשלחו לי
+  יותר הודעות", "לא מעוניינת לקבל הודעות"), still as a whole message. The number
+  is also the support line, so a text that may be about an order ("אל תשלחו", "לא
+  מעוניינת") removes nobody: the owner reads it and removes the number herself
+  (14.12.2026).
+- Delivery and read statuses are ignored. Failed statuses are read (14.12.2026):
+  some refusals, including the per-person marketing limit (131049), arrive only
+  as a failed status after Meta accepted the message, and without reading them
+  the campaign page would say "sent" for messages that never arrived.
+- An account problem can be reported this way too, minutes after Meta accepted
+  the message. The campaign pauses with the reason, also when it has already
+  finished, and the person goes back in its queue, so "המשך" reaches them. When
+  another campaign of the same message is open, or after 3 attempts, the person
+  is marked failed instead (14.12.2026).
 
-**One refusal covers both channels.** A WhatsApp opt-out also unsubscribes the
-email found for that phone (on `wa_subscribers` or the cart sequence) from the
-club, by setting `club_members.unsubscribed_at`. An email unsubscribe
-(`src/app/api/club/unsubscribe/route.ts`) adds every phone known for that email
-to `wa_opt_outs`. The law lets a person refuse a sender's advertising, not one
-channel of it, and the reference project does the same.
+**One refusal covers both channels.** A WhatsApp opt-out also unsubscribes
+every email known for that phone (on `wa_subscriber_emails` or the cart
+sequence) from the club, by setting `club_members.unsubscribed_at`. An email
+unsubscribe (`src/app/api/club/unsubscribe/route.ts`) adds every phone known for
+that email to `wa_opt_outs`. The law lets a person refuse a sender's advertising,
+not one channel of it, and the reference project does the same. A removal by the
+owner does the same to both channels, without a confirmation message
+(14.12.2026).
 
 ### Campaigns
 
@@ -287,30 +311,49 @@ Copied from the reference project's project (`src/lib/templates/*`, `src/lib/cam
   pending, rejected with the reason). Opening the page refreshes pending
   statuses from Meta.
 - **The editor**: her own title, an optional image, the text with a "הוסף שם
-  פרטי" chip, an optional link button, and the "הסרה מרשימה" button on by default.
+  פרטי" chip and an optional link button. Marketing messages carry no
+  opt-out button: the footer asks for a "הסר" reply instead (16.12.2026).
   A live WhatsApp-style preview sits beside the form. Meta's rules are checked as
   she types. Submitting creates the template on Meta.
+- **The footer** is the same on every message and cannot be edited: "להסרה
+  השיבו "הסר"". It says how to stop; WhatsApp already shows the shop's name
+  above the message. The preview shows it (16.12.2026).
 - **Images** upload to Vercel Blob for the send-time URL, and through Meta's
   resumable upload API (which needs the app id) for the template example.
 - **Sending**: one audience at launch, every `wa_subscribers` row not on the
   do-not-message list. The confirmation shows the exact count that will be
   queued and asks her to type it. Sends are paced at 30 a minute by a
   per-minute cron (`/api/cron/wa-drain-campaigns`), held during quiet hours.
-  Each recipient is sent once (the `(campaign, phone)` key). A daily cap
+  Each recipient is sent once (the `(campaign, phone)` key), and a message
+  never goes twice to the same number even in a later campaign: sending the same
+  message again reaches only people who joined since, or whose earlier copy
+  failed (14.12.2026). An unknown outcome (for example a timeout, when nobody
+  knows whether Meta accepted the message) is never retried: the person is
+  marked "לא ידוע" and skipped for good (14.12.2026). An account problem (for
+  example no payment method on the WhatsApp account) pauses the campaign at the
+  first refusal instead of failing everyone, and "המשך" continues with everyone
+  who is left, that person included (14.12.2026). The page has a pause button, and a test send of an
+  approved message to one number already on the list, so she sees it on her
+  phone before everyone does (14.12.2026). A daily cap
   (`CAMPAIGN_DAILY_CAP`) holds the rest for the next day, set from the
   account's Meta messaging limit as read in stage 1.
 
 ### Admin (under `/admin`, guarded by `isAdmin()` from `src/lib/admin-auth.ts`)
 
-New pages, linked from the admin header next to the members and coupons links:
+New pages. The admin header has one "וואטסאפ" link next to the members and
+coupons links, with four tabs inside it, instead of a header link for each
+page (14.12.2026):
 
 - **WhatsApp carts**: each sequence, which steps went out, and whether the
   person bought afterwards. A purchase counts as recovered only if a step was
   sent before it.
 - **Messages**: the list and the editor described above.
-- **Campaigns**: send, progress (queued, sent, failed), history.
+- **Campaigns**: send, progress (queued, sent, failed, unknown, skipped), pause and resume, history.
 - **WhatsApp list**: subscribers from the popup, with the consent time.
-- **Do-not-message list**: everyone who opted out, with how and when.
+- **Do-not-message list**: everyone who opted out, with how and when. It is part of the reminders tab (`תזכורות`), not a tab of its own.
+- **Removing a number**: a form above that list and on the WhatsApp list tab, for
+  a person who asked in words the webhook does not act on. It works for a number
+  that is on no list, and it cannot be undone from the admin (14.12.2026).
 
 ### The existing email reminders
 
@@ -413,6 +456,11 @@ phone in any log line.
 - The restore link, and templates that use it as a button.
 - The email overlap rules above.
 - A popup sign-up with a phone clears an earlier WhatsApp opt-out.
+- A checkout with the reminder box ticked is fresh consent for that order's
+  reminders: an opt-out or email unsubscribe from before the checkout does not
+  stop them, one after it does. It does not bring the person back to campaigns
+  or to email. A repeated "הסר" that stops such reminders is confirmed
+  (15.12.2026).
 - `WHATSAPP_*` environment names, as in the reference project, not the `META_*` names another project uses.
 - Crons in `vercel.json` like the existing one, not Vercel Schedules, to keep
   one mechanism in the project.

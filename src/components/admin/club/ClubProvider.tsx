@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import type { PeopleFilter, Person } from '@/lib/admin/people';
 import { fetchPeople, removeAddress } from '@/lib/admin/people-api';
 import { useLoaded } from '../useLoaded';
@@ -37,7 +38,9 @@ export function useClub(): ClubContextValue {
 
 export function ClubProvider({ children }: { children: React.ReactNode }) {
   const { data: people, now, loadFailed, reload, guarded } = useLoaded(fetchPeople);
-  const [view, setView] = useState<ClubView>({ query: '', filter: 'all' });
+  // The WhatsApp screens lead to their own list.
+  const opensOnWhatsapp = useSearchParams().get('show') === 'whatsapp';
+  const [view, setView] = useState<ClubView>({ query: '', filter: opensOnWhatsapp ? 'whatsapp' : 'all' });
   const [notice, setNotice] = useState<string | null>(null);
 
   const remove = useCallback(

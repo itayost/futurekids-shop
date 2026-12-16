@@ -17,7 +17,7 @@ import RemovePage from './[id]/remove/page';
 
 function Screens() {
   const path = usePath();
-  if (path === '/admin/members') return <ClubPage />;
+  if (path.split('?')[0] === '/admin/members') return <ClubPage />;
   if (path === '/admin/members/block') return <BlockPage />;
   return path.endsWith('/remove') ? <RemovePage /> : <PersonPage />;
 }
@@ -35,7 +35,7 @@ const open = (people: Person[], { path = '/admin/members', orders = [] as AdminO
   return server;
 };
 
-const dana = aPerson('dana', { phone: '050-000-0034' });
+const dana = aPerson('dana', { phone: '+972500000034', whatsapp: true });
 const yoav = aPerson('yoav', { name: 'יואב לוי', cart: { total: 129, at: '2026-12-02T10:00:00.000Z' }, ordersCount: 2 });
 const reader = aPerson('reader', { name: '' });
 const tamar = aPerson('tamar', { name: 'תמר', removed: { at: '2025-12-06T10:00:00.000Z', reason: null } });
@@ -70,7 +70,8 @@ describe('the club list', () => {
     expect(rows()).toHaveLength(4);
     expect(rows()[0]).toContain('dana@example.com');
     expect(rows()[1]).toContain('סל פתוח, 129 ₪');
-    expect(rows()[1]).toContain('2 הזמנות');
+    expect(rows()[0]).toContain('וואטסאפ ומייל');
+    expect(rows()[1]).toContain('רק מייל, 2 הזמנות');
     expect(rows()[2]).toContain('ללא שם');
     expect(rows()[3]).toContain('הוסרו מהמייל');
     const [first] = within(await loaded()).getAllByRole('link');
@@ -89,6 +90,24 @@ describe('the club list', () => {
     expect(rows()[1]).toContain('השיבו "הסר" בוואטסאפ');
     expect(rows()[1]).toContain('053-000-0958');
     expect(within(await loaded()).queryByRole('link')).toBeNull();
+  });
+
+  it('shows who gets WhatsApp messages', async () => {
+    const omer = aPerson('wa-20261214', { name: 'עומר', email: null, phone: '+972500000088', whatsapp: true });
+    open([...EVERYONE, omer]);
+    await loaded();
+    expect(screen.getByRole('button', { name: /וואטסאפ/, pressed: false }).textContent).toContain('2');
+    press(/וואטסאפ/);
+    expect(rows()).toHaveLength(2);
+    expect(rows()[1]).toContain('050-000-0088');
+    expect(rows()[1]).toContain('רק וואטסאפ');
+  });
+
+  it('opens on the WhatsApp list when the WhatsApp screens lead to it', async () => {
+    open(EVERYONE, { path: '/admin/members?show=whatsapp' });
+    await loaded();
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /וואטסאפ/, pressed: true })).toBeTruthy();
   });
 
   it('shows 50 at a time', async () => {
@@ -110,6 +129,7 @@ describe('the club list', () => {
     const text = await createObjectURL.mock.calls[0][0].text();
     expect(text).toContain('dana@example.com,דנה כהן');
     expect(text).toContain('tamar@example.com');
+    expect(text).toContain(',050-000-0034');
     expect(text).not.toContain('עידן');
   });
 
@@ -118,6 +138,11 @@ describe('the club list', () => {
     await loaded();
     press(/סל פתוח/);
     expect(screen.getByText('אין כרגע סלים פתוחים.')).toBeTruthy();
+    cleanup();
+    open([yoav]);
+    await loaded();
+    press(/וואטסאפ/);
+    expect(screen.getByText(/עוד אף אחד לא הצטרף לוואטסאפ/)).toBeTruthy();
   });
 
   it('offers another try when the club did not load', async () => {
@@ -230,6 +255,26 @@ describe('one person', () => {
     expect(orders.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/admin/orders/order-1']);
     expect(orders.getByText(/שולמה, מחכה לשליחה/)).toBeTruthy();
     expect(screen.getByRole('link', { name: /להסיר מכל הדיוור/ }).getAttribute('href')).toBe('/admin/members/dana/remove');
+  });
+
+  it('gets email, or WhatsApp, or both', async () => {
+    const omer = aPerson('wa-1', { name: 'עומר', email: null, phone: '+972500000088', whatsapp: true });
+    open([dana, yoav, omer], { path: '/admin/members/dana' });
+    expect(await screen.findByText('וואטסאפ ומייל')).toBeTruthy();
+    go('/admin/members/yoav');
+    expect(screen.getByText('רק מייל')).toBeTruthy();
+    go('/admin/members/wa-1');
+    expect(screen.getByText('רק וואטסאפ')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'הזמנות' })).toBeNull();
+  });
+
+  it('is removed by the number when there is no email', async () => {
+    const omer = aPerson('wa-1', { name: 'עומר', email: null, phone: '+972500000088', whatsapp: true });
+    const server = open([omer], { path: '/admin/members/wa-1/remove' });
+    expect(await screen.findByText(/לא יישלחו למספר הזה יותר הודעות/)).toBeTruthy();
+    press('להסיר את עומר');
+    await screen.findByText('לא יישלח יותר דיוור אל עומר');
+    expect(server.changes()[0].body).toEqual({ address: '+972500000088' });
   });
 
   it('is removed after a second step, with the list showing it', async () => {

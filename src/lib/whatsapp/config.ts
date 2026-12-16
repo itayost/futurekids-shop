@@ -99,3 +99,36 @@ export function loadWhatsAppConfig(env: Env = process.env): WhatsAppConfig | nul
 
   return { ...webhook, cartTemplates };
 }
+
+/** What marketing campaigns need: the webhook's settings (so opt-outs can arrive) plus the account and limits. */
+export interface MarketingConfig extends WebhookConfig {
+  wabaId: string;
+  /** Null turns image headers off. */
+  appId: string | null;
+  sendsPerMinute: number;
+  dailyCap: number;
+}
+
+const DEFAULT_SENDS_PER_MINUTE = 30;
+const DEFAULT_DAILY_CAP = 200;
+
+function positiveInteger(value: string | null, fallback: number): number {
+  if (value === null || !/^\d+$/.test(value)) return fallback;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+/** Null where the webhook is not configured, or the WhatsApp business account id is missing. */
+export function loadMarketingConfig(env: Env = process.env): MarketingConfig | null {
+  const webhook = loadWebhookConfig(env);
+  const wabaId = read(env, 'WHATSAPP_WABA_ID');
+  if (!webhook || !wabaId) return null;
+
+  return {
+    ...webhook,
+    wabaId,
+    appId: read(env, 'WHATSAPP_APP_ID'),
+    sendsPerMinute: positiveInteger(read(env, 'CAMPAIGN_SEND_RATE_PER_MINUTE'), DEFAULT_SENDS_PER_MINUTE),
+    dailyCap: positiveInteger(read(env, 'CAMPAIGN_DAILY_CAP'), DEFAULT_DAILY_CAP),
+  };
+}

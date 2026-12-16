@@ -7,6 +7,10 @@
     {
       "path": "/api/cron/wa-cart-sequences",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/cron/wa-drain-campaigns",
+      "schedule": "* * * * *"
     }
   ]
 }
