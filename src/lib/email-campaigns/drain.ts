@@ -3,7 +3,7 @@ import { isQuietHours } from '@/lib/quiet-hours';
 import { PAUSE_NOTE, UNKNOWN_NOTE, type ClaimedEmail } from './campaigns';
 import { campaignUnsubscribeUrl, clickUrl } from './links';
 import { renderCampaignEmail } from './render';
-import type { BatchResult, OutgoingEmail } from './resend-batch';
+import { REQUEST_TIMEOUT_MS, type BatchResult, type OutgoingEmail } from './resend-batch';
 
 type Campaigns = typeof import('./campaigns');
 
@@ -39,17 +39,24 @@ export interface EmailDrainDeps {
   batchSize: number;
   /** False while a real send cannot go (see isSenderReady): real sends wait, dry runs go on. */
   senderReady: boolean;
-  /** The clock: quiet hours and the run's deadline. */
+  /** The clock: quiet hours and the last moment a call to Resend may start. */
   now?: () => Date;
   newKey?: () => string;
   logger?: Pick<Console, 'info' | 'warn' | 'error'>;
 }
 
+/** The cron route's maxDuration: the platform stops the function this long after it began. */
+export const FUNCTION_LIMIT_MS = 60_000;
+
+/** Room kept after the last call to Resend for the writes that record its answer and close the run. */
+export const WRITE_MARGIN_MS = 5_000;
+
 /**
- * One by one stops this long after the run began: the cron route's ceiling is 60
- * seconds and one single may take a 20-second try, so the rest go back to the queue in time.
+ * No call to Resend (first try or retry, batch or single) starts later than this after
+ * the run began: it may take the whole fetch timeout, and the writes after it must still
+ * end inside the function's limit. 60 - 20 - 5 = 35 seconds.
  */
-export const RUN_BUDGET_MS = 40_000;
+export const LAST_SEND_START_MS = FUNCTION_LIMIT_MS - REQUEST_TIMEOUT_MS - WRITE_MARGIN_MS;
 
 /** Notes written on people who go back to the queue. No addresses. */
 const REQUEUE_NOTE = {
@@ -93,8 +100,8 @@ interface Context {
   summary: EmailDrainSummary;
   key: string;
   now: () => Date;
-  /** Epoch ms after which no new single is tried. */
-  deadline: number;
+  /** Epoch ms of the last moment a call to Resend may start (LAST_SEND_START_MS after the run began). */
+  lastSendStart: number;
 }
 
 function toOutgoing(row: ClaimedEmail): OutgoingEmail {
@@ -130,7 +137,7 @@ export async function drainEmailCampaigns(deps: EmailDrainDeps): Promise<EmailDr
     summary,
     key: (deps.newKey ?? (() => crypto.randomUUID()))(),
     now,
-    deadline: startedAt.getTime() + RUN_BUDGET_MS,
+    lastSendStart: startedAt.getTime() + LAST_SEND_START_MS,
   };
   try {
     await deps.store.expireStuck();
@@ -167,10 +174,16 @@ async function handle(ctx: Context, rows: ClaimedEmail[]): Promise<void> {
     return;
   }
 
+  if (!canStartSend(ctx)) {
+    summary.stopped = 'deadline';
+    return requeueRest(ctx, rows, REQUEUE_NOTE.deadline);
+  }
   const emails = rows.map(toOutgoing);
   const first = await deps.send(emails, ctx.key);
   if (first.kind === 'invalid') return sendOneByOne(ctx, rows, emails);
   if (first.kind === 'unknown') {
+    // Too late for a retry: the batch stays unknown, as when the retry also fails.
+    if (!canStartSend(ctx)) return recordUnknown(ctx, rows);
     // Same key: if the first call went through, Resend answers with the first result.
     const second = await deps.send(emails, ctx.key);
     if (second.kind === 'sent') return recordSent(ctx, rows, second.ids);
@@ -203,29 +216,36 @@ async function halt(ctx: Context, rows: ClaimedEmail[], result: BatchResult): Pr
   ctx.summary.stopped = reason.stop;
 }
 
-const isPastDeadline = (ctx: Context): boolean => ctx.now().getTime() >= ctx.deadline;
+/** True while a call to Resend that takes the whole fetch timeout still leaves room for the writes after it. */
+const canStartSend = (ctx: Context): boolean => ctx.now().getTime() <= ctx.lastSendStart;
 
 /** The people not tried in this run go back to the queue; Resend sent them nothing. */
 async function requeueRest(ctx: Context, rest: ClaimedEmail[], note: string): Promise<void> {
   if (rest.length > 0) await ctx.deps.store.requeue(rest, note);
 }
 
-/** One email; after an unknown answer, asked once more with the same key while there is time. */
+/**
+ * One email; after an unknown answer, asked once more with the same key while a call may
+ * still start. The first try may have gone out, so only a sent retry settles it: any other
+ * answer keeps the first try's unknown, and the person is never queued again.
+ */
 async function sendSingle(ctx: Context, email: OutgoingEmail, key: string): Promise<BatchResult> {
   const first = await ctx.deps.send([email], key);
-  if (first.kind !== 'unknown' || isPastDeadline(ctx)) return first;
-  return ctx.deps.send([email], key);
+  if (first.kind !== 'unknown' || !canStartSend(ctx)) return first;
+  const retry = await ctx.deps.send([email], key);
+  return retry.kind === 'sent' ? retry : first;
 }
 
 /**
  * Each email alone, so one bad address fails by itself. Keys are `${key}/${index}`.
- * Stops at the deadline, and after the first single whose outcome is unknown: the
- * people not tried go back to the queue, so none of them is left in sending.
+ * Stops before a single that may not start in time (LAST_SEND_START_MS), and after the
+ * first single whose outcome is unknown: the people not tried go back to the queue, so
+ * none of them is left in sending.
  */
 async function sendOneByOne(ctx: Context, rows: ClaimedEmail[], emails: OutgoingEmail[]): Promise<void> {
   const { deps, summary } = ctx;
   for (let i = 0; i < rows.length; i += 1) {
-    if (isPastDeadline(ctx)) {
+    if (!canStartSend(ctx)) {
       summary.stopped = 'deadline';
       return requeueRest(ctx, rows.slice(i), REQUEUE_NOTE.deadline);
     }

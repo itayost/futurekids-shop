@@ -65,6 +65,12 @@ describe('emailProblems', () => {
       text: 'צריך למלא את השדה הזה.',
     });
   });
+  it('treats a subject typed as only the advertising prefix as missing', () => {
+    for (const subject of ['פרסומת:', 'פרסומת: ', '  פרסומת:   ']) {
+      expect(emailProblems({ ...ready, subject })).toEqual([{ field: 'subject', text: 'צריך למלא את השדה הזה.' }]);
+    }
+    expect(emailProblems({ ...ready, subject: 'פרסומת: חידה' })).toEqual([]);
+  });
   it('reports too-long text with the limit', () => {
     expect(emailProblems({ ...ready, subject: 'א'.repeat(121) })).toEqual([
       { field: 'subject', text: 'עד 120 תווים.' },

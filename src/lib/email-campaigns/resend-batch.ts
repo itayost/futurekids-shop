@@ -21,7 +21,8 @@ import { describeError, redact } from '@/lib/cart-sequence/redact';
 import { sanitizeDisplayName } from '@/lib/email';
 
 const RESEND_BATCH_URL = 'https://api.resend.com/emails/batch';
-const REQUEST_TIMEOUT_MS = 20_000;
+/** A call to Resend gives up after this long; the drain plans its last start around it. */
+export const REQUEST_TIMEOUT_MS = 20_000;
 const MAX_MESSAGE_LENGTH = 300;
 
 export interface OutgoingEmail {

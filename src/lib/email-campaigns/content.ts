@@ -26,9 +26,12 @@ const HTTPS_TEXT = 'הקישור צריך להתחיל ב-https://';
 // The prefix as the owner may type it anyway, with or without the space.
 const TYPED_PREFIX = new RegExp(`^${SUBJECT_PREFIX.trim()}\\s*`);
 
+/** The subject without a typed leading prefix: what the owner wrote after it. */
+const bareSubject = (subject: string): string => subject.trim().replace(TYPED_PREFIX, '');
+
 /** The subject as sent and previewed: the prefix once, added by code, even if it was typed too. */
 export function fullSubject(subject: string, kind: 'real' | 'test'): string {
-  const base = `${SUBJECT_PREFIX}${subject.trim().replace(TYPED_PREFIX, '')}`;
+  const base = `${SUBJECT_PREFIX}${bareSubject(subject)}`;
   return kind === 'test' ? `${TEST_PREFIX}${base}` : base;
 }
 
@@ -63,7 +66,9 @@ export function emailProblems(content: EmailContent): EmailProblem[] {
   for (const { field, required } of RULES) {
     const value = content[field];
     const limit = LIMITS[field];
-    if (required && value.trim() === '') {
+    // A subject of only the typed prefix would go out as the prefix with nothing after it.
+    const written = field === 'subject' ? bareSubject(value) : value;
+    if (required && written.trim() === '') {
       problems.push({ field, text: REQUIRED_TEXT });
     } else if (value.length > limit) {
       problems.push({ field, text: `עד ${limit} תווים.` });

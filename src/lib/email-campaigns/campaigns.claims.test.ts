@@ -28,6 +28,7 @@ import {
   useEmailDb,
 } from './campaigns.test-helpers';
 import { drainEmailCampaigns, type EmailDrainDeps } from './drain';
+import type { BatchResult } from './resend-batch';
 
 // Outside quiet hours.
 const TUESDAY_NOON = new Date('2026-12-08T12:00:00+02:00');
@@ -213,6 +214,47 @@ describe('email campaign claims and results', () => {
       expect(send).toHaveBeenCalledTimes(1);
       expect(send.mock.calls[0][0].map((e) => e.to)).toEqual(['a@x.test']);
       expect(await recipientRow(id, 'a@x.test')).toMatchObject({ status: 'sent', attempts: 5, resend_id: 're_0', last_error: '' });
+      vi.unstubAllEnvs();
+    });
+
+    it('a single left unknown after a refused retry is never claimed or emailed again', async () => {
+      for (const email of ['a@x.test', 'b@x.test', 'c@x.test']) await addMember(email);
+      const id = await startEmail(3);
+      vi.stubEnv('UNSUBSCRIBE_SECRET', 'test-unsubscribe-secret');
+      // The batch is refused, a's single times out (it may have gone out), and the retry with
+      // the same key is answered with a rate limit. After that, Resend is healthy.
+      const answers: BatchResult[] = [
+        { kind: 'invalid', message: 'bad batch' },
+        { kind: 'unknown', message: 'timeout' },
+        { kind: 'rate-limited' },
+      ];
+      const send = vi.fn<EmailDrainDeps['send']>(
+        async (emails) => answers.shift() ?? { kind: 'sent', ids: emails.map((e) => `re_${e.to}`) },
+      );
+      const run = () =>
+        drainEmailCampaigns({
+          store: campaigns,
+          send,
+          dryRun: false,
+          batchSize: 100,
+          senderReady: true,
+          now: () => TUESDAY_NOON,
+          logger: { info: () => {}, warn: () => {}, error: () => {} },
+        });
+
+      expect(await run()).toMatchObject({ unknown: 1, stopped: 'unknown' });
+      expect((await recipientRow(id, 'a@x.test')).status).toBe('unknown');
+      expect((await recipientRow(id, 'b@x.test')).status).toBe('queued');
+      expect((await recipientRow(id, 'c@x.test')).status).toBe('queued');
+
+      expect(await run()).toMatchObject({ sent: 2, unknown: 0, stopped: null });
+      expect(await run()).toMatchObject({ sent: 0, unknown: 0, stopped: null });
+
+      expect(send).toHaveBeenCalledTimes(4);
+      expect(send.mock.calls[3][0].map((e) => e.to)).toEqual(['b@x.test', 'c@x.test']);
+      expect((await recipientRow(id, 'a@x.test')).status).toBe('unknown');
+      expect((await recipientRow(id, 'b@x.test')).status).toBe('sent');
+      expect((await recipientRow(id, 'c@x.test')).status).toBe('sent');
       vi.unstubAllEnvs();
     });
 

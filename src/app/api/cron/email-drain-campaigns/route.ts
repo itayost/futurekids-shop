@@ -6,8 +6,9 @@ import { drainEmailCampaigns } from '@/lib/email-campaigns/drain';
 import { sendBatch } from '@/lib/email-campaigns/resend-batch';
 import { isSenderReady } from '@/lib/email-campaigns/shop';
 
-// One batch per run. The loop stops sending one by one at RUN_BUDGET_MS (40 s),
-// well inside this ceiling.
+// One batch per run. The loop starts no call to Resend after LAST_SEND_START_MS (35 s),
+// so a call that takes the whole fetch timeout and the writes after it end inside this
+// ceiling. Keep it equal to FUNCTION_LIMIT_MS in the drain.
 export const maxDuration = 60;
 
 // Every-minute Vercel Cron: sends the next batch of the running email campaign.

@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { BatchResult } from './resend-batch';
+import { REQUEST_TIMEOUT_MS, type BatchResult, type OutgoingEmail } from './resend-batch';
 import { PAUSE_NOTE, UNKNOWN_NOTE, type ClaimedEmail } from './campaigns';
-import { RUN_BUDGET_MS, drainEmailCampaigns, type EmailDrainDeps } from './drain';
+import {
+  FUNCTION_LIMIT_MS,
+  LAST_SEND_START_MS,
+  WRITE_MARGIN_MS,
+  drainEmailCampaigns,
+  type EmailDrainDeps,
+} from './drain';
 
 vi.mock('@/lib/db', () => ({ sql: vi.fn() }));
 
@@ -356,71 +362,196 @@ describe('drainEmailCampaigns', () => {
     expect(store.requeue).not.toHaveBeenCalled();
   });
 
-  describe('the deadline', () => {
-    /** A clock that moves forward by `stepMs` with every call to Resend. */
-    function ticking(stepMs: number) {
-      let at = TUESDAY_NOON.getTime();
-      return { now: () => new Date(at), tick: () => void (at += stepMs) };
+  it.each([
+    ['a rate limit', { kind: 'rate-limited' } as BatchResult],
+    ['a daily quota', { kind: 'quota', period: 'daily' } as BatchResult],
+    ['a rejected key', { kind: 'auth' } as BatchResult],
+    ['a refusal', { kind: 'invalid', message: 'bad' } as BatchResult],
+  ])(
+    'keeps a single unknown when the retry with its key answers %s, and queues only the people after it',
+    async (_label, retry) => {
+      // The first try may have gone out: queueing this person again would email them twice.
+      const people = [person(1), person(2), person(3)];
+      const { store, send, deps } = setup(people, [
+        { kind: 'invalid', message: 'bad batch' },
+        { kind: 'unknown', message: 'timeout' },
+        retry,
+      ]);
+
+      const summary = await drainEmailCampaigns(deps);
+
+      expect(send).toHaveBeenCalledTimes(3);
+      expect(send.mock.calls[2][1]).toBe('k/0');
+      expect(store.markUnknown).toHaveBeenCalledWith([people[0]], UNKNOWN_NOTE);
+      expect(store.requeue).toHaveBeenCalledTimes(1);
+      expect(store.requeue).toHaveBeenCalledWith([people[1], people[2]], expect.any(String));
+      expect(store.markFailed).not.toHaveBeenCalled();
+      expect(store.markSent).not.toHaveBeenCalled();
+      expect(store.pauseCampaign).not.toHaveBeenCalled();
+      expect(summary).toEqual({ ...EMPTY, unknown: 1, stopped: 'unknown' });
+    },
+  );
+
+  it('marks a single sent when the retry after an unknown answer is sent, and goes on', async () => {
+    const people = [person(1), person(2)];
+    const { store, send, deps } = setup(people, [
+      { kind: 'invalid', message: 'bad batch' },
+      { kind: 'unknown', message: 'timeout' },
+      sent('s1'),
+      sent('s2'),
+    ]);
+
+    const summary = await drainEmailCampaigns(deps);
+
+    expect(send.mock.calls.slice(1).map((c) => c[1])).toEqual(['k/0', 'k/0', 'k/1']);
+    expect(store.markSent).toHaveBeenNthCalledWith(1, [people[0]], ['s1']);
+    expect(store.markSent).toHaveBeenNthCalledWith(2, [people[1]], ['s2']);
+    expect(store.markUnknown).not.toHaveBeenCalled();
+    expect(summary).toEqual({ ...EMPTY, sent: 2 });
+  });
+
+  describe('the time limit', () => {
+    const START = TUESDAY_NOON.getTime();
+    const UNKNOWN: BatchResult = { kind: 'unknown', message: 'timeout' };
+
+    /**
+     * A fake clock: the claim ends `claimAtMs` after the run began and every call to Resend
+     * takes `callMs`, at worst the whole fetch timeout. Records, in ms since the run began,
+     * when each call starts and when each write happens.
+     */
+    function timed(
+      people: ClaimedEmail[],
+      answer: (emails: OutgoingEmail[]) => BatchResult,
+      { claimAtMs = 0, callMs = REQUEST_TIMEOUT_MS } = {},
+    ) {
+      let at = START;
+      const elapsed = () => at - START;
+      const run = setup(people, [], { now: () => new Date(at) });
+      const starts: number[] = [];
+      const writes: number[] = [];
+      run.store.claimBatch.mockImplementation(async () => {
+        at = START + claimAtMs;
+        return people;
+      });
+      run.send.mockImplementation(async (emails) => {
+        starts.push(elapsed());
+        at += callMs;
+        return answer(emails);
+      });
+      for (const write of ['markSent', 'markFailed', 'markUnknown', 'requeue', 'pauseCampaign', 'finishDrained'] as const) {
+        run.store[write].mockImplementation(async () => void writes.push(elapsed()));
+      }
+      return { ...run, starts, writes };
     }
 
-    it('is run start plus 40 seconds', () => {
-      expect(RUN_BUDGET_MS).toBe(40_000);
+    /** The batch is refused, so the loop goes one by one; each single answers `single`. */
+    const refusedBatch =
+      (single: (email: OutgoingEmail) => BatchResult) =>
+      (emails: OutgoingEmail[]): BatchResult =>
+        emails.length > 1 ? { kind: 'invalid', message: 'bad' } : single(emails[0]);
+
+    it('starts no call later than 35 s: the fetch timeout and 5 s of writes still fit in the 60 s limit', () => {
+      expect(FUNCTION_LIMIT_MS).toBe(60_000);
+      expect(REQUEST_TIMEOUT_MS).toBe(20_000);
+      expect(WRITE_MARGIN_MS).toBe(5_000);
+      expect(LAST_SEND_START_MS).toBe(FUNCTION_LIMIT_MS - REQUEST_TIMEOUT_MS - WRITE_MARGIN_MS);
+      expect(LAST_SEND_START_MS).toBe(35_000);
     });
 
-    it('stops sending one by one at the deadline and queues the untried people again', async () => {
-      const clock = ticking(15_000);
+    it("takes the function limit from the cron route's maxDuration", async () => {
+      const route = await import('@/app/api/cron/email-drain-campaigns/route');
+      expect(route.maxDuration * 1000).toBe(FUNCTION_LIMIT_MS);
+    });
+
+    it('stops one by one before a single that would start after 35 s, and queues the untried people again', async () => {
       const people = [person(1), person(2), person(3), person(4), person(5)];
-      const { store, send, deps } = setup(people, [{ kind: 'invalid', message: 'bad' }], { now: clock.now });
-      send.mockImplementation(async (emails) => {
-        clock.tick();
-        if (emails.length > 1) return { kind: 'invalid', message: 'bad' };
-        return sent(`s-${emails[0].to}`);
-      });
+      const run = timed(people, refusedBatch((e) => sent(`s-${e.to}`)), { callMs: 12_000 });
 
-      const summary = await drainEmailCampaigns(deps);
+      const summary = await drainEmailCampaigns(run.deps);
 
-      // The batch ends at 15 s, p1 at 30 s, p2 at 45 s: past 40 s nothing more is tried.
-      const singles = send.mock.calls.slice(1).map(([emails]) => emails.map((e) => e.to));
-      expect(singles).toEqual([['p1@example.test'], ['p2@example.test']]);
-      expect(store.markSent).toHaveBeenNthCalledWith(1, [people[0]], ['s-p1@example.test']);
-      expect(store.markSent).toHaveBeenNthCalledWith(2, [people[1]], ['s-p2@example.test']);
-      expect(store.requeue).toHaveBeenCalledTimes(1);
-      expect(store.requeue).toHaveBeenCalledWith(people.slice(2), expect.any(String));
+      // The batch starts at 0 s, p1 at 12 s, p2 at 24 s; p3 would start at 36 s.
+      expect(run.starts).toEqual([0, 12_000, 24_000]);
+      expect(run.store.markSent).toHaveBeenNthCalledWith(1, [people[0]], ['s-p1@example.test']);
+      expect(run.store.markSent).toHaveBeenNthCalledWith(2, [people[1]], ['s-p2@example.test']);
+      expect(run.store.requeue).toHaveBeenCalledTimes(1);
+      expect(run.store.requeue).toHaveBeenCalledWith(people.slice(2), expect.any(String));
       expect(summary).toEqual({ ...EMPTY, sent: 2, stopped: 'deadline' });
-      expect(store.finishDrained).toHaveBeenCalledTimes(1);
+      expect(run.store.finishDrained).toHaveBeenCalledTimes(1);
     });
 
-    it('does not ask about an unknown single again once the deadline passed', async () => {
-      const clock = ticking(25_000);
+    it('still starts a call at exactly 35 s', async () => {
+      const run = timed([person(1)], () => sent('a'), { claimAtMs: LAST_SEND_START_MS });
+
+      const summary = await drainEmailCampaigns(run.deps);
+
+      expect(run.starts).toEqual([35_000]);
+      expect(summary).toEqual({ ...EMPTY, sent: 1 });
+    });
+
+    it('sends no batch when the claim ends after 35 s, and queues everyone again', async () => {
       const people = [person(1), person(2)];
-      const { store, send, deps } = setup(people, [], { now: clock.now });
-      send.mockImplementation(async (emails) => {
-        clock.tick();
-        if (emails.length > 1) return { kind: 'invalid', message: 'bad' };
-        return { kind: 'unknown', message: 'timeout' };
-      });
+      const run = timed(people, () => sent('a', 'b'), { claimAtMs: LAST_SEND_START_MS + 1 });
 
-      const summary = await drainEmailCampaigns(deps);
+      const summary = await drainEmailCampaigns(run.deps);
 
-      // The batch ends at 25 s, p1's first try at 50 s: no second try, and p2 waits for the next run.
-      expect(send).toHaveBeenCalledTimes(2);
-      expect(store.markUnknown).toHaveBeenCalledWith([people[0]], UNKNOWN_NOTE);
-      expect(store.requeue).toHaveBeenCalledWith([people[1]], expect.any(String));
+      expect(run.send).not.toHaveBeenCalled();
+      expect(run.store.requeue).toHaveBeenCalledTimes(1);
+      expect(run.store.requeue).toHaveBeenCalledWith(people, expect.any(String));
+      expect(summary).toEqual({ ...EMPTY, stopped: 'deadline' });
+    });
+
+    it('does not retry an unknown batch when the retry would start after 35 s: everyone is unknown', async () => {
+      const people = [person(1), person(2)];
+      const run = timed(people, () => UNKNOWN, { claimAtMs: 16_000 });
+
+      const summary = await drainEmailCampaigns(run.deps);
+
+      // The batch starts at 16 s and times out at 36 s.
+      expect(run.starts).toEqual([16_000]);
+      expect(run.store.markUnknown).toHaveBeenCalledWith(people, UNKNOWN_NOTE);
+      expect(run.store.requeue).not.toHaveBeenCalled();
+      expect(summary).toEqual({ ...EMPTY, unknown: 2, stopped: 'unknown' });
+    });
+
+    it('does not retry an unknown single when the retry would start after 35 s: the person is unknown', async () => {
+      const people = [person(1), person(2)];
+      const run = timed(people, refusedBatch(() => UNKNOWN), { callMs: 18_000 });
+
+      const summary = await drainEmailCampaigns(run.deps);
+
+      // The batch starts at 0 s, p1's first try at 18 s; its retry would start at 36 s.
+      expect(run.starts).toEqual([0, 18_000]);
+      expect(run.store.markUnknown).toHaveBeenCalledWith([people[0]], UNKNOWN_NOTE);
+      expect(run.store.requeue).toHaveBeenCalledWith([people[1]], expect.any(String));
       expect(summary).toEqual({ ...EMPTY, unknown: 1, stopped: 'unknown' });
     });
 
+    it.each<[string, (emails: OutgoingEmail[]) => BatchResult]>([
+      ['an unknown batch', () => UNKNOWN],
+      ['a refused batch with unknown singles', refusedBatch(() => UNKNOWN)],
+      ['a refused batch with sent singles', refusedBatch((e) => sent(`s-${e.to}`))],
+      ['a refused batch with refused singles', () => ({ kind: 'invalid', message: 'bad' })],
+      ['a rate limit', () => ({ kind: 'rate-limited' })],
+    ])('with %s and every call taking the whole fetch timeout, the last write is before 60 s', async (_label, answer) => {
+      for (const claimAtMs of [0, 5_000, 15_000, 16_000, 30_000, 35_000, 39_000]) {
+        const run = timed([person(1), person(2), person(3)], answer, { claimAtMs });
+
+        await drainEmailCampaigns(run.deps);
+
+        expect(Math.max(0, ...run.starts)).toBeLessThanOrEqual(LAST_SEND_START_MS);
+        expect(run.writes.length).toBeGreaterThan(0);
+        expect(Math.max(...run.writes)).toBeLessThanOrEqual(FUNCTION_LIMIT_MS - WRITE_MARGIN_MS);
+        expect(Math.max(...run.writes)).toBeLessThan(FUNCTION_LIMIT_MS);
+      }
+    });
+
     it('the requeue notes carry no address', async () => {
-      const clock = ticking(30_000);
       const people = [person(1), person(2), person(3)];
-      const { store, send, deps } = setup(people, [], { now: clock.now });
-      send.mockImplementation(async (emails) => {
-        clock.tick();
-        return emails.length > 1 ? { kind: 'invalid', message: 'bad' } : sent('s');
-      });
+      const run = timed(people, refusedBatch(() => sent('s')), { callMs: 30_000 });
 
-      await drainEmailCampaigns(deps);
+      await drainEmailCampaigns(run.deps);
 
-      const note = String(store.requeue.mock.calls[0][1]);
+      const note = String(run.store.requeue.mock.calls[0][1]);
       expect(note).not.toContain('@');
       expect(note.trim()).not.toBe('');
     });
