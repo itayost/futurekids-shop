@@ -8,6 +8,9 @@ import { formOf, type EmailText, type EmailWork } from './email-work';
 import { useEmails } from './EmailsProvider';
 
 const SAVE_AFTER_MS = 1500;
+const CONFLICT = 409;
+
+class RefusedError extends Error {}
 
 // The words are kept without the picture when the server did not take it.
 type SaveEnd = { kind: 'kept' } | { kind: 'withoutPicture'; problem: string } | { kind: 'failed' };
@@ -37,6 +40,8 @@ export function useEmailDraft({ path, work: start, isUnsaved }: EmailDraftStart)
   const [saveState, setSaveState] = useState<SaveState>(start.id === null || isUnsaved ? 'untouched' : 'saved');
   // What the server said when it would not take the draft any more.
   const [goneText, setGoneText] = useState('');
+  // The server's words when it would not take the text, but the draft is still hers.
+  const [refusal, setRefusal] = useState('');
   const [pictureProblem, setPictureProblem] = useState<string | null>(null);
 
   // The area's own functions may be new on every render. The saving must not be.
@@ -97,9 +102,13 @@ export function useEmailDraft({ path, work: start, isUnsaved }: EmailDraftStart)
     while (!live.current.isOver && live.current.saved !== live.current.version) {
       const { work, version } = live.current;
       setSaveState('saving');
+      setRefusal('');
       const result = await area.current.guarded(postDraft(formOf(work)));
       if ('kind' in result) {
         if (result.kind === 'unclear') throw new Error('The email draft was not kept');
+        // Only a conflict says the draft is not this screen's any more. Any
+        // other refusal leaves it editable, kept as unsaved, with the words.
+        if (result.status !== CONFLICT) throw new RefusedError(result.text);
         setGoneText(result.text);
         setSaveState('gone');
         return FAILED;
@@ -140,6 +149,7 @@ export function useEmailDraft({ path, work: start, isUnsaved }: EmailDraftStart)
     running.current ??= saveAll()
       .catch((error) => {
         console.error('The email draft was not saved:', error);
+        setRefusal(error instanceof RefusedError ? error.message : '');
         setSaveState('failed');
         return FAILED;
       })
@@ -214,5 +224,5 @@ export function useEmailDraft({ path, work: start, isUnsaved }: EmailDraftStart)
 
   const latest = useCallback(() => live.current.work, []);
 
-  return { text, picture, id, saveState, goneText, pictureProblem, edit, setPicture, keep, letGo, latest };
+  return { text, picture, id, saveState, goneText, refusal, pictureProblem, edit, setPicture, keep, letGo, latest };
 }

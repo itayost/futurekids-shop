@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Plus } from 'lucide-react';
-import { NAME_TOKEN } from '@/lib/email-campaigns/content';
+import { ceilingOf, NAME_TOKEN } from '@/lib/email-campaigns/content';
 import { Field } from '../../Field';
 import { INPUT } from '../FormField';
 import { SECOND } from '../styles';
@@ -37,6 +37,7 @@ export function EmailBodyField({ value, onChange, inputRef }: Props) {
             {...control}
             ref={inputRef}
             rows={8}
+            maxLength={ceilingOf('body')}
             dir="auto"
             value={value}
             onChange={(event) => onChange(event.target.value)}

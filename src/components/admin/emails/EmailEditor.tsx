@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ChevronLeft, CircleAlert, Lock } from 'lucide-react';
 import { emailCheckPath, EMAILS_PATH } from '@/lib/admin/path';
-import { emailProblems } from '@/lib/email-campaigns/content';
+import { ceilingOf, emailProblems } from '@/lib/email-campaigns/content';
 import type { EmailContent } from '@/lib/email-campaigns/types';
 import { Field } from '../../Field';
 import { INPUT } from '../FormField';
@@ -43,7 +43,7 @@ const FAILED_TEXT = 'מה שכתבת לא נשמר. כדאי לבדוק את ה�
 const GONE_FALLBACK = 'המייל כבר נשלח, נמחק או השתנה במסך אחר. מה שכתבת כאן לא נשמר בו.';
 
 export function EmailEditor({ start }: { start: EmailDraftStart }) {
-  const { text, picture, id, saveState, goneText, pictureProblem, edit, setPicture, keep, letGo, latest } = useEmailDraft(start);
+  const { text, picture, id, saveState, goneText, refusal, pictureProblem, edit, setPicture, keep, letGo, latest } = useEmailDraft(start);
   const [view, setView] = useState<View>('write');
   const { busy, run } = useAction();
   const isHere = useIsHere();
@@ -94,7 +94,7 @@ export function EmailEditor({ start }: { start: EmailDraftStart }) {
     }
     if (saveState === 'failed') {
       return {
-        text: FAILED_TEXT,
+        text: refusal ? `${FAILED_TEXT} ${refusal}` : FAILED_TEXT,
         way: (
           <button type="button" onClick={() => void keep()} className={SECOND}>
             לנסות שוב
@@ -133,6 +133,7 @@ export function EmailEditor({ start }: { start: EmailDraftStart }) {
               <input
                 {...control}
                 autoComplete="off"
+                maxLength={ceilingOf('name')}
                 value={text.name}
                 onChange={(event) => edit({ name: event.target.value })}
                 className={INPUT}
@@ -153,7 +154,8 @@ export function EmailEditor({ start }: { start: EmailDraftStart }) {
                   {...control}
                   aria-describedby={`${prefixId} ${control['aria-describedby'] ?? ''}`.trim()}
                   autoComplete="off"
-                  value={text.subject}
+                  maxLength={ceilingOf('subject')}
+                value={text.subject}
                   onChange={(event) => edit({ subject: event.target.value })}
                   className="min-w-0 flex-1 bg-transparent py-1.5 text-ink-strong outline-none"
                 />
@@ -165,6 +167,7 @@ export function EmailEditor({ start }: { start: EmailDraftStart }) {
               <input
                 {...control}
                 autoComplete="off"
+                maxLength={ceilingOf('preheader')}
                 value={text.preheader}
                 onChange={(event) => edit({ preheader: event.target.value })}
                 className={INPUT}
@@ -184,6 +187,7 @@ export function EmailEditor({ start }: { start: EmailDraftStart }) {
               <input
                 {...control}
                 autoComplete="off"
+                maxLength={ceilingOf('headline')}
                 value={text.headline}
                 onChange={(event) => edit({ headline: event.target.value })}
                 className={`${INPUT} font-bold`}

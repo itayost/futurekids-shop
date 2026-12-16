@@ -12,14 +12,15 @@ export const fetchEmailAttention = () => read<EmailAttention>('/attention');
 
 // The server's own words about why not, or nothing known about what became of
 // the request: the line dropped, or something answered in the server's place.
-export type Refused = { kind: 'refused'; text: string };
+// `status` only where a caller must tell one refusal from another.
+export type Refused = { kind: 'refused'; text: string; status?: number };
 export type Unclear = { kind: 'unclear' };
 export type Outcome<T> = T | Refused | Unclear;
 
 const SERVER_FAILED = 500;
 const NO_CONTENT = 204;
 
-async function ask<T extends object>(path: string, init: RequestInit): Promise<Outcome<T>> {
+async function ask<T extends object>(path: string, init: RequestInit, withStatus = false): Promise<Outcome<T>> {
   let response: Response;
   try {
     response = await fetch(`${ROOT}${path}`, init);
@@ -46,7 +47,8 @@ async function ask<T extends object>(path: string, init: RequestInit): Promise<O
   // The people counted differ from the number that was confirmed: the body is
   // the answer.
   if (typeof fields.count === 'number') return fields as T;
-  return typeof fields.error === 'string' ? { kind: 'refused', text: fields.error } : { kind: 'unclear' };
+  if (typeof fields.error !== 'string') return { kind: 'unclear' };
+  return withStatus ? { kind: 'refused', text: fields.error, status: response.status } : { kind: 'refused', text: fields.error };
 }
 
 // The words are kept even when the picture was not: then the problem comes with
@@ -56,7 +58,7 @@ export interface SavedDraft {
   revision: number;
   imageProblem?: EmailProblem;
 }
-export const postDraft = (form: FormData) => ask<SavedDraft>('/drafts', { method: 'POST', body: form });
+export const postDraft = (form: FormData) => ask<SavedDraft>('/drafts', { method: 'POST', body: form }, true);
 export const removeDraft = (id: number) => ask<object>(`/${id}`, { method: 'DELETE' });
 export const postCopy = (id: number, editor: string) => ask<{ id: number }>(`/${id}/copy`, json('POST', { editor }));
 

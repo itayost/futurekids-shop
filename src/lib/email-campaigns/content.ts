@@ -10,6 +10,12 @@ export const LIMITS = {
   buttonUrl: 2000,
 } as const;
 
+/** Room for a text that is still too long: the owner shortens it, the server never cuts it. */
+export const OVERSHOOT = 4;
+type TextField = keyof typeof LIMITS;
+/** The most a field takes at all. Past it the drafts route answers 400. */
+export const ceilingOf = (field: TextField): number => LIMITS[field] * OVERSHOOT;
+
 export const SUBJECT_PREFIX = 'פרסומת: ';
 export const TEST_PREFIX = 'בדיקה · ';
 export const NAME_TOKEN = '«שם פרטי»';

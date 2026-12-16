@@ -8,6 +8,7 @@ import { EmailSteps } from '@/components/admin/emails/EmailSteps';
 import { aCampaign, anEmail, CHANGED_TEXT, fakeEmails, PICTURE_TEXT } from '@/components/admin/emails/testing';
 import { nav } from '@/components/admin/testing-nav';
 import { readyPicture } from '@/components/admin/whatsapp/editor/picture';
+import { ceilingOf } from '@/lib/email-campaigns/content';
 import { EMAIL_BUTTON_PLACES } from '@/lib/admin/email-editor';
 import { emailIdIn } from '@/lib/admin/path';
 import { section } from './testing';
@@ -187,6 +188,42 @@ describe('keeping what is written', () => {
     await pass(SAVE_AFTER_MS);
     expect(emails.campaigns).toHaveLength(1);
     expect(emails.campaigns[0]).toMatchObject({ id: 4, revision: 2, content: { name: 'שם חדש' } });
+  });
+});
+
+describe('a text that is too long', () => {
+  it('cannot be typed past what the server takes, in any field', async () => {
+    await open();
+    const fields = [['שם המייל', 'name'], ['שורת הנושא', 'subject'], [/^שורה קצרה אחרי הנושא/, 'preheader'], ['כותרת בתוך המייל', 'headline'], ['מה כותבים', 'body']] as const;
+    for (const [label, name] of fields) expect(field(label).maxLength).toBe(ceilingOf(name));
+    type('לאן הכפתור מוביל', 'other');
+    expect(field('הקישור').maxLength).toBe(ceilingOf('buttonUrl'));
+  });
+
+  it('that the server still refuses with 400 leaves the screen editable, with her text', async () => {
+    const { emails } = await open();
+    emails.next['POST /drafts'] = { status: 400, body: { error: 'בקשה לא תקינה.' } };
+    write();
+    await pass(SAVE_AFTER_MS);
+    expect(field('שם המייל').matches(':disabled')).toBe(false);
+    expect(field('שם המייל').value).toBe('חידה לכל נר');
+    expect(screen.getAllByRole('alert').map((alert) => alert.textContent).join(' ')).toContain('בקשה לא תקינה.');
+    expect(screen.getByRole('button', { name: 'לנסות שוב' })).toBeTruthy();
+    // Trimmed, it is kept.
+    type('שם המייל', 'קצר');
+    await pass(SAVE_AFTER_MS);
+    expect(emails.campaigns[0].content.name).toBe('קצר');
+    expect(screen.getByText(SAVED)).toBeTruthy();
+  });
+
+  it('that the server refuses with 400 on the way out is kept as unsaved', async () => {
+    const { emails } = await open();
+    emails.next['POST /drafts'] = { status: 400, body: { error: 'בקשה לא תקינה.' } };
+    write();
+    act(() => nav.go(LIST));
+    await pass();
+    await pass();
+    expect(screen.getByText(/מה שכתבת במייל "חידה לכל נר" לא נשמר/)).toBeTruthy();
   });
 });
 

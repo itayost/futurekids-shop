@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { isAdmin, unauthorized } from '@/lib/admin-auth';
 import { describeError } from '@/lib/cart-sequence/redact';
-import { LIMITS } from '@/lib/email-campaigns/content';
+import { ceilingOf, LIMITS } from '@/lib/email-campaigns/content';
 import { loadEmail, saveEmailDraft } from '@/lib/email-campaigns/drafts';
 import type { EmailContent, EmailProblem } from '@/lib/email-campaigns/types';
 import { parsePositiveId } from '@/lib/wa-marketing/campaign-api';
@@ -11,8 +11,6 @@ export const maxDuration = 60;
 
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const IMAGE_FOLDER = 'email-images';
-/** Room for a text that is still too long: the owner shortens it, the server never cuts it. */
-const OVERSHOOT = 4;
 
 const TEXT = {
   badRequest: 'בקשה לא תקינה.',
@@ -66,7 +64,7 @@ async function readForm(request: Request): Promise<DraftForm | null> {
   if (id !== null && revision === null) return null;
 
   const text = Object.fromEntries(TEXT_FIELDS.map((key) => [key, field(key)])) as TextContent;
-  if (TEXT_FIELDS.some((key) => text[key].length > LIMITS[key] * OVERSHOOT)) return null;
+  if (TEXT_FIELDS.some((key) => text[key].length > ceilingOf(key))) return null;
 
   const file = form.get('image');
   return {

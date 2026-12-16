@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { EMAIL_BUTTON_PLACES, emailPlaceOf, OTHER_PLACE } from '@/lib/admin/email-editor';
-import { LIMITS } from '@/lib/email-campaigns/content';
+import { ceilingOf, LIMITS } from '@/lib/email-campaigns/content';
 import { Field } from '../../Field';
 import { INPUT } from '../FormField';
 import type { EmailText } from './email-work';
@@ -50,6 +50,7 @@ export function EmailButtonFields({ text, onChange, urlRef }: Props) {
               ref={urlRef}
               type="url"
               dir="ltr"
+              maxLength={ceilingOf('buttonUrl')}
               autoComplete="off"
               value={text.buttonUrl}
               onChange={(event) => onChange({ buttonUrl: event.target.value })}
