@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ordersCount } from '@/lib/admin/orders-text';
-import { ORDERS_PATH, WHATSAPP_PATH } from '@/lib/admin/path';
+import { EMAILS_PATH, ORDERS_PATH, WHATSAPP_PATH } from '@/lib/admin/path';
 import { messagesWaiting } from '@/lib/admin/whatsapp-text';
 import { AREAS, areaOf, type Area } from './areas';
 import { useAttention } from './AttentionProvider';
@@ -32,7 +32,7 @@ function MenuMark({ mark: { shown, meaning, isAlarm }, className }: { mark: Mark
 
 const PLACES = {
   bottom: {
-    nav: 'fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t-4 border-ink bg-white pb-[env(safe-area-inset-bottom)] md:hidden',
+    nav: 'fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t-4 border-ink bg-white pb-[env(safe-area-inset-bottom)] md:hidden',
     link: 'relative flex min-h-16 flex-col items-center justify-center gap-1 px-0.5 pb-2 pt-1.5 text-sm leading-tight',
     icon: 'h-6 w-6',
     badge: 'absolute start-[calc(50%+6px)] top-1',
@@ -48,12 +48,13 @@ const PLACES = {
 export function AdminMenu({ place }: { place: keyof typeof PLACES }) {
   const open = areaOf(usePathname());
   const { queue } = useOrders();
-  const { attention } = useAttention();
+  const { attention, emailStopped } = useAttention();
   const look = PLACES[place];
 
   const markOf = (href: string): Mark | null => {
     const ready = queue?.readyCount ?? 0;
     if (href === ORDERS_PATH && ready > 0) return { shown: String(ready), meaning: `${ordersCount(ready)} לשליחה` };
+    if (href === EMAILS_PATH && emailStopped) return { shown: '!', meaning: 'שליחת המייל נעצרה', isAlarm: true };
     if (href !== WHATSAPP_PATH) return null;
     if (attention.stopped) return { shown: '!', meaning: 'השליחה נעצרה', isAlarm: true };
     return attention.waiting > 0 ? { shown: String(attention.waiting), meaning: messagesWaiting(attention.waiting) } : null;

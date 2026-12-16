@@ -82,12 +82,12 @@ describe('signing out', () => {
 });
 
 describe('the menu', () => {
-  it('leads to the four areas and marks the open one', async () => {
+  it('leads to the five areas and marks the open one', async () => {
     fakeAdminServer();
     open('/admin/coupons');
     const [menu] = await screen.findAllByRole('navigation', { name: 'ניהול' });
     const links = within(menu).getAllByRole('link');
-    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/admin', '/admin/members', '/admin/coupons', '/admin/whatsapp']);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/admin', '/admin/members', '/admin/coupons', '/admin/whatsapp', '/admin/emails']);
     expect(links.filter((link) => link.getAttribute('aria-current')).map((link) => link.textContent)).toEqual(['קופונים']);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('קופונים');
   });

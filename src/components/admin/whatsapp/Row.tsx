@@ -10,10 +10,12 @@ interface Props {
   // something.
   href?: string;
   onClick?: () => void;
+  // Under the line, outside the way: what has a button of its own.
+  after?: React.ReactNode;
 }
 
 // One line of a sheet: a sign, what it is, and the way to it.
-export function Row({ lead, title, more, href, onClick }: Props) {
+export function Row({ lead, title, more, href, onClick, after }: Props) {
   const look = 'flex min-h-[60px] w-full items-center gap-3 px-3.5 py-[11px] text-start';
   const isWay = href !== undefined || onClick !== undefined;
   const content = (
@@ -41,7 +43,12 @@ export function Row({ lead, title, more, href, onClick }: Props) {
       </button>
     );
   };
-  return <li>{way()}</li>;
+  return (
+    <li>
+      {way()}
+      {after}
+    </li>
+  );
 }
 
 export const Sheet = ({ children }: { children: React.ReactNode }) => <ul className={SHEET}>{children}</ul>;
