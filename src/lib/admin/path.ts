@@ -15,7 +15,11 @@ export const MESSAGES_PATH = `${WHATSAPP_PATH}/messages`;
 export const NEW_MESSAGE_PATH = `${MESSAGES_PATH}/new`;
 export const REMINDERS_PATH = `${WHATSAPP_PATH}/reminders`;
 
-const FOCUSED_UNDER = ['/admin/orders/', `${CLUB_PATH}/`, `${COUPONS_PATH}/`, `${MESSAGES_PATH}/`];
+export const EMAILS_PATH = '/admin/emails';
+export const isEmailsPath = (pathname: string) => pathname === EMAILS_PATH || pathname.startsWith(`${EMAILS_PATH}/`);
+export const NEW_EMAIL_PATH = `${EMAILS_PATH}/new`;
+
+const FOCUSED_UNDER = ['/admin/orders/', `${CLUB_PATH}/`, `${COUPONS_PATH}/`, `${MESSAGES_PATH}/`, `${EMAILS_PATH}/`];
 
 // Screens for one task. On a phone they swap the title and the menu for a
 // single way back.
@@ -39,3 +43,13 @@ export function messageIdIn(pathname: string): number | null {
 }
 export const editMessagePath = (id: number) => `${messagePath(id)}/edit`;
 export const sendMessagePath = (id: number) => `${messagePath(id)}/send`;
+
+export const emailPath = (id: number) => `${EMAILS_PATH}/${id}`;
+export const emailCheckPath = (id: number) => `${emailPath(id)}/check`;
+export const emailSendPath = (id: number) => `${emailPath(id)}/send`;
+
+/** The email an address is about. null for a new one. */
+export function emailIdIn(pathname: string): number | null {
+  const id = /^\/admin\/emails\/(\d+)(\/|$)/.exec(pathname)?.[1];
+  return id ? Number(id) : null;
+}

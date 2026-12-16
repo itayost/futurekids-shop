@@ -6,6 +6,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const hourOf = new Intl.DateTimeFormat('he-IL', { timeZone: 'Asia/Jerusalem', hour: 'numeric', minute: '2-digit', hour12: false });
 
+/** "10:42", on the clock of Israel. Empty for a time that is not one. */
+export function clockText(iso: string | null): string {
+  const date = new Date(iso ?? NaN);
+  return Number.isNaN(date.getTime()) ? '' : hourOf.format(date);
+}
+
 // "2026-12-02" as "2.12", with the year when it is not the year of `now`.
 export function formatDay(day: string, now: Date): string {
   const [year, month, date] = day.split('-').map(Number);

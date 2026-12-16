@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 import type { AdminOrder, OrderStatus } from '@/lib/admin/orders';
 import { readAddress, type Person } from '@/lib/admin/people';
 import type { Coupon } from '@/lib/coupons';
+import type { FakeEmails } from './emails/testing';
 import type { FakeWhatsapp } from './whatsapp/testing';
 
 // Test helpers only: one order, one person, one coupon, and a stand-in for the
@@ -83,7 +84,7 @@ const readBody = (body: RequestInit['body']): Call['body'] => {
 
 export function fakeAdminServer(
   initial: AdminOrder[] = [],
-  { people = [], coupons = [], whatsapp }: { people?: Person[]; coupons?: Coupon[]; whatsapp?: FakeWhatsapp } = {}
+  { people = [], coupons = [], whatsapp, emails }: { people?: Person[]; coupons?: Coupon[]; whatsapp?: FakeWhatsapp; emails?: FakeEmails } = {}
 ) {
   const server = {
     orders: initial,
@@ -174,6 +175,9 @@ export function fakeAdminServer(
     if (!server.signedIn) return answer(401);
     if (call.path.startsWith('/api/admin/whatsapp/')) {
       return whatsapp?.handle(call, url) ?? answer(200, { waiting: 0, stopped: false });
+    }
+    if (call.path.startsWith('/api/admin/emails')) {
+      return emails?.handle(call) ?? answer(200, { stopped: false });
     }
     if (call.path === '/api/admin/orders/export') return exportFile(call.body);
     if (call.path === '/api/coupons') return changeCoupons(call, url.searchParams.get('id'));

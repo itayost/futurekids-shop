@@ -8,7 +8,7 @@ const RESEND_URL = 'https://api.resend.com/emails';
 // Resend rejects the whole request when a "Name <email>" entry contains
 // address-syntax characters, so strip them from user-supplied display names
 // rather than losing the email.
-function sanitizeDisplayName(name: string): string {
+export function sanitizeDisplayName(name: string): string {
   return name
     .replace(/[<>"',;:\\\r\n]/g, ' ')
     .replace(/\s+/g, ' ')

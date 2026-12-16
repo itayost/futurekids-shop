@@ -26,15 +26,24 @@ async function shrink(file: File): Promise<File> {
   return blob ? new File([blob], 'picture.jpg', { type: 'image/jpeg' }) : file;
 }
 
+/** How big a picture may be, and what is said when it cannot be made smaller. */
+export interface PictureLimit {
+  maxBytes: number;
+  tooBigText: string;
+}
+
+// WhatsApp's.
+const DEFAULT_LIMIT: PictureLimit = { maxBytes: MAX_IMAGE_BYTES, tooBigText: TEXT.big };
+
 /** The picture ready to go up, or what is wrong with it. */
-export async function readyPicture(file: File): Promise<File | string> {
+export async function readyPicture(file: File, { maxBytes, tooBigText }: PictureLimit = DEFAULT_LIMIT): Promise<File | string> {
   if (!TYPES.includes(file.type)) return TEXT.type;
-  if (file.size <= MAX_IMAGE_BYTES) return file;
+  if (file.size <= maxBytes) return file;
   try {
     const smaller = await shrink(file);
-    return smaller.size <= MAX_IMAGE_BYTES ? smaller : TEXT.big;
+    return smaller.size <= maxBytes ? smaller : tooBigText;
   } catch (error) {
     console.error('The picture could not be made smaller:', error);
-    return TEXT.big;
+    return tooBigText;
   }
 }

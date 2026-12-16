@@ -1,6 +1,8 @@
 import { NextRequest } from 'next/server';
 import { unsubscribeEmailFromClub } from '@/lib/club-unsubscribe';
 import { decodeUnsubscribeEmail, verifyUnsubscribe } from '@/lib/unsubscribe';
+import { recordUnsubscribe } from '@/lib/email-campaigns/campaigns';
+import { describeError } from '@/lib/cart-sequence/redact';
 
 // One-click unsubscribe target for the links in every marketing email.
 // Stateless HMAC link (see lib/unsubscribe.ts); works for club members and
@@ -20,8 +22,21 @@ function htmlPage(title: string, body: string, status: number): Response {
 </div>
 </body>
 </html>`,
-    { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+    { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
   );
+}
+
+// The optional c is not signed, so it is untrusted: only ever a whole number,
+// used for nothing but the per-campaign count.
+async function countForCampaign(rawId: string | null, email: string): Promise<void> {
+  if (!rawId || !/^\d+$/.test(rawId)) return;
+  const campaignId = Number(rawId);
+  if (!Number.isSafeInteger(campaignId)) return;
+  try {
+    await recordUnsubscribe(campaignId, email);
+  } catch (error) {
+    console.error('Unsubscribe campaign count failed:', describeError(error));
+  }
 }
 
 async function unsubscribe(request: NextRequest): Promise<Response> {
@@ -35,6 +50,7 @@ async function unsubscribe(request: NextRequest): Promise<Response> {
     }
 
     await unsubscribeEmailFromClub(email);
+    await countForCampaign(searchParams.get('c'), email);
 
     return htmlPage(
       'הוסרת מרשימת התפוצה',
@@ -42,7 +58,7 @@ async function unsubscribe(request: NextRequest): Promise<Response> {
       200
     );
   } catch (error) {
-    console.error('Unsubscribe error:', error);
+    console.error('Unsubscribe error:', describeError(error));
     return htmlPage('שגיאה', 'אירעה שגיאה, נסו שוב מאוחר יותר.', 500);
   }
 }
