@@ -1,13 +1,11 @@
+import type { Picture } from '@/lib/admin/draft-engine';
 import type { EditorStart } from '@/lib/admin/message-editor';
 import type { MessageDraft } from '@/lib/wa-marketing/compose';
 import type { MarketingMessage } from '@/lib/wa-marketing/types';
 
 // The picture as it is shown, and where the server finds it: a file that has
 // not gone up yet, or the message that holds it.
-export interface Picture {
-  url: string;
-  source: { file: File } | { from: number };
-}
+export type { Picture };
 
 // All there is to a message that is being written.
 export interface Work {

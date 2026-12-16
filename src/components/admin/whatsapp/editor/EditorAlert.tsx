@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import { CircleAlert } from 'lucide-react';
+import type { SaveState } from '@/lib/admin/draft-engine';
 import { problemsTitle } from '@/lib/admin/message-editor';
 import { MESSAGES_PATH } from '@/lib/admin/path';
 import { LIVE, SECOND } from '../../styles';
-import type { SaveState } from './useDraft';
 
 // What came of the last try to send it to Meta.
 export type Outcome = { kind: 'refused'; text: string } | { kind: 'unclear' } | null;
