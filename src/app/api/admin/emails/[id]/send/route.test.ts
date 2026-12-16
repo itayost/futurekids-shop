@@ -107,7 +107,7 @@ describe('POST /api/admin/emails/[id]/send', () => {
     expect(state.startCalls).toHaveLength(0);
   });
 
-  it('lets a dry run start without the shop address', async () => {
+  it('passes a dry run on to startCampaign without the shop address', async () => {
     state.ready = false;
     state.dryRun = true;
     const res = await POST(post({ ...valid, dryRun: true }), ctx('1'));

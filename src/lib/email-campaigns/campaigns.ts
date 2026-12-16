@@ -120,8 +120,10 @@ function isOneOpenConflict(error: unknown): boolean {
 
 /**
  * One statement: the draft opens and its people are queued together, only when it
- * is still a draft, the revision is current and is the one tested, the count is
- * the one the shop confirmed and above zero, and no campaign is open. A start that
+ * is still a draft, the revision is current, the count is the one the shop
+ * confirmed and above zero, and no campaign is open. A real start also needs that
+ * revision to be the one tested; a dry run sends nothing, so it needs no test
+ * (the shop address may still be missing, and then no test can be sent). A start that
  * raced another meets the one-open index, which answers false too.
  */
 export async function startCampaign(input: StartInput): Promise<boolean> {
@@ -134,7 +136,8 @@ export async function startCampaign(input: StartInput): Promise<boolean> {
         SET status = 'sending', audience = ${audience}, dry_run = ${dryRun}::boolean,
             started_at = now(), note = ''
         WHERE e.id = ${id} AND e.status = 'draft'
-          AND e.revision = ${revision}::int AND e.tested_revision = ${revision}::int
+          AND e.revision = ${revision}::int
+          AND (${dryRun}::boolean OR e.tested_revision = ${revision}::int)
           AND (SELECT count(*) FROM people) = ${confirmedCount}::int AND ${confirmedCount}::int > 0
           AND NOT EXISTS (SELECT 1 FROM email_campaigns o WHERE o.status IN ('sending','paused'))
         RETURNING e.id
@@ -166,11 +169,9 @@ export async function whyNotStarted(input: StartInput): Promise<StartRefusal> {
   const rows = await sql`SELECT status, revision, tested_revision FROM email_campaigns WHERE id = ${input.id}`;
   const row = rows[0];
   if (!row || row.status !== 'draft') return { kind: 'not-draft' };
-  const isTested =
-    Number(row.revision) === input.revision &&
-    row.tested_revision != null &&
-    Number(row.tested_revision) === input.revision;
-  if (!isTested) return { kind: 'not-tested' };
+  if (Number(row.revision) !== input.revision) return input.dryRun ? { kind: 'unclear' } : { kind: 'not-tested' };
+  const isTested = row.tested_revision != null && Number(row.tested_revision) === input.revision;
+  if (!input.dryRun && !isTested) return { kind: 'not-tested' };
   if (await openCampaign()) return { kind: 'other-open' };
   const count = await countAudience(input.audience);
   if (count !== input.confirmedCount || count === 0) return { kind: 'count', count };

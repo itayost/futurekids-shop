@@ -95,6 +95,28 @@ describe('email campaign audience and start', () => {
   });
 
   describe('starting', () => {
+    it('starts a dry run of a never-tested draft, and refuses the real start of it', async () => {
+      const id = await addDraft();
+      await addMember('a@x.test', 'אביב');
+      const input = { id, audience: 'all' as const, confirmedCount: 1, revision: 1 };
+      expect(await startCampaign({ ...input, dryRun: false })).toBe(false);
+      expect(await whyNotStarted({ ...input, dryRun: false })).toEqual({ kind: 'not-tested' });
+      expect((await campaignRow(id)).status).toBe('draft');
+
+      expect(await startCampaign({ ...input, dryRun: true })).toBe(true);
+      expect(await campaignRow(id)).toMatchObject({ status: 'sending', dry_run: true });
+      expect(await recipientRow(id, 'a@x.test')).toMatchObject({ status: 'queued' });
+    });
+
+    it('refuses a dry run with a stale revision', async () => {
+      const id = await addDraft();
+      await addMember('a@x.test');
+      const input = { id, audience: 'all' as const, confirmedCount: 1, revision: 2, dryRun: true };
+      expect(await startCampaign(input)).toBe(false);
+      expect(await whyNotStarted(input)).toEqual({ kind: 'unclear' });
+      expect((await campaignRow(id)).status).toBe('draft');
+    });
+
     it('starts only with the count the shop confirmed, the tested revision and nothing else open', async () => {
       const id = await testedDraft();
       await addMember('a@x.test', 'אביב');
