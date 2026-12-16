@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('next/navigation', async () => (await import('@/components/admin/testing-nav')).navigation);
 
 import { aCampaign, CHANGED_TEXT, fakeEmails } from '@/components/admin/emails/testing';
+import { LIVE } from '@/components/admin/styles';
 import { nav } from '@/components/admin/testing-nav';
 import { SENDER_NOT_READY } from '@/lib/email-campaigns/shop';
 import { buttonNamed, openAt, pass, press, typeInto, withScreenClock } from './testing-steps';
@@ -41,6 +42,24 @@ describe('the check screen', () => {
     const line = screen.getByText(/^נשלח ב-12:42/);
     expect(line.textContent).toBe('נשלח ב-12:42. לא הגיע תוך דקה? כדאי להציץ גם בתיקיית הספאם.');
     expect(line.closest('[role="status"]')).toBeTruthy();
+  });
+
+  it('keeps the status box in the page before the line comes, so a screen reader hears it', async () => {
+    await openAt(draft(), CHECK);
+    const card = screen.getByRole('heading', { name: 'קודם רואים אותו אצלך' }).closest('section')!;
+    expect(card.querySelector('[role="status"]')?.className).toBe(LIVE);
+  });
+
+  it('says so when the email does not load again after a test', async () => {
+    const emails = draft();
+    const server = await openAt(emails, CHECK);
+    emails.next['GET /4'] = { status: 500, body: {} };
+    typeInto('המייל שלי', 'shop@example.com');
+    press(SEND_TEST);
+    await pass();
+    expect(tests(server)).toHaveLength(1);
+    expect(screen.getByText('פרטי המייל לא התעדכנו. מה שמוצג כאן הוא מהטעינה הקודמת.')).toBeTruthy();
+    expect(screen.getByLabelText('המייל שלי')).toBeTruthy();
   });
 
   it('does not send while the address is empty', async () => {

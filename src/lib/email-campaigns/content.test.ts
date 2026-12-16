@@ -20,6 +20,16 @@ describe('fullSubject', () => {
   it('puts the test prefix before the advertising prefix', () => {
     expect(fullSubject('חידה', 'test')).toBe('בדיקה · פרסומת: חידה');
   });
+  it('drops a typed leading prefix, with or without a space after the colon, so it shows once', () => {
+    for (const typed of ['פרסומת: חידה', 'פרסומת:חידה', '  פרסומת:  חידה ', ' פרסומת: חידה']) {
+      expect(fullSubject(typed, 'real')).toBe('פרסומת: חידה');
+      expect(fullSubject(typed, 'test')).toBe('בדיקה · פרסומת: חידה');
+    }
+  });
+  it('keeps the word when it is not a leading prefix', () => {
+    expect(fullSubject('חידה בלי פרסומת: באמת', 'real')).toBe('פרסומת: חידה בלי פרסומת: באמת');
+    expect(fullSubject('פרסומת חדשה', 'real')).toBe('פרסומת: פרסומת חדשה');
+  });
 });
 
 describe('applyName', () => {

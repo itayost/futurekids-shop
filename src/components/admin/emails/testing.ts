@@ -21,13 +21,14 @@ export function anEmail(id: number, over: Partial<EmailListRow> = {}): EmailList
     total: 803,
     handled: 803,
     sent: 803,
+    bounced: 0,
     clicked: 96,
     ...over,
   };
 }
 
 export function someResults(over: Partial<EmailResults> = {}): EmailResults {
-  return { total: 807, sent: 807, dryRun: 0, failed: 0, unknown: 0, skipped: 0, cancelled: 0, bounced: 4, clicked: 96, unsubscribed: 3, complained: 0, ...over };
+  return { total: 807, sent: 807, dryRun: 0, failed: 0, unknown: 0, skipped: 0, cancelled: 0, bounced: 4, clicked: 96, unsubscribed: 3, complained: 0, removed: 3, ...over };
 }
 
 export const CHANGED_TEXT = 'המייל כבר נשלח, נמחק או השתנה במסך אחר. כדאי לרענן את העמוד.';
@@ -70,6 +71,7 @@ interface Start {
   campaigns?: EmailCampaign[];
   audiences?: EmailsPayload['audiences'];
   dryRun?: boolean;
+  quiet?: boolean;
   senderReady?: boolean;
   batchSize?: number;
 }
@@ -79,6 +81,7 @@ export function fakeEmails(start: Start = {}) {
     emails: start.emails ?? [],
     audiences: start.audiences ?? { all: 841, nonBuyers: 600 },
     dryRun: start.dryRun ?? false,
+    quiet: start.quiet ?? false,
     senderReady: start.senderReady ?? true,
     batchSize: start.batchSize ?? 100,
     // What each started email reports.
@@ -99,7 +102,7 @@ export function fakeEmails(start: Start = {}) {
         return answer(planned.status, planned.body);
       }
       if (key === 'GET ') {
-        return answer(200, { emails: fake.emails, audiences: fake.audiences, dryRun: fake.dryRun, quiet: false, senderReady: fake.senderReady, batchSize: fake.batchSize });
+        return answer(200, { emails: fake.emails, audiences: fake.audiences, dryRun: fake.dryRun, quiet: fake.quiet, senderReady: fake.senderReady, batchSize: fake.batchSize });
       }
       if (key === 'GET /attention') return answer(200, { stopped: fake.emails.some(({ status }) => status === 'paused') });
       if (key === 'POST /drafts') return fake.saveDraft(call);
@@ -147,7 +150,7 @@ export function fakeEmails(start: Start = {}) {
       const campaign = aCampaign(next, { revision: (saved?.revision ?? 0) + 1 }, { ...texts, imageUrl });
       fake.campaigns = [campaign, ...fake.campaigns.filter((other) => other.id !== next)];
       fake.editors[next] = editor;
-      const row = anEmail(next, { status: 'draft', name: campaign.content.name, subject: campaign.content.subject, imageUrl, total: 0, handled: 0, sent: 0, clicked: 0 });
+      const row = anEmail(next, { status: 'draft', name: campaign.content.name, subject: campaign.content.subject, imageUrl, total: 0, handled: 0, sent: 0, bounced: 0, clicked: 0 });
       fake.emails = [row, ...fake.emails.filter((other) => other.id !== next)];
       return answer(200, { id: next, revision: campaign.revision, ...(imageProblem && { imageProblem }) });
     },

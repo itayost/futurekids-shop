@@ -33,7 +33,7 @@ export function EmailStepScreen({ back, sentText, children }: Props) {
     <>
       <PageHeader title={email ? emailName(email.content) : 'מייל'} back={back(email)} />
       <div className="mx-auto flex max-w-2xl flex-col gap-[18px] px-4 pt-5 md:px-0">
-        <LoadNotice what="פרטי המייל" isLoaded={email !== null} failed={loadFailed && !email} onRetry={() => void reload()} />
+        <LoadNotice what="פרטי המייל" isLoaded={email !== null} failed={loadFailed} onRetry={() => void reload()} />
         {email && email.status !== 'draft' && (
           <>
             <p className={NOTE}>{sentText}</p>

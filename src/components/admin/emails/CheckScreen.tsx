@@ -62,7 +62,7 @@ function Check({ email, reload }: EmailStepView) {
           <Mail aria-hidden className="h-5 w-5" />
           {busy ? 'שולחים...' : 'לשלוח אליי'}
         </button>
-        <div role="status" className="empty:hidden">
+        <div role="status" className={LIVE}>
           {said?.kind === 'sent' && (
             <p className="flex items-start gap-2 text-[15px] font-bold leading-snug text-done">
               <CheckCircle2 aria-hidden className="mt-0.5 h-[18px] w-[18px] shrink-0" strokeWidth={2.5} />

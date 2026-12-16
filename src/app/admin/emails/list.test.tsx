@@ -80,6 +80,12 @@ describe('the list', () => {
     expect(bar.getAttribute('aria-valuemax')).toBe('841');
   });
 
+  it('counts as reached only those sent who did not bounce, as the result screen does', async () => {
+    openEmails(fakeEmails({ emails: [anEmail(3, { sent: 807, bounced: 4, clicked: 96 })] }));
+    await screen.findByText('841 חברי מועדון יקבלו מייל');
+    expect(rowsOf('כבר נשלחו')).toEqual(['ספרים למתנה' + '6.12. הגיע ל-803, ו-96 לחצו על הכפתור']);
+  });
+
   it('links each row to its email', async () => {
     openEmails(fakeEmails({ emails: [anEmail(7)] }));
     await screen.findByText('841 חברי מועדון יקבלו מייל');
@@ -103,6 +109,19 @@ describe('the list', () => {
     const line = 'השליחה התחילה במצב אחר ולא תמשיך. אפשר לעצור אותה במסך המייל.';
     openEmails(fakeEmails({ dryRun: true, emails: [anEmail(1, { status: 'sending', dryRun: false, handled: 5, total: 9 })] }));
     expect(await screen.findByText(line)).toBeTruthy();
+  });
+
+  it('says nothing about time left for an open send of the other mode, which will not go on', async () => {
+    openEmails(fakeEmails({ dryRun: true, emails: [anEmail(1, { status: 'sending', dryRun: false, handled: 5, total: 9 })] }));
+    await screen.findByText(/במצב אחר/);
+    expect(screen.getByText('יצא ל-5 מתוך 9')).toBeTruthy();
+    expect(screen.queryByText(/נגמר בעוד/)).toBeNull();
+  });
+
+  it('says nothing about time left while quiet hours hold', async () => {
+    openEmails(fakeEmails({ quiet: true, emails: [anEmail(1, { status: 'sending', dryRun: false, handled: 5, total: 9 })] }));
+    expect(await screen.findByText('יצא ל-5 מתוך 9')).toBeTruthy();
+    expect(screen.queryByText(/נגמר בעוד/)).toBeNull();
   });
 
   it('does not say it about a send of the same mode', async () => {

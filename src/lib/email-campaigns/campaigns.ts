@@ -383,7 +383,8 @@ export async function emailResults(id: number): Promise<EmailResults> {
            count(bounced_at) AS bounced,
            count(clicked_at) AS clicked,
            count(unsubscribed_at) AS unsubscribed,
-           count(complained_at) AS complained
+           count(complained_at) AS complained,
+           count(*) FILTER (WHERE unsubscribed_at IS NOT NULL OR complained_at IS NOT NULL) AS removed
     FROM email_campaign_recipients WHERE campaign_id = ${id}`;
   const r = rows[0];
   return {
@@ -398,6 +399,7 @@ export async function emailResults(id: number): Promise<EmailResults> {
     clicked: Number(r.clicked),
     unsubscribed: Number(r.unsubscribed),
     complained: Number(r.complained),
+    removed: Number(r.removed),
   };
 }
 

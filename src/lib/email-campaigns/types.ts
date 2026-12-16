@@ -53,6 +53,8 @@ export interface EmailListRow {
   /** Every recipient row that is not queued or sending. */
   handled: number;
   sent: number;
+  /** Of the sent, how many bounced: the list's "reached" leaves them out, as the result screen does. */
+  bounced: number;
   clicked: number;
 }
 
@@ -68,6 +70,8 @@ export interface EmailResults {
   clicked: number;
   unsubscribed: number;
   complained: number;
+  /** People who unsubscribed, complained or both, each counted once. */
+  removed: number;
 }
 
 export interface EmailProblem {

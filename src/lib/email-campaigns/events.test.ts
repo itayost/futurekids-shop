@@ -94,6 +94,30 @@ describe('handleResendEvent', () => {
     expect((await recipientRow(id, 'dana@x.test')).complained_at).not.toBeNull();
   });
 
+  it('ignores a bare address without @: never stored as a bounce, never used to mark a row', async () => {
+    const id = await addDraft();
+    await addRecipient(id, 'foo', null);
+    await addRecipient(id, '', null);
+    for (const to of ['Name <>', 'Name <foo>']) {
+      expect(await handleResendEvent(bounce({ email_id: 'not-stored', to: [to], tags: { campaign: String(id) } }))).toBe('ignored');
+      const complaint = { type: 'email.complained', data: { email_id: 'not-stored', to: [to], tags: { campaign: String(id) } } };
+      expect(await handleResendEvent(complaint)).toBe('ignored');
+    }
+    expect(await sql`SELECT 1 FROM email_bounces`).toHaveLength(0);
+    expect(await recipientRow(id, 'foo')).toMatchObject({ bounced_at: null, complained_at: null });
+    expect(await recipientRow(id, '')).toMatchObject({ bounced_at: null, complained_at: null });
+  });
+
+  it('keeps the real addresses of an event that also carries one without @', async () => {
+    const id = await addDraft();
+    await addRecipient(id, 'foo', null);
+    await addRecipient(id, 'dana@x.test', null);
+    await handleResendEvent(bounce({ email_id: 'not-stored', to: ['Name <foo>', 'Dana <Dana@X.test>'], tags: { campaign: String(id) } }));
+    expect(await sql`SELECT email FROM email_bounces`).toEqual([{ email: 'dana@x.test' }]);
+    expect((await recipientRow(id, 'dana@x.test')).bounced_at).not.toBeNull();
+    expect((await recipientRow(id, 'foo')).bounced_at).toBeNull();
+  });
+
   it('ignores other event types and malformed payloads', async () => {
     for (const event of [
       null,

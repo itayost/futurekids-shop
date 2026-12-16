@@ -313,6 +313,7 @@ describe('email campaign housekeeping and results', () => {
       await sql`UPDATE email_campaign_recipients SET bounced_at = now() WHERE email = 'm000@x.test'`;
       await sql`UPDATE email_campaign_recipients SET clicked_at = now() WHERE email IN ('m001@x.test', 'm002@x.test')`;
       await sql`UPDATE email_campaign_recipients SET unsubscribed_at = now(), complained_at = now() WHERE email = 'm002@x.test'`;
+      await sql`UPDATE email_campaign_recipients SET complained_at = now() WHERE email = 'm001@x.test'`;
 
       expect(await emailResults(id)).toEqual({
         total: 9,
@@ -325,7 +326,9 @@ describe('email campaign housekeeping and results', () => {
         bounced: 1,
         clicked: 2,
         unsubscribed: 1,
-        complained: 1,
+        complained: 2,
+        // m002 both unsubscribed and complained: one person.
+        removed: 2,
       });
       expect((await emailResults(id + 100)).total).toBe(0);
     });

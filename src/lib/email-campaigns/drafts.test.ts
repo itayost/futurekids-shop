@@ -109,7 +109,7 @@ describe('email drafts', () => {
     expect(retry).toEqual({ id, revision: 3 });
   });
 
-  it("counts each listed email's people, handled, sent and clicks", async () => {
+  it("counts each listed email's people, handled, sent, bounced and clicks", async () => {
     const a = await addDraft();
     const b = await addDraft();
     await sql`
@@ -120,14 +120,15 @@ describe('email drafts', () => {
         (${a}, 'd@x.test', 'dry_run', NULL),
         (${a}, 'f@x.test', 'failed', NULL),
         (${b}, 'z@x.test', 'sent', NULL)`;
+    await sql`UPDATE email_campaign_recipients SET bounced_at = now() WHERE campaign_id = ${b}`;
     const rows = await listEmails();
     const ra = rows.find((r) => r.id === a)!;
-    expect(ra).toMatchObject({ total: 5, handled: 3, sent: 2, clicked: 1 });
-    expect(rows.find((r) => r.id === b)).toMatchObject({ total: 1, handled: 1, sent: 1, clicked: 0 });
+    expect(ra).toMatchObject({ total: 5, handled: 3, sent: 2, bounced: 0, clicked: 1 });
+    expect(rows.find((r) => r.id === b)).toMatchObject({ total: 1, handled: 1, sent: 1, bounced: 1, clicked: 0 });
   });
 
   it('lists an email with no people as zeros', async () => {
     await addDraft();
-    expect((await listEmails())[0]).toMatchObject({ total: 0, handled: 0, sent: 0, clicked: 0, imageUrl: null });
+    expect((await listEmails())[0]).toMatchObject({ total: 0, handled: 0, sent: 0, bounced: 0, clicked: 0, imageUrl: null });
   });
 });

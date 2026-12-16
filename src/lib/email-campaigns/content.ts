@@ -23,8 +23,12 @@ export const NAME_TOKEN = '«שם פרטי»';
 const REQUIRED_TEXT = 'צריך למלא את השדה הזה.';
 const HTTPS_TEXT = 'הקישור צריך להתחיל ב-https://';
 
+// The prefix as the owner may type it anyway, with or without the space.
+const TYPED_PREFIX = new RegExp(`^${SUBJECT_PREFIX.trim()}\\s*`);
+
+/** The subject as sent and previewed: the prefix once, added by code, even if it was typed too. */
 export function fullSubject(subject: string, kind: 'real' | 'test'): string {
-  const base = `${SUBJECT_PREFIX}${subject.trim()}`;
+  const base = `${SUBJECT_PREFIX}${subject.trim().replace(TYPED_PREFIX, '')}`;
   return kind === 'test' ? `${TEST_PREFIX}${base}` : base;
 }
 

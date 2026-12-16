@@ -34,6 +34,7 @@ function sentLine(email: EmailCampaign, now: Date): string {
   return `${dryRun ? 'תרגול' : 'נשלח'} ${when}${to}`.replace(/\s+/g, ' ').trim();
 }
 
+// batchSize is null when no time left should be said.
 function OnItsWay({ email, results, batchSize, onChanged }: { email: EmailCampaign; results: EmailResults | null; batchSize: number | null; onChanged: () => Promise<void> }) {
   const handled = results ? handledOf(results) : 0;
   const total = results?.total ?? 0;
@@ -85,11 +86,13 @@ export function ResultScreen({ id }: { id: number }) {
   const { email, results } = record;
   const isOpen = email.status === 'sending' || email.status === 'paused';
   const isOtherMode = isOpen && payload !== null && email.dryRun !== payload.dryRun;
+  // No time left is promised for a send that will not go on, or that waits out quiet hours.
+  const isTimed = payload !== null && !isOtherMode && !payload.quiet;
 
   return (
     <div className="flex flex-col gap-[18px]">
       <LoadNotice what="פרטי המייל" isLoaded failed={loadFailed} onRetry={() => void reload()} />
-      {isOpen && <OnItsWay email={email} results={results} batchSize={payload?.batchSize ?? null} onChanged={reload} />}
+      {isOpen && <OnItsWay email={email} results={results} batchSize={isTimed ? payload.batchSize : null} onChanged={reload} />}
       {isOtherMode && <p className="font-bold leading-normal text-ink-strong">{OTHER_MODE_HERE}</p>}
       {email.status === 'done' && (
         <p className="flex items-center gap-2 text-[15px] font-bold leading-snug text-ink">

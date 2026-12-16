@@ -6,6 +6,7 @@ vi.mock('next/navigation', async () => (await import('@/components/admin/testing
 
 import { aCampaign, anEmail, fakeEmails, someResults } from '@/components/admin/emails/testing';
 import { nav } from '@/components/admin/testing-nav';
+import { LIVE } from '@/components/admin/styles';
 import { buttonNamed, openAt, pass, press, withScreenClock } from './testing-steps';
 
 withScreenClock();
@@ -42,9 +43,14 @@ describe('the result of a sent email', () => {
   });
 
   it('adds the failed to those who did not get it and the complaints to those who left', async () => {
-    await open(done(), someResults({ sent: 807, bounced: 4, failed: 2, unsubscribed: 3, complained: 1 }));
+    await open(done(), someResults({ sent: 807, bounced: 4, failed: 2, unsubscribed: 3, complained: 1, removed: 4 }));
     expect(fact('לא הגיע')).toMatch(/6$/);
     expect(fact('הסירו את עצמם')).toMatch(/4$/);
+  });
+
+  it('counts once a person who both unsubscribed and complained', async () => {
+    await open(done(), someResults({ unsubscribed: 3, complained: 1, removed: 3 }));
+    expect(fact('הסירו את עצמם')).toMatch(/[^\d]3$/);
   });
 
   it('says one thing about a result that is not known, and that it is not sent again', async () => {
@@ -183,6 +189,24 @@ describe('an email on its way', () => {
   it('says how long it will take as the list does', async () => {
     await open(sending(), partway);
     expect(screen.getByText('נגמר בעוד כ-4 דקות')).toBeTruthy();
+  });
+
+  it('says nothing about time left for a real send while the sender runs dry, since it will not go on', async () => {
+    await open(sending(), partway, { dryRun: true });
+    expect(screen.getByText('השליחה התחילה במצב אחר ולא תמשיך. אפשר לעצור אותה כאן.')).toBeTruthy();
+    expect(screen.queryByText(/נגמר בעוד/)).toBeNull();
+  });
+
+  it('says nothing about time left while quiet hours hold', async () => {
+    await open(sending(), partway, { quiet: true });
+    expect(screen.getByText('יצא ל-512 מתוך 841')).toBeTruthy();
+    expect(screen.queryByText(/נגמר בעוד/)).toBeNull();
+  });
+
+  it('keeps the box of a refusal to stop in the page before it comes, so a screen reader hears it', async () => {
+    await open(sending(), partway);
+    const box = buttonNamed('לעצור את השליחה')!.parentElement!.querySelector('[role="alert"]');
+    expect(box?.className).toBe(LIVE);
   });
 
   it('shows the paused note and goes on when asked', async () => {

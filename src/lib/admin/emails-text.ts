@@ -26,7 +26,10 @@ export const isOtherMode = (row: Pick<EmailListRow, 'dryRun'>, dryRun: boolean) 
 export const OTHER_MODE_LINE = 'השליחה התחילה במצב אחר ולא תמשיך. אפשר לעצור אותה במסך המייל.';
 const PAUSED_FALLBACK = 'השליחה נעצרה';
 
-/** What the list says under an email's name. */
+/** How many a send reached: those sent, less those that bounced. The list and the result screen say the same. */
+export const reachedOf = ({ sent, bounced }: { sent: number; bounced: number }) => Math.max(0, sent - bounced);
+
+/** What the list says under an email's name. Without batchSize, nothing about time left. */
 export function listLine(row: EmailListRow, now: Date, batchSize?: number): string {
   switch (row.status) {
     case 'draft':
@@ -40,7 +43,7 @@ export function listLine(row: EmailListRow, now: Date, batchSize?: number): stri
       return row.note.trim() || PAUSED_FALLBACK;
     case 'done': {
       const when = formatWhen(row.finishedAt ?? row.startedAt, now, 'never');
-      return row.dryRun ? `תרגול, ${when}. שום מייל לא יצא` : `${when}. הגיע ל-${row.sent}, ו-${row.clicked} לחצו על הכפתור`;
+      return row.dryRun ? `תרגול, ${when}. שום מייל לא יצא` : `${when}. הגיע ל-${reachedOf(row)}, ו-${row.clicked} לחצו על הכפתור`;
     }
   }
 }
@@ -76,8 +79,6 @@ export interface ResultRow {
 export const handledOf = ({ sent, dryRun, failed, unknown, skipped, cancelled }: EmailResults) =>
   sent + dryRun + failed + unknown + skipped + cancelled;
 
-const reachedOf = ({ sent, bounced }: EmailResults) => Math.max(0, sent - bounced);
-
 /** The rows of a result, from the mockup's own numbers. */
 export function resultRows(results: EmailResults): ResultRow[] {
   const reached = reachedOf(results);
@@ -86,7 +87,7 @@ export function resultRows(results: EmailResults): ResultRow[] {
     { name: 'הגיע', note: `מתוך ${results.sent} ששלחנו`, value: reached },
     { name: 'לחצו על הכפתור', note: per100 === null ? undefined : `${per100} מכל 100 שקיבלו`, value: results.clicked, isAccent: true },
     { name: 'לא הגיע', note: 'כתובת שגויה או תיבה סגורה. לא נשלח אליהן שוב', value: results.bounced + results.failed },
-    { name: 'הסירו את עצמם', note: 'לא יקבלו יותר מיילים וגם לא וואטסאפ', value: results.unsubscribed + results.complained },
+    { name: 'הסירו את עצמם', note: 'לא יקבלו יותר מיילים וגם לא וואטסאפ', value: results.removed },
   ];
   if (results.unknown > 0) rows.push({ name: 'לא ברור אם הגיע', note: 'לא יישלח שוב אוטומטית', value: results.unknown });
   return rows;

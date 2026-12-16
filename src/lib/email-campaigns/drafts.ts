@@ -111,6 +111,7 @@ export async function listEmails(): Promise<EmailListRow[]> {
              COUNT(*) AS total,
              COUNT(*) FILTER (WHERE status NOT IN ('queued', 'sending')) AS handled,
              COUNT(*) FILTER (WHERE status IN ('sent', 'dry_run')) AS sent,
+             COUNT(*) FILTER (WHERE bounced_at IS NOT NULL) AS bounced,
              COUNT(*) FILTER (WHERE clicked_at IS NOT NULL) AS clicked
       FROM email_campaign_recipients
       GROUP BY campaign_id
@@ -118,7 +119,7 @@ export async function listEmails(): Promise<EmailListRow[]> {
     SELECT e.id, e.name, e.subject, e.image_url, e.status, e.note, e.dry_run,
            e.updated_at, e.started_at, e.finished_at,
            COALESCE(c.total, 0) AS total, COALESCE(c.handled, 0) AS handled,
-           COALESCE(c.sent, 0) AS sent, COALESCE(c.clicked, 0) AS clicked
+           COALESCE(c.sent, 0) AS sent, COALESCE(c.bounced, 0) AS bounced, COALESCE(c.clicked, 0) AS clicked
     FROM email_campaigns e
     LEFT JOIN counts c ON c.campaign_id = e.id
     ORDER BY CASE e.status WHEN 'sending' THEN 0 WHEN 'paused' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END,
@@ -139,6 +140,7 @@ export async function listEmails(): Promise<EmailListRow[]> {
     total: Number(r.total),
     handled: Number(r.handled),
     sent: Number(r.sent),
+    bounced: Number(r.bounced),
     clicked: Number(r.clicked),
   }));
 }

@@ -27,6 +27,13 @@ describe('renderCampaignEmail', () => {
     expect(render({ subject: 'חידה' }).subject).toBe('פרסומת: חידה');
   });
 
+  it('sends a typed prefix once, in the subject and the title', () => {
+    const { subject, html } = render({ subject: 'פרסומת: חידה' });
+    expect(subject).toBe('פרסומת: חידה');
+    expect(html).toContain('<title>פרסומת: חידה</title>');
+    expect(render({ subject: 'פרסומת:חידה' }, '', 'test').subject).toBe('בדיקה · פרסומת: חידה');
+  });
+
   it('puts the test prefix in front for a test send and changes nothing else', () => {
     const real = render({}, 'דנה');
     const test = render({}, 'דנה', 'test');

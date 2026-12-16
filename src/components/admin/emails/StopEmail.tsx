@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Pause } from 'lucide-react';
 import { postStop } from '@/lib/admin/emails-api';
 import { ConfirmStep } from '../ConfirmStep';
-import { ERROR, SECOND } from '../styles';
+import { ERROR, LIVE, SECOND } from '../styles';
 import { useAction } from '../useAction';
 import { useIsHere } from '../useIsHere';
 import { useEmails } from './EmailsProvider';
@@ -49,7 +49,7 @@ export function StopEmail({ id, onStopped }: { id: number; onStopped: () => Prom
 
   return (
     <div className="flex flex-col gap-2">
-      <div role="alert" className="empty:absolute">
+      <div role="alert" className={LIVE}>
         {(said !== null || failed) && <p className={ERROR}>{said ?? 'שגיאה, כדאי לנסות שוב.'}</p>}
       </div>
       <button type="button" onClick={() => setAsking(true)} className={SECOND}>
