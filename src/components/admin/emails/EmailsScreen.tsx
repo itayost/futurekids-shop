@@ -48,7 +48,7 @@ export function EmailsScreen() {
               <Section key={title} title={title}>
                 <Sheet>
                   {rows.map((row) => (
-                    <EmailRow key={row.id} row={row} now={now} dryRun={payload.dryRun} />
+                    <EmailRow key={row.id} row={row} now={now} dryRun={payload.dryRun} batchSize={payload.batchSize} />
                   ))}
                 </Sheet>
               </Section>

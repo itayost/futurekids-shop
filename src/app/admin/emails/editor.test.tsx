@@ -407,11 +407,11 @@ describe('deleting a draft', () => {
 });
 
 describe('an email that is not a draft', () => {
-  it('is not written over: it shows its name and where it stands', async () => {
+  it('is not written over: it shows its name and its result', async () => {
     const emails = fakeEmails({ campaigns: [aCampaign(9, { status: 'done' }, { name: 'ספרים למתנה' })] });
     await open(emails, '/admin/emails/9');
-    expect(screen.getByText('ספרים למתנה', { selector: 'p' })).toBeTruthy();
-    expect(screen.getByText('נשלח')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('ספרים למתנה');
+    expect(screen.getByRole('button', { name: 'להעתיק למייל חדש' })).toBeTruthy();
     expect(screen.queryByLabelText('שם המייל')).toBeNull();
     expect(screen.getAllByRole('link', { name: 'למיילים' }).every((link) => link.getAttribute('href') === LIST)).toBe(true);
   });

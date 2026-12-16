@@ -14,10 +14,12 @@ export async function GET() {
   if (!(await isAdmin())) return unauthorized();
   try {
     const [emails, audiences] = await Promise.all([listEmails(), countAudiences()]);
+    const { dryRun, batchSize } = loadEmailCampaignConfig();
     const payload: EmailsPayload = {
       emails,
       audiences,
-      dryRun: loadEmailCampaignConfig().dryRun,
+      dryRun,
+      batchSize,
       quiet: isQuietHours(new Date()),
       senderReady: isSenderReady(),
     };

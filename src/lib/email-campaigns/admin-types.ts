@@ -6,6 +6,8 @@ export interface EmailsPayload {
   dryRun: boolean;
   quiet: boolean;
   senderReady: boolean;
+  /** People per cron run: the send screen's minutes come from it. */
+  batchSize: number;
 }
 
 export interface EmailPayload {

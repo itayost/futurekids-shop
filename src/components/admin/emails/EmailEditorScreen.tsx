@@ -11,8 +11,8 @@ import { PageHeader } from '../PageHeader';
 import { useUnsaved, type UnsavedEmail } from '../UnsavedProvider';
 import { blankWork, reopened, workOf } from './email-work';
 import { EmailEditor } from './EmailEditor';
-import { EmailResultStub } from './EmailResultStub';
 import { useEmails } from './EmailsProvider';
+import { ResultScreen } from './ResultScreen';
 import type { EmailDraftStart } from './useEmailDraft';
 
 const TO_EMAILS = { href: EMAILS_PATH, label: 'למיילים' };
@@ -87,7 +87,7 @@ export function EmailEditorScreen() {
           </p>
         )}
         {opened && 'start' in opened && <EmailEditor start={opened.start} />}
-        {opened && 'email' in opened && <EmailResultStub email={opened.email} />}
+        {opened && 'email' in opened && id !== null && <ResultScreen id={id} />}
       </div>
     </>
   );

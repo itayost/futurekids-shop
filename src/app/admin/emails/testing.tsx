@@ -5,6 +5,8 @@ import { fakeAdminServer } from '@/components/admin/testing';
 import { nav, usePath } from '@/components/admin/testing-nav';
 import { isEmailsPath } from '@/lib/admin/path';
 import EmailPage from './[id]/page';
+import CheckPage from './[id]/check/page';
+import SendPage from './[id]/send/page';
 import EmailsLayout from './layout';
 import NewEmailPage from './new/page';
 import EmailsPage from './page';
@@ -22,6 +24,8 @@ function Screens() {
   if (path === '/admin/emails') return <EmailsPage />;
   if (path === '/admin/emails/new') return <NewEmailPage />;
   if (/^\/admin\/emails\/\d+$/.test(path)) return <EmailPage />;
+  if (/^\/admin\/emails\/\d+\/check$/.test(path)) return <CheckPage />;
+  if (/^\/admin\/emails\/\d+\/send$/.test(path)) return <SendPage />;
   return <p>{path}</p>;
 }
 

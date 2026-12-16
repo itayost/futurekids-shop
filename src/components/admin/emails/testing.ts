@@ -1,6 +1,6 @@
 import type { EmailsPayload } from '@/lib/email-campaigns/admin-types';
 import { emailProblems } from '@/lib/email-campaigns/content';
-import type { EmailCampaign, EmailContent, EmailListRow } from '@/lib/email-campaigns/types';
+import type { EmailCampaign, EmailContent, EmailListRow, EmailResults } from '@/lib/email-campaigns/types';
 import { answer, type Call } from '../testing';
 
 // Test helpers only: one row of the list, and a stand-in for the email part
@@ -24,6 +24,10 @@ export function anEmail(id: number, over: Partial<EmailListRow> = {}): EmailList
     clicked: 96,
     ...over,
   };
+}
+
+export function someResults(over: Partial<EmailResults> = {}): EmailResults {
+  return { total: 807, sent: 807, dryRun: 0, failed: 0, unknown: 0, skipped: 0, cancelled: 0, bounced: 4, clicked: 96, unsubscribed: 3, complained: 0, ...over };
 }
 
 export const CHANGED_TEXT = 'המייל כבר נשלח, נמחק או השתנה במסך אחר. כדאי לרענן את העמוד.';
@@ -67,6 +71,7 @@ interface Start {
   audiences?: EmailsPayload['audiences'];
   dryRun?: boolean;
   senderReady?: boolean;
+  batchSize?: number;
 }
 
 export function fakeEmails(start: Start = {}) {
@@ -75,6 +80,9 @@ export function fakeEmails(start: Start = {}) {
     audiences: start.audiences ?? { all: 841, nonBuyers: 600 },
     dryRun: start.dryRun ?? false,
     senderReady: start.senderReady ?? true,
+    batchSize: start.batchSize ?? 100,
+    // What each started email reports.
+    results: {} as Record<number, EmailResults>,
     // The emails with all they say, and which screen wrote each one last.
     campaigns: start.campaigns ?? [],
     editors: {} as Record<number, string>,
@@ -91,7 +99,7 @@ export function fakeEmails(start: Start = {}) {
         return answer(planned.status, planned.body);
       }
       if (key === 'GET ') {
-        return answer(200, { emails: fake.emails, audiences: fake.audiences, dryRun: fake.dryRun, quiet: false, senderReady: fake.senderReady });
+        return answer(200, { emails: fake.emails, audiences: fake.audiences, dryRun: fake.dryRun, quiet: false, senderReady: fake.senderReady, batchSize: fake.batchSize });
       }
       if (key === 'GET /attention') return answer(200, { stopped: fake.emails.some(({ status }) => status === 'paused') });
       if (key === 'POST /drafts') return fake.saveDraft(call);
@@ -101,8 +109,11 @@ export function fakeEmails(start: Start = {}) {
       if (resume) {
         const id = Number(resume[1]);
         fake.emails = fake.emails.map((row) => (row.id === id ? { ...row, status: 'sending', note: '' } : row));
+        fake.campaigns = fake.campaigns.map((campaign) => (campaign.id === id ? { ...campaign, status: 'sending', note: '' } : campaign));
         return answer(200, { ok: true });
       }
+      const act = /^POST \/(\d+)\/(test|send|stop|copy)$/.exec(key);
+      if (act) return fake.act(act[2], Number(act[1]), call);
       return answer(404, { error: 'not found' });
     },
     saveDraft: ({ body }: Call): Response => {
@@ -140,10 +151,36 @@ export function fakeEmails(start: Start = {}) {
       fake.emails = [row, ...fake.emails.filter((other) => other.id !== next)];
       return answer(200, { id: next, revision: campaign.revision, ...(imageProblem && { imageProblem }) });
     },
+    act: (what: string, id: number, { body }: Call): Response => {
+      const campaign = fake.campaigns.find((other) => other.id === id);
+      if (!campaign) return answer(404, { error: 'המייל לא נמצא.' });
+      const set = (over: Partial<EmailCampaign>) => {
+        fake.campaigns = fake.campaigns.map((other) => (other.id === id ? { ...other, ...over } : other));
+        fake.emails = fake.emails.map((row) => (row.id === id ? { ...row, status: over.status ?? row.status } : row));
+      };
+      if (what === 'test') {
+        if (body.revision !== campaign.revision) return answer(409, { error: CHANGED_TEXT });
+        set({ testedRevision: campaign.revision });
+        return answer(200, { sentAt: '2026-12-16T10:42:00.000Z', tested: true });
+      }
+      if (what === 'send') {
+        const count = body.audience === 'non_buyers' ? fake.audiences.nonBuyers : fake.audiences.all;
+        if (body.confirmedCount !== count) return answer(409, { count });
+        set({ status: 'sending', audience: body.audience as EmailCampaign['audience'], dryRun: body.dryRun === true });
+        return answer(200, { ok: true });
+      }
+      if (what === 'stop') {
+        set({ status: 'done' });
+        return answer(200, { cancelled: 5 });
+      }
+      const copy = Math.max(0, ...fake.campaigns.map((other) => other.id)) + 1;
+      fake.campaigns = [aCampaign(copy, {}, campaign.content), ...fake.campaigns];
+      return answer(200, { id: copy });
+    },
     touch: (method: string, id: number): Response => {
       const campaign = fake.campaigns.find((other) => other.id === id);
       if (!campaign) return answer(404, { error: 'המייל לא נמצא.' });
-      if (method === 'GET') return answer(200, { email: campaign, results: null, problems: emailProblems(campaign.content) });
+      if (method === 'GET') return answer(200, { email: campaign, results: fake.results[id] ?? null, problems: emailProblems(campaign.content) });
       if (campaign.status !== 'draft') return answer(409, { error: 'אפשר למחוק רק טיוטה.' });
       fake.campaigns = fake.campaigns.filter((other) => other.id !== id);
       fake.emails = fake.emails.filter((row) => row.id !== id);

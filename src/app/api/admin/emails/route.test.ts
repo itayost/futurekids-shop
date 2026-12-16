@@ -37,6 +37,7 @@ describe('GET /api/admin/emails', () => {
       emails: [{ id: 1, name: 'א' }],
       audiences: { all: 10, nonBuyers: 4 },
       dryRun: true,
+      batchSize: 100,
       quiet: true,
       senderReady: false,
     });

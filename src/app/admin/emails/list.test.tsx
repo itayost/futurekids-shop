@@ -69,7 +69,7 @@ describe('the list', () => {
       })
     );
     await screen.findByText('841 חברי מועדון יקבלו מייל');
-    expect(rowsOf('נשלח עכשיו')).toEqual(['חנוכה: חידה לכל ערב' + 'יצא ל-512 מתוך 841']);
+    expect(rowsOf('נשלח עכשיו')).toEqual(['חנוכה: חידה לכל ערב' + 'יצא ל-512 מתוך 841. נגמר בעוד כ-4 דקות']);
     expect(rowsOf('טיוטות')).toEqual(['מבצע לסוף השנה' + 'נשמר אתמול. עוד לא נשלח לאף אחד']);
     expect(rowsOf('כבר נשלחו')).toEqual([
       'ספרים למתנה' + '6.12. הגיע ל-803, ו-96 לחצו על הכפתור',
@@ -107,7 +107,7 @@ describe('the list', () => {
 
   it('does not say it about a send of the same mode', async () => {
     openEmails(fakeEmails({ dryRun: false, emails: [anEmail(1, { status: 'sending', dryRun: false, handled: 5, total: 9 })] }));
-    await screen.findByText('יצא ל-5 מתוך 9');
+    await screen.findByText('יצא ל-5 מתוך 9. נגמר בעוד כדקה');
     expect(screen.queryByText(/במצב אחר/)).toBeNull();
   });
 });
@@ -138,7 +138,7 @@ describe('a stopped send', () => {
     const fake = fakeEmails({ emails: [paused] });
     const server = openEmails(fake);
     fireEvent.click(await screen.findByRole('button', { name: 'להמשיך' }));
-    await screen.findByText('יצא ל-300 מתוך 841');
+    await screen.findByText('יצא ל-300 מתוך 841. נגמר בעוד כ-6 דקות');
     expect(server.changes().map((call) => `${call.method} ${call.path}`)).toEqual(['POST /api/admin/emails/1/resume']);
     expect(screen.queryByRole('button', { name: 'להמשיך' })).toBeNull();
   });
