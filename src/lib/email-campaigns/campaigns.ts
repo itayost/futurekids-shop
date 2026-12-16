@@ -151,6 +151,16 @@ export async function startCampaign(input: StartInput): Promise<boolean> {
   }
 }
 
+/** The first name of the club member with this address, or '' when there is none. */
+export async function memberFirstName(email: string): Promise<string> {
+  const rows = await sql`
+    SELECT COALESCE(first_name, '') AS first_name FROM club_members
+    WHERE LOWER(TRIM(email)) = ${normalize(email)}
+    ORDER BY COALESCE(TRIM(first_name), '') = '', created_at
+    LIMIT 1`;
+  return rows.length > 0 ? String(rows[0].first_name) : '';
+}
+
 /** Why startCampaign answered false, checked in the order the shop can act on. */
 export async function whyNotStarted(input: StartInput): Promise<StartRefusal> {
   const rows = await sql`SELECT status, revision, tested_revision FROM email_campaigns WHERE id = ${input.id}`;
