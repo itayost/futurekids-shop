@@ -67,19 +67,24 @@ export async function saveEmailDraft(input: {
   return rows.length > 0 ? { id: Number(rows[0].id), revision: Number(rows[0].revision) } : null;
 }
 
+/** The content columns of an email_campaigns row. */
+export function contentOf(r: Row): EmailContent {
+  return {
+    name: r.name as string,
+    subject: r.subject as string,
+    preheader: r.preheader as string,
+    headline: r.headline as string,
+    body: r.body as string,
+    buttonLabel: r.button_label as string,
+    buttonUrl: r.button_url as string,
+    imageUrl: (r.image_url as string | null) ?? null,
+  };
+}
+
 function toCampaign(r: Row): EmailCampaign {
   return {
     id: Number(r.id),
-    content: {
-      name: r.name as string,
-      subject: r.subject as string,
-      preheader: r.preheader as string,
-      headline: r.headline as string,
-      body: r.body as string,
-      buttonLabel: r.button_label as string,
-      buttonUrl: r.button_url as string,
-      imageUrl: (r.image_url as string | null) ?? null,
-    },
+    content: contentOf(r),
     status: r.status as CampaignStatus,
     audience: (r.audience as Audience | null) ?? null,
     dryRun: r.dry_run as boolean,

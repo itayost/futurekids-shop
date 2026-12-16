@@ -65,3 +65,40 @@ export async function recipientRow(campaignId: number, email: string) {
   const rows = await sql`SELECT * FROM email_campaign_recipients WHERE campaign_id = ${campaignId} AND email = ${email}`;
   return rows[0];
 }
+
+/** Adds `count` club members m000@x.test, m001@x.test, ... in one statement. Returns their addresses. */
+export async function addMembers(count: number): Promise<string[]> {
+  const emails = Array.from({ length: count }, (_, i) => `m${String(i).padStart(3, '0')}@x.test`);
+  await sql`INSERT INTO club_members (email) SELECT unnest(${emails}::text[])`;
+  return emails;
+}
+
+/** The raw campaign row. */
+export async function campaignRow(id: number) {
+  const rows = await sql`SELECT * FROM email_campaigns WHERE id = ${id}`;
+  return rows[0];
+}
+
+/**
+ * A tested draft started for an audience of `count` people. Fails the test setup
+ * when it did not start.
+ */
+export async function startEmail(
+  count: number,
+  opts: { audience?: 'all' | 'non_buyers'; dryRun?: boolean } = {},
+): Promise<number> {
+  // Imported late: './campaigns' needs the '@/lib/db' mock, which imports this file.
+  const { startCampaign } = await import('./campaigns');
+  const { markTested } = await import('./drafts');
+  const id = await addDraft();
+  await markTested(id, 1);
+  const started = await startCampaign({
+    id,
+    audience: opts.audience ?? 'all',
+    confirmedCount: count,
+    revision: 1,
+    dryRun: opts.dryRun ?? false,
+  });
+  if (!started) throw new Error('test setup: campaign was not started');
+  return id;
+}
