@@ -7,6 +7,7 @@ import { SALE } from '@/lib/sale';
 import { POPUP_CONSENT_TEXT, POPUP_PHONE_ERROR, POPUP_PHONE_HINT } from '@/lib/whatsapp/consent-text';
 import { normalizeIsraeliMobile } from '@/lib/whatsapp/phone';
 import { Field } from '../Field';
+import { HoneypotField } from '../HoneypotField';
 import { writeState } from './storage';
 
 const COUPON_PERCENT = 10;
@@ -84,21 +85,7 @@ export function ClubForm({ offer, onJoined, onDismiss }: Props) {
         </p>
       )}
 
-      {/* Honeypot: off-screen (not display:none - some bots skip
-          those). The data-* attributes tell password managers to
-          leave it alone so a real signup is never silently dropped. */}
-      <input
-        type="text"
-        name="website"
-        tabIndex={-1}
-        autoComplete="off"
-        aria-hidden="true"
-        data-lpignore="true"
-        data-1p-ignore="true"
-        data-bwignore="true"
-        data-form-type="other"
-        className="absolute -left-[9999px] top-auto h-px w-px overflow-hidden"
-      />
+      <HoneypotField />
 
       <Field label="המייל שלך">
         {(control) => (
