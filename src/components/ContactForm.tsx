@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Send } from 'lucide-react';
 import { CONTACT_FAILED_TEXT, CONTACT_LIMITS } from '@/lib/contact-message';
+import { HoneypotField } from './HoneypotField';
 
 export default function ContactForm() {
   const router = useRouter();
@@ -40,20 +41,7 @@ export default function ContactForm() {
       onSubmit={handleSubmit}
       className="relative bg-white border-4 border-[#545454] rounded-3xl p-8 hard-shadow"
     >
-      {/* Honeypot, left alone by password managers. Clipped and not moved off-screen:
-          on a right-to-left page that would make the page scroll sideways. */}
-      <input
-        type="text"
-        name="website"
-        tabIndex={-1}
-        autoComplete="off"
-        aria-hidden="true"
-        data-lpignore="true"
-        data-1p-ignore="true"
-        data-bwignore="true"
-        data-form-type="other"
-        className="sr-only"
-      />
+      <HoneypotField />
 
       <h2 className="text-2xl font-black mb-8">שלחו הודעה</h2>
 

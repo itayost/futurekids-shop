@@ -41,15 +41,13 @@ describe('POST /api/contact', () => {
     expect(sent.html).toContain('שלום<br>אשמח לפרטים');
   });
 
-  it('gives the same message the same key, so that it is delivered once', async () => {
+  // sendEmail delivers an identical email once, so a repeat must be identical.
+  it('makes the same email of the same message', async () => {
     await post(MESSAGE);
     await post({ ...MESSAGE, name: ' דנה ' });
-    await post({ ...MESSAGE, message: 'הודעה אחרת' });
 
-    const [first, again, other] = sendMock.mock.calls.map(([params]) => params.idempotencyKey);
-    expect(first).toMatch(/^contact\/[0-9a-f]{64}$/);
-    expect(again).toBe(first);
-    expect(other).not.toBe(first);
+    const [[first], [again]] = sendMock.mock.calls;
+    expect(again).toEqual(first);
   });
 
   it('escapes what the visitor typed', async () => {

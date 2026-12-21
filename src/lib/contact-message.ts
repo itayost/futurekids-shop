@@ -11,9 +11,10 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export type ContactMessage = Record<keyof typeof CONTACT_LIMITS, string>;
 
-function readText(value: unknown, limit: number): string | null {
+// Empty for anything missing, too long or not text.
+function readText(value: unknown, limit: number): string {
   const text = typeof value === 'string' ? value.trim() : '';
-  return text && text.length <= limit ? text : null;
+  return text.length <= limit ? text : '';
 }
 
 export function parseContactMessage(body: Record<string, unknown>): ContactMessage | null {
@@ -25,8 +26,8 @@ export function parseContactMessage(body: Record<string, unknown>): ContactMessa
   return { name, email, subject: subject.replace(/\s+/g, ' '), message };
 }
 
-// Holds nothing that changes between two sends of the same message (no time,
-// no id): Resend refuses a repeated idempotency key whose email is different.
+// Holds nothing that changes between two sends of the same message (no time, no
+// id), because sendEmail delivers only an identical email once.
 export function buildContactEmail(contact: ContactMessage): { subject: string; html: string } {
   const row = (label: string, value: string) =>
     `<p style="margin:0 0 12px;"><strong>${label}:</strong> ${escapeHtml(value)}</p>`;

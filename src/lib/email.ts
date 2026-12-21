@@ -3,7 +3,10 @@
 // never throws, logs without PII, returns false on any failure - so email can
 // never break a user-facing flow.
 
+import { createHash } from 'node:crypto';
+
 const RESEND_URL = 'https://api.resend.com/emails';
+const REQUEST_TIMEOUT_MS = 10_000;
 
 // Resend rejects the whole request when a "Name <email>" entry contains
 // address-syntax characters, so strip them from user-supplied display names
@@ -15,6 +18,9 @@ export function sanitizeDisplayName(name: string): string {
     .trim();
 }
 
+// An identical email asked for again within 24 hours is delivered once: the
+// idempotency key is a hash of the request, so a retry after an answer that was
+// lost or came too late never puts a second copy in an inbox.
 export async function sendEmail(params: {
   toEmail: string;
   toName?: string;
@@ -22,8 +28,6 @@ export async function sendEmail(params: {
   html: string;
   unsubscribeUrl?: string;
   replyTo?: string;
-  // Resend delivers one email per key for 24 hours, however often it is asked.
-  idempotencyKey?: string;
 }): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY;
   const fromEmail = process.env.EMAIL_FROM;
@@ -40,8 +44,8 @@ export async function sendEmail(params: {
     to: [toName ? `${toName} <${params.toEmail}>` : params.toEmail],
     subject: params.subject,
     html: params.html,
+    reply_to: params.replyTo,
   };
-  if (params.replyTo) payload.reply_to = params.replyTo;
   if (params.unsubscribeUrl) {
     payload.headers = {
       'List-Unsubscribe': `<${params.unsubscribeUrl}>`,
@@ -49,15 +53,17 @@ export async function sendEmail(params: {
     };
   }
 
+  const body = JSON.stringify(payload);
   try {
     const response = await fetch(RESEND_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`,
-        ...(params.idempotencyKey ? { 'Idempotency-Key': params.idempotencyKey } : {}),
+        'Idempotency-Key': createHash('sha256').update(body).digest('hex'),
       },
-      body: JSON.stringify(payload),
+      body,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
 
     if (!response.ok) {
