@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SENDER_NOT_READY, isSenderReady } from './shop';
+import { SENDER_NOT_READY, SHOP_POSTAL_ADDRESS, isSenderReady } from './shop';
 
 const ADDRESS = 'רחוב הדוגמה 1, תל אביב';
 const ALL_SET = { UNSUBSCRIBE_SECRET: 'unsubscribe-test-secret', RESEND_WEBHOOK_SECRET: 'webhook-test-secret' };
@@ -47,6 +47,14 @@ describe('isSenderReady', () => {
     expect(isSenderReady({ real: true, address: ADDRESS })).toBe(false);
     vi.stubEnv('RESEND_WEBHOOK_SECRET', 'webhook-test-secret');
     expect(isSenderReady({ real: true, address: ADDRESS })).toBe(true);
+  });
+});
+
+describe('SHOP_POSTAL_ADDRESS', () => {
+  it('is the shop address, so a send needs only the secrets', () => {
+    expect(SHOP_POSTAL_ADDRESS).toBe('אנדרי סחרוב 9, חיפה');
+    expect(isSenderReady({ real: false, env: ALL_SET })).toBe(true);
+    expect(isSenderReady({ real: true, env: ALL_SET })).toBe(true);
   });
 });
 

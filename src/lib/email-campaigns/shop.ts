@@ -1,7 +1,7 @@
 // Footer facts for marketing email. The postal address is required by law on
 // marketing email: while it is empty, test and real sends are refused.
 export const SHOP_NAME_LINE = 'KidCode, ספרי מדע וטכנולוגיה לילדים';
-export const SHOP_POSTAL_ADDRESS = '';
+export const SHOP_POSTAL_ADDRESS = 'אנדרי סחרוב 9, חיפה';
 export const SHOP_SITE = 'kidcode.org.il';
 
 export const SENDER_NOT_READY = 'השליחה עוד לא מוכנה: חסרים פרטי העסק או הגדרות של שירות המיילים.';
