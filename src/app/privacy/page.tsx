@@ -138,7 +138,7 @@ export default function PrivacyPage() {
               <li><strong>Google</strong> — נתוני שימוש באתר ורכישות, לצורך מדידה ואנליטיקה</li>
               <li><strong>Stape</strong> — הפעלת שרת המדידה, שדרכו עוברים נתוני המעקב</li>
               <li><strong>iCount</strong> — עיבוד תשלומים והפקת חשבוניות</li>
-              <li><strong>Resend</strong> — שירות משלוח מיילים, עבור מיילי המועדון והתזכורות (ראו סעיף &quot;דיוור ומועדון לקוחות&quot;)</li>
+              <li><strong>Resend</strong> — שירות משלוח מיילים, עבור מיילי המועדון והתזכורות ופניות מטופס יצירת הקשר (ראו סעיף &quot;דיוור ומועדון לקוחות&quot;)</li>
               <li><strong>שירות משלוחים</strong> — שם וכתובת למשלוח בלבד</li>
             </ul>
           </section>

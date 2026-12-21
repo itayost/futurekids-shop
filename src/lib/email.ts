@@ -21,6 +21,9 @@ export async function sendEmail(params: {
   subject: string;
   html: string;
   unsubscribeUrl?: string;
+  replyTo?: string;
+  // Resend delivers one email per key for 24 hours, however often it is asked.
+  idempotencyKey?: string;
 }): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY;
   const fromEmail = process.env.EMAIL_FROM;
@@ -38,6 +41,7 @@ export async function sendEmail(params: {
     subject: params.subject,
     html: params.html,
   };
+  if (params.replyTo) payload.reply_to = params.replyTo;
   if (params.unsubscribeUrl) {
     payload.headers = {
       'List-Unsubscribe': `<${params.unsubscribeUrl}>`,
@@ -51,6 +55,7 @@ export async function sendEmail(params: {
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`,
+        ...(params.idempotencyKey ? { 'Idempotency-Key': params.idempotencyKey } : {}),
       },
       body: JSON.stringify(payload),
     });
