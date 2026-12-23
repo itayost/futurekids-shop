@@ -123,6 +123,14 @@
         if (prefix === 'ar') return vl.startsWith('ar') || vn.includes('arabic') || vn.includes('عرب');
         return vl.startsWith(prefix);
       });
+      if (prefix === 'ar') {
+        return (
+          matches.find((v) => v.lang.includes('IL') || v.lang.includes('PS') || v.lang.includes('JO') || v.lang.includes('LB') || v.lang.includes('EG')) ||
+          matches.find((v) => v.name.includes('Google') || v.name.includes('Natural')) ||
+          matches[0] ||
+          null
+        );
+      }
       return matches.find((v) => v.name.includes('Google') || v.name.includes('Natural')) || matches[0] || null;
     };
 
@@ -137,10 +145,14 @@
       }, []);
 
       const speak = React.useCallback((text, overrideLang, options = {}) => {
-        if (!text || !('speechSynthesis' in window)) return;
+        if (!text || !('speechSynthesis' in window)) {
+          if (options.onEnd) setTimeout(options.onEnd, 300);
+          return;
+        }
         unlockIOSAudio();
         const activeLang = overrideLang || langRef.current || 'he-IL';
         const enqueue = Boolean(options.enqueue);
+        const onEnd = options.onEnd || null;
 
         const fireUtterance = () => {
           const u = new SpeechSynthesisUtterance(String(text));
@@ -153,6 +165,18 @@
           }
           u.pitch = activeLang.startsWith('ar') ? 1.05 : 1.2;
           u.rate = activeLang.startsWith('ar') ? 0.85 : 0.88;
+          if (onEnd) {
+            let done = false;
+            const finish = () => {
+              if (done) return;
+              done = true;
+              clearTimeout(safety);
+              onEnd();
+            };
+            const safety = setTimeout(finish, Math.min(7000, Math.max(1800, String(text).length * 110)));
+            u.onend = finish;
+            u.onerror = finish;
+          }
           window.speechSynthesis.speak(u);
         };
 
@@ -189,6 +213,7 @@
           if (!st) return;
           stateRef.current = null;
           setDragVisual(null);
+          if (e.type === 'pointercancel') return;
           if (!st.moved) {
             if (onTapFallback) onTapFallback(st.payload);
             return;
@@ -209,6 +234,7 @@
       });
 
       const startDrag = (e, payload, preview) => {
+        if (e && e.cancelable) e.preventDefault();
         unlockIOSAudio();
         stateRef.current = { startX: e.clientX, startY: e.clientY, moved: false, payload, preview };
       };
@@ -314,21 +340,21 @@
     ];
 
     const ARABIC_COLORS = [
-      { id: 'red', bg: '#EF4444', text: 'אחמר', speak: 'أحمر', textColor: 'white' },
-      { id: 'blue', bg: '#3B82F6', text: 'אזרק', speak: 'أزرق', textColor: 'white' },
-      { id: 'indigo', bg: '#312E81', text: 'נִילִי', speak: 'نِيلِي', textColor: 'white' },
-      { id: 'green', bg: '#22C55E', text: 'אח\'דר', speak: 'أخضر', textColor: 'white' },
-      { id: 'yellow', bg: '#FACC15', text: 'אספר', speak: 'أصفر', textColor: 'black' },
-      { id: 'purple', bg: '#A855F7', text: 'בנפסג\'י', speak: 'بنفسجي', textColor: 'white' },
-      { id: 'brown', bg: '#8B4513', text: 'בוני', speak: 'بني', textColor: 'white' },
-      { id: 'burgundy', bg: '#800020', text: 'חַ\'מְרִי', speak: 'خمري', textColor: 'white' },
-      { id: 'lightblue', bg: '#06B6D4', text: 'אַזְרַק פָאתִח', speak: 'أزرق فاتح', textColor: 'black' },
-      { id: 'black', bg: '#000000', text: 'אסווד', speak: 'أسود', textColor: 'white' },
-      { id: 'white', bg: '#FFFFFF', text: 'אבייד', speak: 'أبيض', textColor: 'black', border: true },
-      { id: 'orange', bg: '#F97316', text: 'בורתוקאלי', speak: 'برتقالي', textColor: 'white' },
-      { id: 'pink', bg: '#EC4899', text: 'ורדי', speak: 'وردي', textColor: 'white' },
-      { id: 'gold', bg: 'linear-gradient(135deg, #B45309 0%, #FDE047 26%, #F59E0B 48%, #FEF9C3 72%, #B45309 100%)', text: 'דַ\'הַבִּי', speak: 'ذَهَبِي', textColor: '#451A03', shiny: 'gold' },
-      { id: 'silver', bg: 'linear-gradient(135deg, #6B7280 0%, #F9FAFB 26%, #9CA3AF 48%, #FFFFFF 72%, #4B5563 100%)', text: 'פִדִּי', speak: 'فِضِّي', textColor: '#111827', shiny: 'silver' }
+      { id: 'red', bg: '#EF4444', text: 'אחמר', speak: 'أَحْمَرْ', textColor: 'white' },
+      { id: 'blue', bg: '#3B82F6', text: 'אזרק', speak: 'أَزْرَقْ', textColor: 'white' },
+      { id: 'indigo', bg: '#312E81', text: 'נִילִי', speak: 'نِيلِيْ', textColor: 'white' },
+      { id: 'green', bg: '#22C55E', text: 'אח\'דר', speak: 'أَخْضَرْ', textColor: 'white' },
+      { id: 'yellow', bg: '#FACC15', text: 'אספר', speak: 'أَصْفَرْ', textColor: 'black' },
+      { id: 'purple', bg: '#A855F7', text: 'בנפסג\'י', speak: 'بَنَفْسَجِيْ', textColor: 'white' },
+      { id: 'brown', bg: '#8B4513', text: 'בוני', speak: 'بُنِّيْ', textColor: 'white' },
+      { id: 'burgundy', bg: '#800020', text: 'חַ\'מְרִי', speak: 'خَمْرِيْ', textColor: 'white' },
+      { id: 'lightblue', bg: '#06B6D4', text: 'אַזְרַק פָאתִח', speak: 'أَزْرَقْ فَاتِحْ', textColor: 'black' },
+      { id: 'black', bg: '#000000', text: 'אסווד', speak: 'أَسْوَدْ', textColor: 'white' },
+      { id: 'white', bg: '#FFFFFF', text: 'אבייד', speak: 'أَبْيَضْ', textColor: 'black', border: true },
+      { id: 'orange', bg: '#F97316', text: 'בורתוקאלי', speak: 'بُرْتُقَالِيْ', textColor: 'white' },
+      { id: 'pink', bg: '#EC4899', text: 'ורדי', speak: 'وَرْدِيْ', textColor: 'white' },
+      { id: 'gold', bg: 'linear-gradient(135deg, #B45309 0%, #FDE047 26%, #F59E0B 48%, #FEF9C3 72%, #B45309 100%)', text: 'דַ\'הַבִּי', speak: 'ذَهَبِيْ', textColor: '#451A03', shiny: 'gold' },
+      { id: 'silver', bg: 'linear-gradient(135deg, #6B7280 0%, #F9FAFB 26%, #9CA3AF 48%, #FFFFFF 72%, #4B5563 100%)', text: 'פִדִּי', speak: 'فِضِّيْ', textColor: '#111827', shiny: 'silver' }
     ];
 
     const ENGLISH_COLORS = [
@@ -380,31 +406,31 @@
     ];
 
     const ARABIC_ANIMALS = [
-      { id: 'dog', emoji: '🐶', text: 'כַּלְבּ', speak: 'كلب' },
-      { id: 'cat', emoji: '🐱', text: 'בִּסַּה', speak: 'قطة' },
-      { id: 'cow', emoji: '🐮', text: 'בַּקַרַה', speak: 'بقرة' },
-      { id: 'horse', emoji: '🐴', text: 'חִסָאן', speak: 'حِصَان' },
-      { id: 'bull', emoji: '🐂', text: 'תַ\'וְר', speak: 'ثَوْر' },
-      { id: 'donkey', emoji: '🫏', text: 'חִמָאר', speak: 'حِمَار' },
-      { id: 'sheep', emoji: '🐑', text: 'חָ\'רוּף', speak: 'خروف' },
-      { id: 'lion', emoji: '🦁', text: 'אַסַד', speak: 'أسد' },
-      { id: 'monkey', emoji: '🐵', text: 'קִרְד', speak: 'قرد' },
-      { id: 'bird', emoji: '🐦', text: 'עַצְפוּר', speak: 'عصفور' },
-      { id: 'fish', emoji: '🐟', text: 'סַמַכַּה', speak: 'سمكة' },
-      { id: 'elephant', emoji: '🐘', text: 'פִיל', speak: 'فيل' },
-      { id: 'ladybug', emoji: '🐞', text: 'דַעְסוּקַה', speak: 'دَعْسُوقَة' },
-      { id: 'spider', emoji: '🕷️', text: 'עַנְכַּבּוּת', speak: 'عَنْكَبُوت' },
-      { id: 'kangaroo', emoji: '🦘', text: 'כַּנְגַר', speak: 'كَنْغَر' },
-      { id: 'bee', emoji: '🐝', text: 'נַחְלַה', speak: 'نَحْلَة' },
-      { id: 'crocodile', emoji: '🐊', text: 'תִּמְסָאח', speak: 'تِمْسَاح' },
-      { id: 'bat', emoji: '🦇', text: 'חֻ\'פָּאשׁ', speak: 'خُفَّاش' },
-      { id: 'ant', emoji: '🐜', text: 'נַמְלַה', speak: 'نَمْلَة' },
-      { id: 'scorpion', emoji: '🦂', text: 'עַקְרַבּ', speak: 'عَقْرَب' },
-      { id: 'fox', emoji: '🦊', text: 'תַ\'עְלַבּ', speak: 'ثَعْلَب' },
-      { id: 'goat', emoji: '🐐', text: 'מַאעִז', speak: 'مَاعِز' },
-      { id: 'giraffe', emoji: '🦒', text: 'זַרָאפַה', speak: 'زَرَافَة' },
-      { id: 'rabbit', emoji: '🐰', text: 'אַרְנַבּ', speak: 'أَرْنَب' },
-      { id: 'deer', emoji: '🦌', text: 'רַ\'זָאל', speak: 'غَزَال' }
+      { id: 'dog', emoji: '🐶', text: 'כַּלְבּ', speak: 'كَلْبْ' },
+      { id: 'cat', emoji: '🐱', text: 'בִּסַּה', speak: 'بِسَّةْ' },
+      { id: 'cow', emoji: '🐮', text: 'בַּקַרַה', speak: 'بَقَرَةْ' },
+      { id: 'horse', emoji: '🐴', text: 'חִסָאן', speak: 'حِصَانْ' },
+      { id: 'bull', emoji: '🐂', text: 'תַ\'וְר', speak: 'ثَوْرْ' },
+      { id: 'donkey', emoji: '🫏', text: 'חִמָאר', speak: 'حِمَارْ' },
+      { id: 'sheep', emoji: '🐑', text: 'חָ\'רוּף', speak: 'خَرُوفْ' },
+      { id: 'lion', emoji: '🦁', text: 'אַסַד', speak: 'أَسَدْ' },
+      { id: 'monkey', emoji: '🐵', text: 'קִרְד', speak: 'قِرْدْ' },
+      { id: 'bird', emoji: '🐦', text: 'עַצְפוּר', speak: 'عَصْفُورْ' },
+      { id: 'fish', emoji: '🐟', text: 'סַמַכַּה', speak: 'سَمَكَةْ' },
+      { id: 'elephant', emoji: '🐘', text: 'פִיל', speak: 'فِيلْ' },
+      { id: 'ladybug', emoji: '🐞', text: 'דַעְסוּקַה', speak: 'دَعْسُوقَةْ' },
+      { id: 'spider', emoji: '🕷️', text: 'עַנְכַּבּוּת', speak: 'عَنْكَبُوتْ' },
+      { id: 'kangaroo', emoji: '🦘', text: 'כַּנְגַר', speak: 'كَنْغَرْ' },
+      { id: 'bee', emoji: '🐝', text: 'נַחְלַה', speak: 'نَحْلَةْ' },
+      { id: 'crocodile', emoji: '🐊', text: 'תִּמְסָאח', speak: 'تِمْسَاحْ' },
+      { id: 'bat', emoji: '🦇', text: 'חֻ\'פָּאשׁ', speak: 'خُفَّاشْ' },
+      { id: 'ant', emoji: '🐜', text: 'נַמְלַה', speak: 'نَمْلَةْ' },
+      { id: 'scorpion', emoji: '🦂', text: 'עַקְרַבּ', speak: 'عَقْرَبْ' },
+      { id: 'fox', emoji: '🦊', text: 'תַ\'עְלַבּ', speak: 'ثَعْلَبْ' },
+      { id: 'goat', emoji: '🐐', text: 'מַאעִז', speak: 'مَاعِزْ' },
+      { id: 'giraffe', emoji: '🦒', text: 'זַרָאפַה', speak: 'زَرَافَةْ' },
+      { id: 'rabbit', emoji: '🐰', text: 'אַרְנַבּ', speak: 'أَرْنَبْ' },
+      { id: 'deer', emoji: '🦌', text: 'רַ\'זָאל', speak: 'غَزَالْ' }
     ];
 
     const PomegranateSVG = () => (
@@ -467,7 +493,7 @@
     const ARABIC_NATURE = [
       { id: 'sun', emoji: '☀️', text: 'שַׁמְס', speak: 'شَمْسْ', hint: 'שמש' },
       { id: 'rainbow', emoji: '🌈', text: 'קַוְס קֻזַח', speak: 'قَوْسْ قُزَحْ', hint: 'קשת בענן' },
-      { id: 'sky', svg: <SkySVG />, text: 'סַמָא', speak: 'سَمَاءْ', hint: 'שמיים' },
+      { id: 'sky', svg: <SkySVG />, text: 'סַמָא', speak: 'سَمَا', hint: 'שמיים' },
       { id: 'flowers', emoji: '💐', text: 'אַזְהָאר', speak: 'أَزْهَارْ', hint: 'פרחים' },
       { id: 'sea', emoji: '🌊', text: 'בַּחְר', speak: 'بَحْرْ', hint: 'ים' }
     ];
@@ -476,7 +502,7 @@
       { id: 'spring', emoji: '🌸', text: 'רַבִּיע', speak: 'رَبِيعْ', hint: 'אביב' },
       { id: 'summer', emoji: '☀️', text: 'סַיְף', speak: 'صَيْفْ', hint: 'קיץ' },
       { id: 'autumn', emoji: '🍂', text: 'חַ\'רִיף', speak: 'خَرِيفْ', hint: 'סתיו' },
-      { id: 'winter', emoji: '🌧️', text: 'שִׁתָאא', speak: 'شِتَاءْ', hint: 'חורף' }
+      { id: 'winter', emoji: '🌧️', text: 'שִׁתָא', speak: 'شِتَا', hint: 'חורף' }
     ];
 
     const ARABIC_BODY_PARTS = [
@@ -513,26 +539,26 @@
     ];
 
     const ARABIC_DAYS = [
-      { id: 'ar-day-1', display: '1', spoken: 'الأحد', sub: 'אַל-אַחַד' },
-      { id: 'ar-day-2', display: '2', spoken: 'الإثنين', sub: 'אַל-אִתְנַיְן' },
-      { id: 'ar-day-3', display: '3', spoken: 'الثلاثاء', sub: 'אַתֻּ\'לַאתַ\'אא' },
-      { id: 'ar-day-4', display: '4', spoken: 'الأربعاء', sub: 'אַל-אַרְבִּעַאא' },
-      { id: 'ar-day-5', display: '5', spoken: 'الخميس', sub: 'אַל-חַ\'מִיס' },
-      { id: 'ar-day-6', display: '6', spoken: 'الجمعة', sub: 'אַל-גֻ\'מְעַה' },
-      { id: 'ar-day-7', display: '7', spoken: 'السبت', sub: 'אַסַּבְּת' }
+      { id: 'ar-day-1', display: '1', spoken: 'الأَحَدْ', sub: 'אַל-אַחַד' },
+      { id: 'ar-day-2', display: '2', spoken: 'الإِثْنَيْنْ', sub: 'אַל-אִתְנַיְן' },
+      { id: 'ar-day-3', display: '3', spoken: 'الثُّلَاثَاءْ', sub: 'אַתֻּ\'לַאתַ\'אא' },
+      { id: 'ar-day-4', display: '4', spoken: 'الأَرْبِعَاءْ', sub: 'אַל-אַרְבִּעַאא' },
+      { id: 'ar-day-5', display: '5', spoken: 'الخَمِيسْ', sub: 'אַל-חַ\'מִיס' },
+      { id: 'ar-day-6', display: '6', spoken: 'الجُمْعَةْ', sub: 'אַל-גֻ\'מְעַה' },
+      { id: 'ar-day-7', display: '7', spoken: 'السَّبْتْ', sub: 'אַסַּבְּת' }
     ];
 
     const ARABIC_NUMBERS = [
-      { id: 'ar-num-1', display: '1', spoken: 'واحد', sub: 'וַאחִד' },
-      { id: 'ar-num-2', display: '2', spoken: 'إثنان', sub: 'אִתְנָאן' },
-      { id: 'ar-num-3', display: '3', spoken: 'ثلاثة', sub: 'תַ\'לָאתַ\'ה' },
-      { id: 'ar-num-4', display: '4', spoken: 'أربعة', sub: 'אַרְבַּעַה' },
-      { id: 'ar-num-5', display: '5', spoken: 'خمسة', sub: 'חַ\'מְסַה' },
-      { id: 'ar-num-6', display: '6', spoken: 'ستة', sub: 'סִתַּה' },
-      { id: 'ar-num-7', display: '7', spoken: 'سبعة', sub: 'סַבְּעַה' },
-      { id: 'ar-num-8', display: '8', spoken: 'ثمانية', sub: 'תַ\'מָאנִיַה' },
-      { id: 'ar-num-9', display: '9', spoken: 'تسعة', sub: 'תִּסְעַה' },
-      { id: 'ar-num-10', display: '10', spoken: 'عشرة', sub: 'עַשַׁרַה' }
+      { id: 'ar-num-1', display: '1', spoken: 'وَاحِدْ', sub: 'וַאחִד' },
+      { id: 'ar-num-2', display: '2', spoken: 'إِثْنَيْنْ', sub: 'אִתְנֵין' },
+      { id: 'ar-num-3', display: '3', spoken: 'ثَلَاثَةْ', sub: 'תַ\'לָאתַ\'ה' },
+      { id: 'ar-num-4', display: '4', spoken: 'أَرْبَعَةْ', sub: 'אַרְבַּעַה' },
+      { id: 'ar-num-5', display: '5', spoken: 'خَمْسَةْ', sub: 'חַ\'מְסַה' },
+      { id: 'ar-num-6', display: '6', spoken: 'سِتَّةْ', sub: 'סִתַּה' },
+      { id: 'ar-num-7', display: '7', spoken: 'سَبْعَةْ', sub: 'סַבְּעַה' },
+      { id: 'ar-num-8', display: '8', spoken: 'ثَمَانِيَةْ', sub: 'תַ\'מָאנִיַה' },
+      { id: 'ar-num-9', display: '9', spoken: 'تِسْعَةْ', sub: 'תִּסְעַה' },
+      { id: 'ar-num-10', display: '10', spoken: 'عَشَرَةْ', sub: 'עַשַׁרַה' }
     ];
 
     const ENGLISH_ANIMALS = [
@@ -596,7 +622,7 @@
     const WORD_COMBINATIONS = [
       { id: 1, w1: 'כדור', e1: '⚽', w2: 'שוקולד', e2: '🍫', result: 'כדור שוקולד', resultEmoji: '🧆' },
       { id: 2, w1: 'בית', e1: '🏠', w2: 'קפה', e2: '☕', result: 'בית קפה', resultEmoji: '🏪' },
-      { id: 3, w1: 'ארגז', e1: '📦', w2: 'חול', e2: '🏜️', result: 'ארגז חול', resultSpeak: 'אַרְגַּז חוֹל', resultEmoji: '🏖️' },
+      { id: 3, w1: 'ארגז', e1: '📦', w2: 'חול', e2: '🏜️', result: 'ארגז חול', resultSpeak: 'ארגז חוֹל', resultEmoji: '🏖️' },
       { id: 4, w1: 'משקפיים', e1: '👓', w2: 'שמש', e2: '☀️', result: 'משקפי שמש', resultEmoji: '🕶️' },
       { id: 5, w1: 'כוכב', e1: '⭐', w2: 'ים', e2: '🌊', result: 'כוכב ים', resultEmoji: '🌟' },
       { id: 6, w1: 'מנורה', e1: '💡', w2: 'לילה', e2: '🌙', result: 'מנורת לילה', resultEmoji: '🏮' },
@@ -906,17 +932,45 @@
       const [idx, setIdx] = useState(0);
       const [revealed, setRevealed] = useState(false);
       const speak = useSpeech('he-IL');
+      const autoNextTimerRef = useRef(null);
       const combo = shuffledData[idx];
       const instructionSpeech = 'מָה יוֹצֵא מֵהַחִבּוּר שֶׁל שְׁתֵּי הַמִּילִים?';
 
+      const clearAutoTimer = () => {
+        if (autoNextTimerRef.current) {
+          clearTimeout(autoNextTimerRef.current);
+          autoNextTimerRef.current = null;
+        }
+      };
+
       useEffect(() => {
         const t = setTimeout(() => speak(instructionSpeech), 400);
-        return () => clearTimeout(t);
+        return () => {
+          clearTimeout(t);
+          clearAutoTimer();
+        };
       }, []);
 
+      const handlePrev = () => {
+        clearAutoTimer();
+        setRevealed(false);
+        setIdx((p) => (p - 1 + shuffledData.length) % shuffledData.length);
+      };
+
+      const handleNext = () => {
+        clearAutoTimer();
+        setRevealed(false);
+        setIdx((p) => (p + 1) % shuffledData.length);
+      };
+
       const handleReveal = () => {
+        clearAutoTimer();
         setRevealed(true);
         speak(combo.resultSpeak || combo.result);
+        autoNextTimerRef.current = setTimeout(() => {
+          setRevealed(false);
+          setIdx((p) => (p + 1) % shuffledData.length);
+        }, 2200);
       };
 
       return (
@@ -957,8 +1011,8 @@
             </button>
           </div>
           <div className="flex gap-4">
-            <button onClick={() => { setIdx((p) => (p - 1 + shuffledData.length) % shuffledData.length); setRevealed(false); }} className="px-6 py-2 rounded-full font-bold bg-pink-100 text-pink-700">הקודם</button>
-            <button onClick={() => { setIdx((p) => (p + 1) % shuffledData.length); setRevealed(false); }} className="px-6 py-2 rounded-full font-bold bg-pink-500 text-white">הבא</button>
+            <button onClick={handlePrev} className="px-6 py-2 rounded-full font-bold bg-pink-100 text-pink-700">הקודם</button>
+            <button onClick={handleNext} className="px-6 py-2 rounded-full font-bold bg-pink-500 text-white">הבא</button>
           </div>
         </div>
       );
@@ -1023,8 +1077,18 @@
       const [currentIndex, setCurrentIndex] = useState(0);
       const [isAnswerRevealed, setIsAnswerRevealed] = useState(false);
       const speak = useSpeech('he-IL');
+      const autoNextTimerRef = useRef(null);
 
       const pair = shuffledData[currentIndex];
+
+      const clearAutoTimer = () => {
+        if (autoNextTimerRef.current) {
+          clearTimeout(autoNextTimerRef.current);
+          autoNextTimerRef.current = null;
+        }
+      };
+
+      useEffect(() => () => clearAutoTimer(), []);
 
       useEffect(() => {
         setIsAnswerRevealed(false);
@@ -1034,12 +1098,22 @@
         return () => clearTimeout(t);
       }, [currentIndex]);
 
-      const handleNext = () => setCurrentIndex((prev) => (prev + 1) % shuffledData.length);
-      const handlePrev = () => setCurrentIndex((prev) => (prev - 1 + shuffledData.length) % shuffledData.length);
+      const handleNext = () => {
+        clearAutoTimer();
+        setCurrentIndex((prev) => (prev + 1) % shuffledData.length);
+      };
+      const handlePrev = () => {
+        clearAutoTimer();
+        setCurrentIndex((prev) => (prev - 1 + shuffledData.length) % shuffledData.length);
+      };
 
       const handleReveal = () => {
+        clearAutoTimer();
         setIsAnswerRevealed(true);
         speak(pair.w2Speak || pair.w2);
+        autoNextTimerRef.current = setTimeout(() => {
+          setCurrentIndex((prev) => (prev + 1) % shuffledData.length);
+        }, 2000);
       };
 
       return (
@@ -1407,8 +1481,15 @@
       const [targetDigits, setTargetDigits] = useState(['1','2','3','4']);
       const [dialed, setDialed] = useState([]);
       const [connected, setConnected] = useState(false);
+      const timersRef = useRef([]);
+
+      const clearCallTimers = () => {
+        timersRef.current.forEach((t) => clearTimeout(t));
+        timersRef.current = [];
+      };
 
       const newCall = () => {
+        clearCallTimers();
         const c = CONTACTS[Math.floor(Math.random() * CONTACTS.length)];
         const nums = Array.from({ length: c.len }, () => String(Math.floor(Math.random() * 10)));
         setContact(c);
@@ -1418,7 +1499,10 @@
         speak(`חַיְּגוּ אֶל ${c.speakName}.`);
       };
 
-      useEffect(() => { newCall(); }, []);
+      useEffect(() => {
+        newCall();
+        return () => clearCallTimers();
+      }, []);
 
       const pressDigit = (d) => {
         if (connected) return;
@@ -1429,7 +1513,15 @@
           setDialed(next);
           if (next.length === targetDigits.length) {
             setConnected(true);
-            setTimeout(() => speak(contact.hello), 350);
+            const t1 = setTimeout(() => {
+              speak(contact.hello, 'he-IL', {
+                onEnd: () => {
+                  const t2 = setTimeout(() => newCall(), 500);
+                  timersRef.current.push(t2);
+                }
+              });
+            }, 350);
+            timersRef.current.push(t1);
           }
         } else {
           speak('נַסּוּ אֶת הַסִּפְרָה הַמּוּדְגֶּשֶׁת');
@@ -1690,8 +1782,10 @@
       const [poolCount, setPoolCount] = useState(12);
       const [sumChoices, setSumChoices] = useState([]);
       const [pickedSum, setPickedSum] = useState(null);
+      const askedSumRef = useRef(false);
 
       const initRound = (isHard = hard, announce = false) => {
+        askedSumRef.current = false;
         if (!isHard) {
           const n = Math.floor(Math.random() * 7) + 2;
           setTargets([n]);
@@ -1714,6 +1808,19 @@
       };
 
       useEffect(() => { initRound(false, true); }, []);
+
+      useEffect(() => {
+        if (!hard || targets.length < 2) return;
+        const matched = targets.every((t, i) => drops[i] === t);
+        if (matched && !askedSumRef.current) {
+          askedSumRef.current = true;
+          const t = setTimeout(() => speak('כַּמָּה טִיפּוֹת יֵשׁ בִּשְׁנֵי הָעֲנָנִים יַחַד?'), 250);
+          return () => clearTimeout(t);
+        }
+        if (!matched) {
+          askedSumRef.current = false;
+        }
+      }, [drops, hard, targets]);
 
       const addDrop = (cIdx) => {
         if (poolCount <= 0) return;
@@ -2007,11 +2114,11 @@
       const announceTask = (t) => {
         if (!t) return;
         if (t.mode === 'fill') {
-          speak(`שִׂימוּ בָּאַרְגַּז ${sayAmount(t.targetBoxes * 10, t.fruit)}.`);
+          speak(`שִׂימוּ בארגז ${sayAmount(t.targetBoxes * 10, t.fruit)}.`);
         } else if (t.mode === 'complete') {
-          speak(`יֵשׁ ${t.startBoxes * 10}. הַשְׁלִימוּ לְ-${sayAmount(t.targetBoxes * 10, t.fruit)}.`);
+          speak(`יֵשׁ ${sayAmount(t.startBoxes * 10, t.fruit)} בארגז, הַשְׁלִימוּ לְ${sayAmount(t.targetBoxes * 10, t.fruit)}.`);
         } else {
-          speak(`כַּמָּה ${t.fruit.plural} יֵשׁ בָּאַרְגַּז?`);
+          speak(`כַּמָּה ${t.fruit.plural} יֵשׁ בארגז?`);
         }
       };
 
@@ -2118,7 +2225,7 @@
             </button>
             <span className="font-black text-purple-900 text-sm sm:text-base">
               {task.mode === 'fill' && `הכניסו לארגז ${task.targetBoxes * 10} ${task.fruit.emoji}`}
-              {task.mode === 'complete' && `יש בארגז ${task.startBoxes * 10} – השלימו ל-${task.targetBoxes * 10} ${task.fruit.emoji}`}
+              {task.mode === 'complete' && `יש ${task.startBoxes * 10} ${task.fruit.emoji} בארגז – השלימו ל-${task.targetBoxes * 10} ${task.fruit.emoji}`}
               {task.mode === 'count' && `כמה ${task.fruit.emoji} יש בארגז? (כל קופסה = 10)`}
             </span>
           </div>
@@ -2164,10 +2271,11 @@
       const [marked, setMarked] = useState({});
       const [phase, setPhase] = useState('label'); // label | order
       const [orderedSlots, setOrderedSlots] = useState([]);
+      const [selectedCrateId, setSelectedCrateId] = useState(null);
 
       const sayPhaseInstruction = (ph = phase) => {
         if (ph === 'label') {
-          speak('הַתְאִימוּ מִסְפָּר לְכוֹל אַרְגַּז.');
+          speak('הַתְאִימוּ מִסְפָּר לְכוֹל ארגז.');
         } else {
           speak('סַדְּרוּ מֵהַקָּטָן לַגָּדוֹל.');
         }
@@ -2184,6 +2292,7 @@
         setMarked({});
         setPhase('label');
         setOrderedSlots(Array(numCrates).fill(null));
+        setSelectedCrateId(null);
         if (announce) sayPhaseInstruction('label');
       };
 
@@ -2203,46 +2312,72 @@
             }, 500);
           }
         } else {
-          speak('סִפְרוּ שׁוּב אֶת הַפְּרִיטִים בָּאַרְגַּז');
+          speak('סִפְרוּ שׁוּב אֶת הַפְּרִיטִים בארגז');
         }
       };
 
-      const placeCrateInOrder = (slotIdx, crateId) => {
-        setOrderedSlots((prev) => {
-          const cleaned = prev.map((x) => x === crateId ? null : x);
-          cleaned[slotIdx] = crateId;
-          const allFilled = cleaned.every(Boolean);
-          if (allFilled) {
-            const vals = cleaned.map((id) => crates.find((c) => c.id === id).count);
-            const sortedOk = vals.every((v, i) => i === 0 || vals[i - 1] < v);
-            if (sortedOk) {
-              playTone(760, 0.25);
-              speak('כּוֹל הַכָּבוֹד!');
-              setTimeout(() => initGame(hard, false), 1500);
-            } else {
-              speak('מֵהַקָּטָן בִּשְׂמֹאל לַגָּדוֹל בְּיָמִין');
-            }
-          }
-          return cleaned;
-        });
+      const evaluateOrderedSlots = (nextSlots) => {
+        if (!nextSlots.every(Boolean)) return;
+        const vals = nextSlots.map((id) => crates.find((c) => c.id === id)?.count ?? 0);
+        const sortedOk = vals.every((v, i) => i === 0 || vals[i - 1] < v);
+        if (sortedOk) {
+          playTone(760, 0.25);
+          speak('כּוֹל הַכָּבוֹד!');
+          setTimeout(() => initGame(hard, false), 1500);
+        } else {
+          speak('מֵהַקָּטָן בִּשְׂמֹאל לַגָּדוֹל בְּיָמִין');
+        }
+      };
+
+      const placeCrateInOrder = (slotIdx, crateId, fromSlot = null) => {
+        const next = [...orderedSlots];
+        const prevAtTarget = next[slotIdx];
+        for (let i = 0; i < next.length; i++) {
+          if (next[i] === crateId) next[i] = null;
+        }
+        if (fromSlot !== null && prevAtTarget && prevAtTarget !== crateId) {
+          next[fromSlot] = prevAtTarget;
+        }
+        next[slotIdx] = crateId;
+        setOrderedSlots(next);
+        setSelectedCrateId(null);
+        playTone(560, 0.09);
+        evaluateOrderedSlots(next);
+      };
+
+      const removeCrateFromSlot = (slotIdx) => {
+        setOrderedSlots((prev) => prev.map((x, idx) => idx === slotIdx ? null : x));
+        setSelectedCrateId(null);
+        playTone(360, 0.08);
       };
 
       const { startDrag, DragOverlay } = usePointerDrag(
         (payload, zone) => {
           if (payload.type === 'label' && zone && zone.startsWith('crate-')) {
             attachLabel(zone.replace('crate-', ''), payload.num);
-          } else if (payload.type === 'crate' && zone && zone.startsWith('ord-')) {
-            placeCrateInOrder(Number(zone.replace('ord-', '')), payload.id);
+          } else if (payload.type === 'crate') {
+            if (zone && zone.startsWith('ord-')) {
+              placeCrateInOrder(Number(zone.replace('ord-', '')), payload.id, payload.fromSlot);
+            } else if (payload.fromSlot !== null) {
+              removeCrateFromSlot(payload.fromSlot);
+            }
           }
         },
         (payload) => {
           if (payload.type === 'label') {
             const match = crates.find((c) => assigned[c.id] === undefined && c.count === payload.num);
             if (match) attachLabel(match.id, payload.num);
-            else speak('גִּרְרוּ תָּוִית לָאַרְגַּז הַמַּתְאִים');
+            else speak('גִּרְרוּ תָּוִית לארגז הַמַּתְאִים');
           } else if (payload.type === 'crate') {
-            const emptyIdx = orderedSlots.findIndex((s) => !s);
-            if (emptyIdx !== -1) placeCrateInOrder(emptyIdx, payload.id);
+            if (payload.fromSlot !== null) {
+              if (selectedCrateId && selectedCrateId !== payload.id) {
+                placeCrateInOrder(payload.fromSlot, selectedCrateId, null);
+              } else {
+                removeCrateFromSlot(payload.fromSlot);
+              }
+            } else {
+              setSelectedCrateId((cur) => cur === payload.id ? null : payload.id);
+            }
           }
         }
       );
@@ -2274,9 +2409,7 @@
                 {crates.map((c) => (
                   <div key={c.id} data-dropzone={`crate-${c.id}`} className="bg-amber-50 border-2 border-amber-500 rounded-2xl p-1.5 flex flex-col items-center justify-between min-h-[116px]">
                     <div className="flex flex-wrap justify-center gap-0.5 min-h-[58px] items-center">
-                      {c.count === 0 ? (
-                        <span className="text-[11px] text-amber-700/70 font-bold">ריק</span>
-                      ) : Array.from({ length: c.count }).map((_, i) => {
+                      {c.count > 0 && Array.from({ length: c.count }).map((_, i) => {
                         const k = `${c.id}-${i}`;
                         return (
                           <button
@@ -2325,10 +2458,22 @@
                 {orderedSlots.map((cid, slotIdx) => {
                   const crate = crates.find((c) => c.id === cid);
                   return (
-                    <div key={slotIdx} data-dropzone={`ord-${slotIdx}`} onClick={() => cid && setOrderedSlots((s) => s.map((x, idx) => idx === slotIdx ? null : x))} className="h-22 min-h-[84px] rounded-2xl border-2 border-dashed border-purple-400 bg-white flex flex-col items-center justify-center p-1">
+                    <div
+                      key={slotIdx}
+                      data-dropzone={`ord-${slotIdx}`}
+                      onClick={() => {
+                        if (!crate && selectedCrateId) placeCrateInOrder(slotIdx, selectedCrateId, null);
+                      }}
+                      className={`min-h-[84px] rounded-2xl border-2 border-dashed bg-white flex flex-col items-center justify-center p-1 transition-all ${
+                        selectedCrateId && !crate ? 'border-purple-600 bg-purple-50/50 cursor-pointer' : 'border-purple-400'
+                      }`}
+                    >
                       {crate ? (
-                        <div className="bg-amber-100 border-2 border-amber-500 rounded-xl w-full h-full flex flex-col items-center justify-center">
-                          <span className="text-lg">{crate.count === 0 ? '📦' : crate.emoji}</span>
+                        <div
+                          onPointerDown={(e) => startDrag(e, { type: 'crate', id: crate.id, fromSlot: slotIdx }, `📦${crate.count}`)}
+                          className="bg-amber-100 border-2 border-amber-500 rounded-xl w-full h-full flex flex-col items-center justify-center cursor-grab active:cursor-grabbing touch-none shadow-sm"
+                        >
+                          <span className="text-lg min-h-[24px] flex items-center">{crate.count === 0 ? '' : crate.emoji}</span>
                           <span className="font-black text-base text-amber-900">{crate.count}</span>
                         </div>
                       ) : <span className="text-[11px] text-gray-400 font-bold">מקום {slotIdx + 1}</span>}
@@ -2337,14 +2482,16 @@
                 })}
               </div>
 
-              <div className="flex flex-wrap justify-center gap-2">
+              <div data-dropzone="pool" className="flex flex-wrap justify-center gap-2 min-h-[64px] w-full p-1">
                 {crates.filter((c) => !orderedSlots.includes(c.id)).map((c) => (
                   <div
                     key={c.id}
-                    onPointerDown={(e) => startDrag(e, { type: 'crate', id: c.id }, `📦${c.count}`)}
-                    className="bg-amber-100 border-2 border-amber-500 rounded-2xl px-3.5 py-2 flex flex-col items-center cursor-grab shadow touch-none"
+                    onPointerDown={(e) => startDrag(e, { type: 'crate', id: c.id, fromSlot: null }, `📦${c.count}`)}
+                    className={`bg-amber-100 border-2 rounded-2xl px-3.5 py-2 flex flex-col items-center cursor-grab active:cursor-grabbing shadow touch-none transition-all ${
+                      selectedCrateId === c.id ? 'border-purple-600 ring-2 ring-purple-300 scale-105' : 'border-amber-500'
+                    }`}
                   >
-                    <span className="text-lg">{c.count === 0 ? '📦' : c.emoji}</span>
+                    <span className="text-lg min-h-[24px] flex items-center">{c.count === 0 ? '' : c.emoji}</span>
                     <span className="font-black text-base text-amber-900">{c.count}</span>
                   </div>
                 ))}
