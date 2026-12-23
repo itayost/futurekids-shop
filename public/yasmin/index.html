@@ -49,6 +49,180 @@
     <script type="text/babel">
         const { useState, useEffect } = React;
 
+        // --- iOS / iPhone Audio Session Unlocker ---
+        // באייפון, מתג ההשתקה הפיזי משתיק כברירת מחדל צלילי דפדפן (ערוץ ambient), בעוד שבדיבורית רכב שומעים רגיל.
+        // העברת ה-audioSession למצב 'playback' והפעלת ערוץ מדיה שקט בלחיצה הראשונה גורמות לאייפון להשמיע קול גם כשמתג ההשתקה מופעל.
+        let iosAudioUnlocked = false;
+        let sharedWebAudioCtx = null;
+
+        const getSharedAudioCtx = () => {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return null;
+          if (!sharedWebAudioCtx || sharedWebAudioCtx.state === 'closed') {
+            sharedWebAudioCtx = new AudioCtx();
+          }
+          if (sharedWebAudioCtx.state === 'suspended') {
+            sharedWebAudioCtx.resume().catch(() => {});
+          }
+          return sharedWebAudioCtx;
+        };
+
+        const createSilentWavBlobUrl = () => {
+          const sampleRate = 8000;
+          const numSamples = 80;
+          const buffer = new ArrayBuffer(44 + numSamples * 2);
+          const view = new DataView(buffer);
+          const writeStr = (offset, str) => {
+            for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+          };
+          writeStr(0, 'RIFF');
+          view.setUint32(4, 36 + numSamples * 2, true);
+          writeStr(8, 'WAVE');
+          writeStr(12, 'fmt ');
+          view.setUint32(16, 16, true);
+          view.setUint16(20, 1, true);
+          view.setUint16(22, 1, true);
+          view.setUint32(24, sampleRate, true);
+          view.setUint32(28, sampleRate * 2, true);
+          view.setUint16(32, 2, true);
+          view.setUint16(34, 16, true);
+          writeStr(36, 'data');
+          view.setUint32(40, numSamples * 2, true);
+          return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+        };
+
+        const unlockIOSAudio = () => {
+          try {
+            if ('audioSession' in navigator && navigator.audioSession) {
+              navigator.audioSession.type = 'playback';
+            }
+          } catch (e) {}
+
+          const ctx = getSharedAudioCtx();
+          if (ctx && !iosAudioUnlocked) {
+            try {
+              const buf = ctx.createBuffer(1, 1, 22050);
+              const src = ctx.createBufferSource();
+              src.buffer = buf;
+              src.connect(ctx.destination);
+              src.start(0);
+            } catch (e) {}
+          }
+
+          if (!iosAudioUnlocked) {
+            iosAudioUnlocked = true;
+            try {
+              const silentAudio = new Audio(createSilentWavBlobUrl());
+              silentAudio.setAttribute('playsinline', 'true');
+              silentAudio.volume = 0.01;
+              const p = silentAudio.play();
+              if (p && p.catch) p.catch(() => {});
+            } catch (e) {}
+
+            try {
+              if ('speechSynthesis' in window) {
+                if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+                const warm = new SpeechSynthesisUtterance('');
+                warm.volume = 0;
+                window.speechSynthesis.speak(warm);
+              }
+            } catch (e) {}
+          }
+        };
+
+        if (typeof window !== 'undefined') {
+          ['touchstart', 'pointerdown', 'click'].forEach((evtName) => {
+            window.addEventListener(evtName, unlockIOSAudio, { passive: true });
+          });
+        }
+
+        // --- Universal Pointer Drag & Tap Hook (Works on iPhone, iPad, Android & Desktop) ---
+        const usePointerDrag = (onDropZone, onTapFallback) => {
+          const [dragVisual, setDragVisual] = useState(null);
+          const dragStateRef = React.useRef(null);
+          const onDropRef = React.useRef(onDropZone);
+          const onTapRef = React.useRef(onTapFallback);
+
+          onDropRef.current = onDropZone;
+          onTapRef.current = onTapFallback;
+
+          useEffect(() => {
+            const handleMove = (e) => {
+              const st = dragStateRef.current;
+              if (!st || e.pointerId !== st.pointerId) return;
+              const dx = e.clientX - st.startX;
+              const dy = e.clientY - st.startY;
+              if (!st.moved && Math.hypot(dx, dy) > 7) {
+                st.moved = true;
+              }
+              if (st.moved) {
+                setDragVisual({
+                  x: e.clientX,
+                  y: e.clientY,
+                  label: st.label
+                });
+              }
+            };
+
+            const handleUp = (e) => {
+              const st = dragStateRef.current;
+              if (!st || e.pointerId !== st.pointerId) return;
+              dragStateRef.current = null;
+              setDragVisual(null);
+
+              if (st.moved) {
+                const els = document.elementsFromPoint(e.clientX, e.clientY);
+                const zoneEl = els.find((el) => el.dataset && el.dataset.dropzone);
+                if (onDropRef.current) {
+                  onDropRef.current(st.payload, zoneEl ? zoneEl.dataset.dropzone : null);
+                }
+              } else if (onTapRef.current) {
+                onTapRef.current(st.payload);
+              }
+            };
+
+            window.addEventListener('pointermove', handleMove);
+            window.addEventListener('pointerup', handleUp);
+            window.addEventListener('pointercancel', handleUp);
+            return () => {
+              window.removeEventListener('pointermove', handleMove);
+              window.removeEventListener('pointerup', handleUp);
+              window.removeEventListener('pointercancel', handleUp);
+            };
+          }, []);
+
+          const startDrag = (e, payload, label) => {
+            if (e.button !== undefined && e.button !== 0) return;
+            e.stopPropagation();
+            dragStateRef.current = {
+              pointerId: e.pointerId,
+              startX: e.clientX,
+              startY: e.clientY,
+              moved: false,
+              payload,
+              label
+            };
+          };
+
+          const DragOverlay = dragVisual ? (
+            <div
+              style={{
+                position: 'fixed',
+                left: dragVisual.x,
+                top: dragVisual.y,
+                transform: 'translate(-50%, -50%) scale(1.15)',
+                pointerEvents: 'none',
+                zIndex: 9999
+              }}
+              className="drop-shadow-2xl select-none text-4xl md:text-5xl flex items-center justify-center"
+            >
+              {dragVisual.label}
+            </div>
+          ) : null;
+
+          return { startDrag, DragOverlay };
+        };
+
         // --- Icons (Inline SVGs to avoid external dependencies) ---
         const PlayIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>;
         const Volume2Icon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>;
@@ -83,6 +257,7 @@
               { id: "ar-animals", title: "חיות", icon: "🐪", content: "איך אומרים חתול בערבית? בואו נלמד את שמות החיות." },
               { id: "ar-fruits-veggies", title: "פירות וירקות", icon: "🥗", content: "עגבנייה, מלפפון, בננה ודובדבן... בואו נלמד פירות וירקות בערבית." },
               { id: "ar-nature", title: "טבע", icon: "🌈", content: "קשת בענן, שמיים, פרחים וים – מילים מהטבע בערבית." },
+              { id: "ar-seasons", title: "עונות השנה", icon: "🍂", content: "אביב, קיץ, סתיו וחורף – ארבע עונות השנה בערבית." },
               { id: "ar-body", title: "איברי גוף", icon: "👁️", content: "ראש, כתף, ברך... בואו נלמד את איברי הגוף בערבית." },
               { id: "ar-family", title: "בני משפחה", icon: "👨‍👩‍👧‍👦", content: "אבא, אמא, אח ואחות... בואו נכיר את בני המשפחה בערבית." },
               { id: "ar-rosh-hashana", title: "ראש השנה", icon: "🍯", content: "תפוח בדבש, רימון ושופר – מילים לחג בערבית." },
@@ -111,7 +286,15 @@
             items: [
               { id: "math-30", title: "מספרים עד 100", icon: "💯", content: "מאחד ועד מאה! נלמד לזהות את כל המספרים." },
               { id: "math-count", title: "מנייה", icon: "🔢", content: "כמה פריטים יש כאן? בואו נספור ביחד!" },
-              { id: "math-compare", title: "השוואה", icon: "⚖️", content: "איפה יש יותר? נשווה בין שתי קבוצות." }
+              { id: "math-compare", title: "השוואה", icon: "⚖️", content: "איפה יש יותר? נשווה בין שתי קבוצות." },
+              { id: "math-phone", title: "טלפון מספרים", icon: "📱", content: "חייגו את המספר המוצג והתקשרו לחברים!" },
+              { id: "math-digit-memory", title: "זיכרון ספרות", icon: "🧠", content: "זכרו איפה כל ספרה והפכו את הקלפים לפי הסדר!" },
+              { id: "math-soup", title: "מרק לפי מתכון", icon: "🍲", content: "גררו לסיר את הכמות הנכונה מכל מרכיב במתכון!" },
+              { id: "math-rain", title: "טיפות גשם לענן", icon: "🌧️", content: "התאימו טיפות גשם לכל ענן וגלו כמה טיפות יש בסך הכל!" },
+              { id: "math-party", title: "קישוטים למסיבה", icon: "🎈", content: "השלימו את סדרת הקישוטים התלויים על החבל!" },
+              { id: "math-fruit-market", title: "שוק הפירות", icon: "🍓", content: "מארזי עשרות בשוק הפירות – סופרים ומשלימים בעשרות!" },
+              { id: "math-box-sort", title: "מיון וסידור ארגזים", icon: "📦", content: "ספרו כמה יש בכל ארגז, הצמידו תווית וסדרו מקטן לגדול!" },
+              { id: "math-beads", title: "השחלת חרוזים", icon: "📿", content: "השחילו על החוט את מספר החרוזים המבוקש!" }
             ]
           },
           {
@@ -321,13 +504,20 @@
           { id: 'sea', emoji: '🌊', text: 'בַּחְר', speak: 'بَحْرْ', hint: 'ים' }
         ];
 
+        const ARABIC_SEASONS = [
+          { id: 'spring', emoji: '🌸', text: 'רַבִּיע', speak: 'رَبِيعْ', hint: 'אביב' },
+          { id: 'summer', emoji: '☀️', text: 'סַיְף', speak: 'صَيْفْ', hint: 'קיץ' },
+          { id: 'autumn', emoji: '🍂', text: 'חַ\'רִיף', speak: 'خَرِيفْ', hint: 'סתיו' },
+          { id: 'winter', emoji: '🌧️', text: 'שִׁתָא', speak: 'شِتَاءْ', hint: 'חורף' }
+        ];
+
         const ARABIC_DAYS = [
           { id: 'ar-day-1', display: '1', spoken: 'الأَحَدْ', sub: 'אַל-אַחַד' },
-          { id: 'ar-day-2', display: '2', spoken: 'الإِثْنَيْنْ', sub: 'אַל-אִתְנַיְן' },
-          { id: 'ar-day-3', display: '3', spoken: 'الثُّلَاثَاءْ', sub: 'אַתֻּ\'לַאתַ\'אא' },
-          { id: 'ar-day-4', display: '4', spoken: 'الأَرْبِعَاءْ', sub: 'אַל-אַרְבִּעַאא' },
+          { id: 'ar-day-2', display: '2', spoken: 'الإِثْنَيْنْ', sub: 'אַל-אִתְנֵין' },
+          { id: 'ar-day-3', display: '3', spoken: 'الثُّلَاثَاءْ', sub: 'אַתֻּ\'לַאתַ\'א' },
+          { id: 'ar-day-4', display: '4', spoken: 'الأَرْبِعَاءْ', sub: 'אַל-אַרְבִּעָא' },
           { id: 'ar-day-5', display: '5', spoken: 'الخَمِيسْ', sub: 'אַל-חַ\'מִיס' },
-          { id: 'ar-day-6', display: '6', spoken: 'الجُمْعَةْ', sub: 'אַל-גֻ\'מְעַה' },
+          { id: 'ar-day-6', display: '6', spoken: 'الجُمُعَةْ', sub: 'אַל-גֻ\'מְעַה' },
           { id: 'ar-day-7', display: '7', spoken: 'السَّبْتْ', sub: 'אַסַּבְּת' }
         ];
 
@@ -828,6 +1018,14 @@
             const delay = cancelPrevious ? 110 : 30;
             pendingTimerRef.current = setTimeout(() => {
               pendingTimerRef.current = null;
+              try {
+                if ('audioSession' in navigator && navigator.audioSession) {
+                  navigator.audioSession.type = 'playback';
+                }
+                if (window.speechSynthesis.paused) {
+                  window.speechSynthesis.resume();
+                }
+              } catch (e) {}
               const utterance = new SpeechSynthesisUtterance(text);
               activeUtteranceRef.current = utterance;
 
@@ -1654,9 +1852,14 @@
           const [question, setQuestion] = useState(null);
           const [feedback, setFeedback] = useState('');
           const [roundId, setRoundId] = useState(0);
+          const [litItems, setLitItems] = useState({});
           const lastCountRef = React.useRef(null);
           const hasSpokenIntroRef = React.useRef(false);
           const speak = useSpeech('he-IL');
+
+          const toggleLitItem = (idx) => {
+            setLitItems((prev) => ({ ...prev, [idx]: !prev[idx] }));
+          };
 
           const generateQuestion = (level = difficulty) => {
             const minCount = level === 'hard' ? 8 : 1;
@@ -1690,6 +1893,7 @@
 
             setRoundId(prev => prev + 1);
             setFeedback('');
+            setLitItems({});
             setQuestion({ count, itemType, options, positions });
           };
 
@@ -1727,6 +1931,8 @@
 
           if (!question) return null;
 
+          const litCount = Object.values(litItems).filter(Boolean).length;
+
           return (
             <div className="flex flex-col items-center w-full max-w-3xl mx-auto">
               {/* בורר רמת קושי */}
@@ -1747,38 +1953,75 @@
                 </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => speak(`כַּמָּה ${question.itemType.plural} יֵשׁ כָּאן?`)}
-                className="mb-6 bg-purple-100 hover:bg-purple-200 text-purple-700 px-6 py-3 rounded-full font-bold text-lg md:text-2xl flex items-center gap-2 shadow-sm transition-all"
-              >
-                <Volume2Icon /> כמה {question.itemType.plural} יש כאן?
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-3 mb-4">
+                <button
+                  type="button"
+                  onClick={() => speak(`כַּמָּה ${question.itemType.plural} יֵשׁ כָּאן?`)}
+                  className="bg-purple-100 hover:bg-purple-200 text-purple-700 px-6 py-3 rounded-full font-bold text-lg md:text-2xl flex items-center gap-2 shadow-sm transition-all"
+                >
+                  <Volume2Icon /> כמה {question.itemType.plural} יש כאן?
+                </button>
 
-              {/* תצוגת הפריטים */}
+                {litCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setLitItems({})}
+                    className="bg-amber-100 hover:bg-amber-200 text-amber-800 px-4 py-2 rounded-full font-bold text-sm transition-all"
+                  >
+                    איפוס סימון ({litCount})
+                  </button>
+                )}
+              </div>
+
+              <p className="text-xs md:text-sm font-bold text-purple-400 mb-3">
+                💡 אפשר לגעת בפריטים כדי להאיר אותם בזמן הספירה
+              </p>
+
+              {/* תצוגת הפריטים עם היקף מואר בנגיעה */}
               {difficulty === 'easy' ? (
-                <div className="bg-purple-50 border-4 border-purple-200 rounded-3xl p-6 md:p-10 w-full min-h-[200px] flex flex-wrap items-center justify-center gap-4 md:gap-6 mb-8 shadow-inner">
-                  {Array.from({ length: question.count }).map((_, idx) => (
-                    <span key={`${roundId}-item-${idx}`} className="text-5xl md:text-6xl select-none">
-                      {question.itemType.emoji}
-                    </span>
-                  ))}
+                <div className="bg-purple-50 border-4 border-purple-200 rounded-3xl p-6 md:p-10 w-full min-h-[200px] flex flex-wrap items-center justify-center gap-3 md:gap-5 mb-8 shadow-inner">
+                  {Array.from({ length: question.count }).map((_, idx) => {
+                    const isLit = Boolean(litItems[idx]);
+                    return (
+                      <button
+                        key={`${roundId}-item-${idx}`}
+                        type="button"
+                        onClick={() => toggleLitItem(idx)}
+                        className={`w-16 h-16 md:w-20 md:h-20 rounded-full flex items-center justify-center text-5xl md:text-6xl select-none transition-all cursor-pointer focus:outline-none ${
+                          isLit
+                            ? 'ring-4 ring-amber-400 bg-amber-100/90 shadow-lg shadow-amber-300/70 scale-110'
+                            : 'hover:bg-white/60'
+                        }`}
+                      >
+                        {question.itemType.emoji}
+                      </button>
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="relative bg-purple-50 border-4 border-purple-200 rounded-3xl w-full h-72 md:h-96 mb-8 shadow-inner overflow-hidden">
-                  {question.positions.map((pos, idx) => (
-                    <span
-                      key={`${roundId}-scatter-${idx}`}
-                      style={{
-                        left: `${pos.x}%`,
-                        top: `${pos.y}%`,
-                        transform: `translate(-50%, -50%) rotate(${pos.rot}deg)`
-                      }}
-                      className="absolute text-3xl md:text-5xl select-none"
-                    >
-                      {question.itemType.emoji}
-                    </span>
-                  ))}
+                  {question.positions.map((pos, idx) => {
+                    const isLit = Boolean(litItems[idx]);
+                    return (
+                      <button
+                        key={`${roundId}-scatter-${idx}`}
+                        type="button"
+                        onClick={() => toggleLitItem(idx)}
+                        style={{
+                          left: `${pos.x}%`,
+                          top: `${pos.y}%`,
+                          transform: `translate(-50%, -50%) rotate(${pos.rot}deg) ${isLit ? 'scale(1.14)' : 'scale(1)'}`
+                        }}
+                        className={`absolute w-12 h-12 md:w-16 md:h-16 rounded-full flex items-center justify-center text-3xl md:text-5xl select-none transition-all cursor-pointer focus:outline-none ${
+                          isLit
+                            ? 'ring-4 ring-amber-400 bg-amber-100/95 shadow-lg shadow-amber-300/80 z-10'
+                            : 'hover:bg-white/50'
+                        }`}
+                      >
+                        {question.itemType.emoji}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
@@ -1962,281 +2205,2087 @@
           );
         };
 
-        // --- YouTube Songs Module ---
-        const SongsModule = ({ videos, themeClass = 'amber' }) => {
-          const [selectedIdx, setSelectedIdx] = useState(0);
-          const theme = getThemeClasses(themeClass);
-          const currentVideo = videos[selectedIdx] || videos[0];
+        // ============================================================================
+        // 1. PHONE DIAL GAME (טלפון מספרים - חיוג הספרות המוצגות כדי להתקשר לדמות)
+        // ============================================================================
+        const PHONE_CONTACTS = [
+          { id: 'grandma', name: 'סבתא', emoji: '👵', greetingDisplay: 'שלום מתוקים של סבתא! איזה כיף שהתקשרתם!', greetingSpeak: 'שָׁלוֹם מְתוּקִים שֶׁל סָבְתָא! אֵיזֶה כֵּיף שֶׁהִתְקַשַּׁרְתֶּם!' },
+          { id: 'grandpa', name: 'סבא', emoji: '👴', greetingDisplay: 'הלו! שלום אלופים, סבא שמח לשמוע אתכם!', greetingSpeak: 'הַלוֹ! שָׁלוֹם אַלּוּפִים, סָבָא שָׂמֵחַ לִשְׁמוֹעַ אֶתְכֶם!' },
+          { id: 'teddy', name: 'דובי', emoji: '🐻', greetingDisplay: 'הלו! כאן דובי! תודה שחייגתם אליי!', greetingSpeak: 'הַלוֹ! כָּאן דּוּבִּי! תּוֹדָה שֶׁחִיַּגְתֶּם אֵלַי!' },
+          { id: 'lion', name: 'אריה החבר', emoji: '🦁', greetingDisplay: 'שאגה שמחה! כל הכבוד על החיוג המדויק!', greetingSpeak: 'שְׁאָגָה שְׂמֵחָה! כּוֹל הַכָּבוֹד עַל הַחִיּוּג הַמְּדוּיָּק!' },
+          { id: 'unicorn', name: 'חד-קרן', emoji: '🦄', greetingDisplay: 'שלום חברים קסומים! איזה יופי של מספרים!', greetingSpeak: 'שָׁלוֹם חֲבֵרִים קְסוּמִים! אֵיזֶה יוֹפִי שֶׁל מִסְפָּרִים!' },
+          { id: 'astronaut', name: 'אסטרונאוט בחלל', emoji: '👨‍🚀', greetingDisplay: 'כאן תחנת החלל! שומעים אתכם מצוין!', greetingSpeak: 'כָּאן תַּחֲנַת הֶחָלָל! שׁוֹמְעִים אֶתְכֶם מְצוּיָּן!' }
+        ];
 
-          if (!currentVideo) return null;
+        const HEBREW_DIGIT_SPOKEN = ['אֶפֶס', 'אַחַת', 'שְׁתַּיִם', 'שָׁלוֹשׁ', 'אַרְבַּע', 'חָמֵשׁ', 'שֵׁשׁ', 'שֶׁבַע', 'שְׁמוֹנֶה', 'תֵּשַׁע'];
+        const DIAL_TONE_FREQS = [440, 493.88, 523.25, 587.33, 659.25, 698.46, 783.99, 880, 987.77, 1046.5];
+
+        const PhoneDialGame = () => {
+          const [difficulty, setDifficulty] = useState('easy'); // 'easy' (4 ספרות) | 'hard' (6 ספרות)
+          const [contact, setContact] = useState(PHONE_CONTACTS[0]);
+          const [targetDigits, setTargetDigits] = useState([]);
+          const [dialedIndex, setDialedIndex] = useState(0);
+          const [wrongDigit, setWrongDigit] = useState(null);
+          const [callConnected, setCallConnected] = useState(false);
+
+          const speak = useSpeech('he-IL');
+          const timerRef = React.useRef(null);
+          const lastContactIdRef = React.useRef(null);
+
+          const playDialTone = (digit) => {
+            const ctx = getSharedAudioCtx();
+            if (!ctx) return;
+            try {
+              const now = ctx.currentTime;
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(DIAL_TONE_FREQS[digit] || 523.25, now);
+              gain.gain.setValueAtTime(0.001, now);
+              gain.gain.linearRampToValueAtTime(0.25, now + 0.015);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+              osc.connect(gain);
+              gain.connect(ctx.destination);
+              osc.start(now);
+              osc.stop(now + 0.2);
+            } catch (e) {}
+          };
+
+          const playRingSound = () => {
+            const ctx = getSharedAudioCtx();
+            if (!ctx) return;
+            try {
+              const now = ctx.currentTime;
+              [0, 0.22].forEach((offset) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(660, now + offset);
+                gain.gain.setValueAtTime(0.2, now + offset);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.16);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now + offset);
+                osc.stop(now + offset + 0.18);
+              });
+            } catch (e) {}
+          };
+
+          const startNewCall = (lvl = difficulty) => {
+            if (timerRef.current) clearTimeout(timerRef.current);
+            const candidates = PHONE_CONTACTS.filter((c) => c.id !== lastContactIdRef.current);
+            const nextContact = candidates[Math.floor(Math.random() * candidates.length)] || PHONE_CONTACTS[0];
+            lastContactIdRef.current = nextContact.id;
+
+            const len = lvl === 'hard' ? 6 : 4;
+            const digits = Array.from({ length: len }, () => Math.floor(Math.random() * 10));
+
+            setContact(nextContact);
+            setTargetDigits(digits);
+            setDialedIndex(0);
+            setWrongDigit(null);
+            setCallConnected(false);
+          };
+
+          useEffect(() => {
+            startNewCall(difficulty);
+            return () => {
+              if (timerRef.current) clearTimeout(timerRef.current);
+            };
+          }, [difficulty]);
+
+          const handleDigitPress = (digit, e) => {
+            if (e && e.currentTarget) e.currentTarget.blur();
+            if (callConnected || dialedIndex >= targetDigits.length) return;
+
+            playDialTone(digit);
+            const expected = targetDigits[dialedIndex];
+
+            if (digit === expected) {
+              setWrongDigit(null);
+              const nextIdx = dialedIndex + 1;
+              setDialedIndex(nextIdx);
+              speak(HEBREW_DIGIT_SPOKEN[digit]);
+
+              if (nextIdx === targetDigits.length) {
+                setCallConnected(true);
+                timerRef.current = setTimeout(() => {
+                  playRingSound();
+                  timerRef.current = setTimeout(() => {
+                    speak(contact.greetingSpeak);
+                  }, 550);
+                }, 450);
+              }
+            } else {
+              setWrongDigit(digit);
+              speak('נַסּוּ שׁוּב');
+              timerRef.current = setTimeout(() => setWrongDigit(null), 550);
+            }
+          };
+
+          const keypadRows = [
+            [1, 2, 3],
+            [4, 5, 6],
+            [7, 8, 9],
+            [null, 0, null]
+          ];
 
           return (
-            <div className="flex flex-col items-center w-full max-w-3xl mx-auto">
-              {videos.length > 1 && (
-                <div className="flex flex-wrap justify-center gap-3 mb-6 w-full">
-                  {videos.map((vid, idx) => (
-                    <button
-                      key={vid.id}
-                      type="button"
-                      onClick={() => setSelectedIdx(idx)}
-                      className={`px-4 py-2.5 rounded-2xl font-bold text-sm md:text-base transition-all border-2 ${
-                        idx === selectedIdx
-                          ? `${theme.button} text-white border-transparent shadow-md scale-105`
-                          : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
-                      }`}
-                    >
-                      🎵 {vid.title}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <div className="w-full aspect-video rounded-3xl overflow-hidden shadow-xl border-4 border-amber-200 bg-black">
-                <iframe
-                  key={currentVideo.videoId}
-                  className="w-full h-full"
-                  src={`https://www.youtube.com/embed/${currentVideo.videoId}?rel=0`}
-                  title={currentVideo.title}
-                  frameBorder="0"
-                  referrerPolicy="strict-origin-when-cross-origin"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                  allowFullScreen
-                />
+            <div className="flex flex-col items-center w-full max-w-md mx-auto select-none">
+              {/* רמת קושי */}
+              <div className="flex gap-2 bg-gray-100 p-1.5 rounded-2xl mb-4">
+                <button
+                  type="button"
+                  onClick={() => setDifficulty('easy')}
+                  className={`px-6 py-2 rounded-xl font-bold transition-all ${difficulty === 'easy' ? 'bg-white text-purple-600 shadow-md' : 'text-gray-500 hover:text-gray-700'}`}
+                >
+                  קל
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDifficulty('hard')}
+                  className={`px-6 py-2 rounded-xl font-bold transition-all ${difficulty === 'hard' ? 'bg-white text-purple-600 shadow-md' : 'text-gray-500 hover:text-gray-700'}`}
+                >
+                  קשה
+                </button>
               </div>
 
-              <a
-                href={`https://www.youtube.com/watch?v=${currentVideo.videoId}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-4 text-sm font-bold text-amber-600 hover:text-amber-700 underline"
-              >
-                פתיחה ישירה ביוטיוב ↗
-              </a>
+              {/* מכשיר הטלפון */}
+              <div className="w-full bg-gradient-to-b from-slate-800 to-slate-900 rounded-[2.5rem] p-5 sm:p-6 shadow-2xl border-4 border-slate-700 text-white">
+                {/* כרטיס איש הקשר */}
+                <div className="bg-slate-700/70 rounded-3xl p-4 mb-4 flex flex-col items-center border border-slate-600">
+                  <div className={`text-5xl sm:text-6xl mb-2 ${callConnected ? 'animate-bounce' : ''}`}>
+                    {contact.emoji}
+                  </div>
+                  <div className="text-lg sm:text-xl font-black text-amber-300">
+                    מתקשרים אל: {contact.name}
+                  </div>
+
+                  {/* המספר לחיוג משמאל לימין */}
+                  <div dir="ltr" className="flex items-center justify-center gap-2 mt-3 flex-wrap">
+                    {targetDigits.map((d, idx) => {
+                      const isDone = idx < dialedIndex;
+                      const isCurrent = idx === dialedIndex && !callConnected;
+                      return (
+                        <span
+                          key={idx}
+                          className={`w-10 h-12 sm:w-11 sm:h-14 rounded-xl flex items-center justify-center text-2xl sm:text-3xl font-black transition-all ${
+                            isDone
+                              ? 'bg-emerald-500 text-white scale-105 shadow-md'
+                              : isCurrent
+                                ? 'bg-amber-300 text-slate-900 ring-4 ring-amber-400/60 scale-110'
+                                : 'bg-slate-800 text-slate-300 border border-slate-600'
+                          }`}
+                        >
+                          {d}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {callConnected ? (
+                  <div className="bg-emerald-500/20 border-2 border-emerald-400 rounded-3xl p-5 flex flex-col items-center text-center gap-3 animate-fade-in-up">
+                    <div className="text-3xl">📞✨</div>
+                    <div className="text-lg sm:text-xl font-black text-emerald-300">
+                      {contact.greetingDisplay}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => startNewCall(difficulty)}
+                      className="mt-2 bg-emerald-500 hover:bg-emerald-600 text-white font-black text-lg px-8 py-3 rounded-full shadow-lg transition-transform hover:scale-105 cursor-pointer"
+                    >
+                      התקשרו לחבר הבא 🔄
+                    </button>
+                  </div>
+                ) : (
+                  /* מקשי החיוג */
+                  <div dir="ltr" className="grid grid-cols-3 gap-2.5 sm:gap-3">
+                    {keypadRows.flat().map((num, idx) => {
+                      if (num === null) {
+                        return <div key={`empty-${idx}`} />;
+                      }
+                      const isWrong = wrongDigit === num;
+                      return (
+                        <button
+                          key={num}
+                          type="button"
+                          onClick={(e) => handleDigitPress(num, e)}
+                          className={`h-14 sm:h-16 rounded-2xl font-black text-2xl sm:text-3xl shadow-md transition-all focus:outline-none cursor-pointer ${
+                            isWrong
+                              ? 'bg-red-500 text-white scale-95'
+                              : 'bg-slate-100 hover:bg-white text-slate-900 active:scale-95 hover:-translate-y-0.5'
+                          }`}
+                        >
+                          {num}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
           );
         };
 
-        // --- Memory Game (משחק זיכרון רב-לשוני) ---
-        const MemoryGame = () => {
-          const [topic, setTopic] = useState('animals'); // 'letters' | 'numbers' | 'animals' | 'colors'
-          const [langKey, setLangKey] = useState('he'); // 'he' | 'ar' | 'en'
-          const [boardSize, setBoardSize] = useState(12); // 12 | 18
-          const [cards, setCards] = useState([]);
-          const [flippedIndices, setFlippedIndices] = useState([]);
-          const [matchedIds, setMatchedIds] = useState([]);
-          const [moves, setMoves] = useState(0);
+        // ============================================================================
+        // 2. DIGIT ORDER MEMORY GAME (זיכרון ספרות - הופכים את הספרות לפי הסדר העולה)
+        // ============================================================================
+        const DigitOrderMemoryGame = () => {
+          const [difficulty, setDifficulty] = useState('easy'); // 'easy' (1..6) | 'hard' (1..9)
+          const [cards, setCards] = useState([]); // [{ num, revealed }]
+          const [phase, setPhase] = useState('memorize'); // 'memorize' | 'play' | 'won'
+          const [nextExpected, setNextExpected] = useState(1);
+          const [peekWrongIdx, setPeekWrongIdx] = useState(null);
           const [isLocked, setIsLocked] = useState(false);
 
-          const effectiveLang = topic === 'letters' ? 'he' : langKey;
-          const speechLangMap = { he: 'he-IL', ar: 'ar-SA', en: 'en-US' };
-          const speak = useSpeech(speechLangMap[effectiveLang] || 'he-IL');
+          const speak = useSpeech('he-IL');
+          const timerRef = React.useRef(null);
 
-          const getPool = () => {
-            if (topic === 'letters') {
-              return HEBREW_LETTERS.map(l => ({
-                id: l.id,
-                type: 'text',
-                display: l.display,
-                speakText: l.spoken
-              }));
-            }
-            if (topic === 'numbers') {
-              if (effectiveLang === 'ar') {
-                return ARABIC_NUMBERS.map(n => ({ id: n.id, type: 'text', display: n.display, sub: n.sub, speakText: n.spoken }));
-              }
-              if (effectiveLang === 'en') {
-                return ENGLISH_NUMBERS.map(n => ({ id: n.id, type: 'text', display: n.display, sub: n.sub, speakText: n.spoken }));
-              }
-              return MATH_NUMBERS.slice(0, 20).map(n => ({ id: n.id, type: 'text', display: n.display, speakText: n.spoken }));
-            }
-            if (topic === 'animals') {
-              const src = effectiveLang === 'ar' ? ARABIC_ANIMALS : effectiveLang === 'en' ? ENGLISH_ANIMALS : HEBREW_ANIMALS;
-              return src.map(a => ({ id: a.id, type: 'animal', emoji: a.emoji, label: a.text, speakText: a.speak }));
-            }
-            // colors
-            const cSrc = effectiveLang === 'ar' ? ARABIC_COLORS : effectiveLang === 'en' ? ENGLISH_COLORS : HEBREW_COLORS;
-            return cSrc.map(c => ({
-              id: c.id,
-              type: 'color',
-              bg: c.bg,
-              label: c.text,
-              textColor: c.textColor,
-              border: c.border,
-              speakText: c.speak
-            }));
-          };
+          const totalCards = difficulty === 'hard' ? 9 : 6;
 
-          const initMemoryBoard = () => {
-            const pool = getPool();
-            const pairCount = Math.min(boardSize / 2, pool.length);
-            const selected = [...pool].sort(() => 0.5 - Math.random()).slice(0, pairCount);
-            const deck = [...selected, ...selected]
-              .map((item, idx) => ({ ...item, uid: `mem-${idx}-${Math.random().toString(36).slice(2, 6)}` }))
-              .sort(() => 0.5 - Math.random());
-
-            setCards(deck);
-            setFlippedIndices([]);
-            setMatchedIds([]);
-            setMoves(0);
+          const initDigitBoard = (lvl = difficulty) => {
+            if (timerRef.current) clearTimeout(timerRef.current);
+            const count = lvl === 'hard' ? 9 : 6;
+            const nums = Array.from({ length: count }, (_, i) => i + 1).sort(() => Math.random() - 0.5);
+            setCards(nums.map((num) => ({ num, revealed: true })));
+            setPhase('memorize');
+            setNextExpected(1);
+            setPeekWrongIdx(null);
             setIsLocked(false);
           };
 
           useEffect(() => {
-            initMemoryBoard();
-          }, [topic, langKey, boardSize]);
+            initDigitBoard(difficulty);
+            return () => {
+              if (timerRef.current) clearTimeout(timerRef.current);
+            };
+          }, [difficulty]);
 
-          const handleCardFlip = (idx) => {
-            if (isLocked) return;
-            if (flippedIndices.includes(idx)) return;
+          const handleFlipToStart = () => {
+            setCards((prev) => prev.map((c) => ({ ...c, revealed: false })));
+            setPhase('play');
+            setNextExpected(1);
+            speak('הַפְכוּ אֶת הַסְּפָרוֹת לְפִי הַסֵּדֶר, מֵאַחַת וָמַעְלָה!');
+          };
+
+          const handleCardTap = (idx, e) => {
+            if (e && e.currentTarget) e.currentTarget.blur();
             const card = cards[idx];
-            if (!card || matchedIds.includes(card.id)) return;
+            if (!card) return;
 
-            speak(card.speakText);
-            const nextFlipped = [...flippedIndices, idx];
-            setFlippedIndices(nextFlipped);
+            if (phase === 'memorize') {
+              speak(HEBREW_NUMBER_WORDS[card.num - 1] || String(card.num));
+              return;
+            }
 
-            if (nextFlipped.length === 2) {
-              setMoves(m => m + 1);
-              setIsLocked(true);
-              const [firstIdx, secondIdx] = nextFlipped;
-              if (cards[firstIdx].id === cards[secondIdx].id) {
-                setTimeout(() => {
-                  setMatchedIds(prev => [...prev, cards[firstIdx].id]);
-                  setFlippedIndices([]);
-                  setIsLocked(false);
+            if (phase !== 'play' || isLocked || card.revealed || peekWrongIdx !== null) return;
+
+            if (card.num === nextExpected) {
+              speak(HEBREW_NUMBER_WORDS[card.num - 1] || String(card.num));
+              const updated = cards.map((c, i) => (i === idx ? { ...c, revealed: true } : c));
+              setCards(updated);
+
+              if (nextExpected === totalCards) {
+                setPhase('won');
+                timerRef.current = setTimeout(() => {
+                  speak('כּוֹל הַכָּבוֹד! מְצָאתֶם אֶת כּוֹל הַסְּפָרוֹת לְפִי הַסֵּדֶר!');
                 }, 650);
               } else {
-                setTimeout(() => {
-                  setFlippedIndices([]);
-                  setIsLocked(false);
-                }, 1150);
+                setNextExpected((n) => n + 1);
               }
+            } else {
+              // חושף לרגע את הספרה שעליה לחצו כדי שיוכלו לזכור אותה להמשך, והופך חזרה
+              setIsLocked(true);
+              setPeekWrongIdx(idx);
+              speak('נַסּוּ שׁוּב');
+              timerRef.current = setTimeout(() => {
+                setPeekWrongIdx(null);
+                setIsLocked(false);
+              }, 950);
             }
           };
 
-          const isComplete = cards.length > 0 && matchedIds.length === cards.length / 2;
-
           return (
-            <div className="flex flex-col items-center w-full max-w-3xl mx-auto">
-              <div className="flex flex-wrap items-center justify-center gap-2 mb-3">
-                {[
-                  { id: 'animals', label: '🐾 חיות' },
-                  { id: 'colors', label: '🎨 צבעים' },
-                  { id: 'numbers', label: '🔢 מספרים' },
-                  { id: 'letters', label: '🔠 אותיות' }
-                ].map(t => (
+            <div className="flex flex-col items-center w-full max-w-2xl mx-auto select-none">
+              <div className="flex flex-wrap items-center justify-center gap-3 mb-4">
+                <div className="flex gap-2 bg-gray-100 p-1.5 rounded-2xl">
                   <button
-                    key={t.id}
                     type="button"
-                    onClick={() => setTopic(t.id)}
-                    className={`px-4 py-2 rounded-xl font-bold text-sm transition-all ${
-                      topic === t.id ? 'bg-orange-500 text-white shadow-md' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                    }`}
+                    onClick={() => setDifficulty('easy')}
+                    className={`px-6 py-2 rounded-xl font-bold transition-all ${difficulty === 'easy' ? 'bg-white text-purple-600 shadow-md' : 'text-gray-500 hover:text-gray-700'}`}
                   >
-                    {t.label}
+                    קל
                   </button>
-                ))}
-              </div>
-
-              <div className="flex flex-wrap items-center justify-center gap-3 mb-6">
-                {topic !== 'letters' && (
-                  <div className="flex gap-1.5 bg-gray-100 p-1 rounded-xl">
-                    {[
-                      { id: 'he', label: 'עברית' },
-                      { id: 'ar', label: 'ערבית' },
-                      { id: 'en', label: 'אנגלית' }
-                    ].map(l => (
-                      <button
-                        key={l.id}
-                        type="button"
-                        onClick={() => setLangKey(l.id)}
-                        className={`px-3 py-1.5 rounded-lg font-bold text-xs sm:text-sm transition-all ${
-                          langKey === l.id ? 'bg-white text-orange-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-                        }`}
-                      >
-                        {l.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                <div className="flex gap-1.5 bg-gray-100 p-1 rounded-xl">
-                  {[12, 18].map(sz => (
-                    <button
-                      key={sz}
-                      type="button"
-                      onClick={() => setBoardSize(sz)}
-                      className={`px-3 py-1.5 rounded-lg font-bold text-xs sm:text-sm transition-all ${
-                        boardSize === sz ? 'bg-white text-orange-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-                      }`}
-                    >
-                      {sz} קלפים
-                    </button>
-                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setDifficulty('hard')}
+                    className={`px-6 py-2 rounded-xl font-bold transition-all ${difficulty === 'hard' ? 'bg-white text-purple-600 shadow-md' : 'text-gray-500 hover:text-gray-700'}`}
+                  >
+                    קשה
+                  </button>
                 </div>
 
                 <button
                   type="button"
-                  onClick={initMemoryBoard}
-                  className="px-4 py-2 rounded-xl bg-orange-100 text-orange-700 font-bold text-xs sm:text-sm hover:bg-orange-200 transition-all"
+                  onClick={() => initDigitBoard(difficulty)}
+                  className="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-sm"
                 >
-                  🔄 ערבב מחדש
+                  🔄 לוח חדש
                 </button>
               </div>
 
-              {isComplete && (
-                <div className="mb-6 bg-green-50 border-4 border-green-300 rounded-3xl px-6 py-4 text-center animate-bounce">
-                  <div className="text-xl md:text-2xl font-black text-green-700">
-                    כל הכבוד! מצאתם את כל הזוגות ב-{moves} מהלכים! 🎉
+              {/* הנחיה לפי שלב */}
+              <div className="mb-5 text-center">
+                {phase === 'memorize' && (
+                  <div className="bg-purple-100 text-purple-800 px-5 py-2.5 rounded-full font-black text-base sm:text-lg">
+                    זכרו איפה נמצאת כל ספרה מ-1 עד {totalCards}, ואז לחצו על "התחלה"!
                   </div>
-                </div>
-              )}
+                )}
+                {phase === 'play' && (
+                  <div className="bg-amber-100 border-2 border-amber-300 text-amber-900 px-6 py-2.5 rounded-full font-black text-lg sm:text-xl">
+                    איפה הספרה <span className="text-purple-700 text-2xl mx-1">{nextExpected}</span>?
+                  </div>
+                )}
+                {phase === 'won' && (
+                  <div className="bg-green-100 border-2 border-green-400 text-green-800 px-6 py-3 rounded-3xl font-black text-xl animate-bounce">
+                    כל הכבוד! הפכתם את כל הספרות לפי הסדר! 🎉
+                  </div>
+                )}
+              </div>
 
-              <div className={`grid gap-3 md:gap-4 w-full ${boardSize === 18 ? 'grid-cols-3 sm:grid-cols-6 max-w-3xl' : 'grid-cols-3 sm:grid-cols-4 max-w-xl'}`}>
+              {/* לוח הקלפים */}
+              <div className="grid grid-cols-3 gap-3 sm:gap-4 w-full max-w-md mb-6">
                 {cards.map((card, idx) => {
-                  const isOpen = flippedIndices.includes(idx) || matchedIds.includes(card.id);
-                  const isMatched = matchedIds.includes(card.id);
+                  const isWrongPeek = peekWrongIdx === idx;
+                  const showFace = phase === 'memorize' || card.revealed || isWrongPeek;
 
                   return (
                     <button
-                      key={card.uid}
+                      key={`${idx}-${card.num}`}
                       type="button"
-                      onClick={() => handleCardFlip(idx)}
-                      className={`
-                        aspect-square rounded-2xl border-4 flex flex-col items-center justify-center p-2 transition-all duration-300 focus:outline-none
-                        ${isOpen
-                          ? isMatched
-                            ? 'bg-green-50 border-green-400 scale-95 shadow-sm'
-                            : 'bg-white border-orange-300 shadow-lg scale-105'
-                          : 'bg-gradient-to-br from-orange-400 to-amber-500 border-amber-200 text-white shadow-md hover:scale-105 cursor-pointer'
-                        }
-                      `}
+                      onClick={(e) => handleCardTap(idx, e)}
+                      className={`h-24 sm:h-28 rounded-3xl border-4 font-black text-4xl sm:text-5xl flex items-center justify-center transition-all duration-300 focus:outline-none cursor-pointer ${
+                        showFace
+                          ? isWrongPeek
+                            ? 'bg-red-50 border-red-400 text-red-600 scale-95 shadow-md'
+                            : card.revealed && phase !== 'memorize'
+                              ? 'bg-green-50 border-green-400 text-green-700 shadow-md'
+                              : 'bg-white border-purple-300 text-purple-700 shadow-md hover:scale-105'
+                          : 'bg-gradient-to-br from-purple-500 to-indigo-600 border-purple-200 text-white shadow-lg hover:scale-105'
+                      }`}
                     >
-                      {!isOpen ? (
-                        <span className="text-3xl md:text-4xl select-none">🌸</span>
-                      ) : card.type === 'color' ? (
-                        <div className="flex flex-col items-center justify-center gap-1.5">
-                          <div
-                            style={{ background: card.bg }}
-                            className={`${boardSize === 18 ? 'w-9 h-9 md:w-11 md:h-11' : 'w-10 h-10 md:w-14 md:h-14'} rounded-full shadow-inner ${card.border ? 'border-2 border-gray-300' : ''}`}
-                          />
-                          <span className="text-xs md:text-sm font-black text-gray-700 text-center leading-tight">{card.label}</span>
-                        </div>
-                      ) : card.type === 'animal' ? (
-                        <div className="flex flex-col items-center justify-center">
-                          <span className={`${boardSize === 18 ? 'text-3xl md:text-4xl mb-0.5' : 'text-3xl md:text-5xl mb-1'}`}>{card.emoji}</span>
-                          <span className="text-xs md:text-sm font-black text-gray-700 text-center leading-tight">{card.label}</span>
-                        </div>
-                      ) : (
-                        <div className="flex flex-col items-center justify-center">
-                          <span className={`${boardSize === 18 ? 'text-3xl md:text-4xl' : 'text-3xl md:text-5xl'} font-black text-orange-600`}>{card.display}</span>
-                          {card.sub && <span className="text-[11px] md:text-xs font-bold text-gray-500 mt-1">{card.sub}</span>}
-                        </div>
-                      )}
+                      {showFace ? card.num : '❓'}
                     </button>
                   );
                 })}
               </div>
+
+              {phase === 'memorize' && (
+                <button
+                  type="button"
+                  onClick={handleFlipToStart}
+                  className="bg-purple-600 hover:bg-purple-700 text-white font-black text-xl px-10 py-3.5 rounded-full shadow-lg hover:scale-105 transition-all cursor-pointer"
+                >
+                  התחלה – הפוך את הקלפים 🔄
+                </button>
+              )}
+
+              {phase === 'won' && (
+                <button
+                  type="button"
+                  onClick={() => initDigitBoard(difficulty)}
+                  className="bg-purple-600 hover:bg-purple-700 text-white font-black text-xl px-10 py-3.5 rounded-full shadow-lg hover:scale-105 transition-all cursor-pointer"
+                >
+                  שחקו שוב 🔄
+                </button>
+              )}
+            </div>
+          );
+        };
+
+        // ============================================================================
+        // 3. SOUP RECIPE GAME (הכנת מרק לפי מתכון - גרירת מרכיבים לסיר והוצאה בגרירה החוצה)
+        // ============================================================================
+        const SOUP_INGREDIENTS = [
+          { id: 'carrot', name: 'גזר', emoji: '🥕' },
+          { id: 'tomato', name: 'עגבנייה', emoji: '🍅' },
+          { id: 'corn', name: 'תירס', emoji: '🌽' },
+          { id: 'broccoli', name: 'ברוקולי', emoji: '🥦' },
+          { id: 'potato', name: 'תפוח אדמה', emoji: '🥔' },
+          { id: 'mushroom', name: 'פטרייה', emoji: '🍄' },
+          { id: 'onion', name: 'בצל', emoji: '🧅' }
+        ];
+
+        const SoupRecipeGame = () => {
+          const [recipe, setRecipe] = useState([]); // [{ item, target }]
+          const [potItems, setPotItems] = useState([]); // [{ uid, id, emoji }]
+          const [feedback, setFeedback] = useState(null); // { type: 'ok' | 'err', msg }
+
+          const speak = useSpeech('he-IL');
+          const timerRef = React.useRef(null);
+
+          const startNewRecipe = () => {
+            if (timerRef.current) clearTimeout(timerRef.current);
+            const chosen = [...SOUP_INGREDIENTS].sort(() => Math.random() - 0.5).slice(0, 3);
+            const nextRecipe = chosen.map((item) => ({
+              item,
+              target: 1 + Math.floor(Math.random() * 4) // 1..4
+            }));
+            setRecipe(nextRecipe);
+            setPotItems([]);
+            setFeedback(null);
+          };
+
+          useEffect(() => {
+            startNewRecipe();
+            return () => {
+              if (timerRef.current) clearTimeout(timerRef.current);
+            };
+          }, []);
+
+          const addIngredientToPot = (ing) => {
+            if (feedback?.type === 'ok') return;
+            setFeedback(null);
+            setPotItems((prev) => [
+              ...prev,
+              { uid: `pot-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, id: ing.id, emoji: ing.emoji }
+            ]);
+          };
+
+          const removeIngredientFromPot = (uid) => {
+            if (feedback?.type === 'ok') return;
+            setFeedback(null);
+            setPotItems((prev) => prev.filter((p) => p.uid !== uid));
+          };
+
+          const { startDrag, DragOverlay } = usePointerDrag(
+            (payload, zone) => {
+              if (!payload) return;
+              if (payload.source === 'basket' && zone === 'soup-pot') {
+                addIngredientToPot(payload.item);
+              } else if (payload.source === 'pot' && zone !== 'soup-pot') {
+                removeIngredientFromPot(payload.uid);
+              }
+            },
+            (payload) => {
+              if (payload?.source === 'basket') {
+                addIngredientToPot(payload.item);
+              }
+            }
+          );
+
+          const handleCheckSoup = () => {
+            if (feedback?.type === 'ok') return;
+            for (const r of recipe) {
+              const currentCount = potItems.filter((p) => p.id === r.item.id).length;
+              if (currentCount < r.target) {
+                setFeedback({ type: 'err', msg: `חסר עוד ${r.item.name} ${r.item.emoji} בסיר!` });
+                speak('בִּדְקוּ שׁוּב אֶת הַכַּמּוּיוֹת בַּמַּתְכּוֹן');
+                return;
+              }
+              if (currentCount > r.target) {
+                setFeedback({ type: 'err', msg: `יש יותר מדי ${r.item.name} ${r.item.emoji} בסיר – גררו מרכיב מהסיר החוצה כדי להוציא אותו.` });
+                speak('יֵשׁ יוֹתֵר מִדַּי בַּסִּיר, גִּרְרוּ הַחוּצָה כְּדֵי לְתַקֵּן');
+                return;
+              }
+            }
+
+            setFeedback({ type: 'ok', msg: 'יאמי! המרק מוכן בדיוק לפי המתכון! 🍲🎉' });
+            speak('כּוֹל הַכָּבוֹד! הַמָּרָק מוּכָן בְּדִיּוּק לְפִי הַמַּתְכּוֹן!');
+            timerRef.current = setTimeout(() => {
+              startNewRecipe();
+            }, 2100);
+          };
+
+          return (
+            <div className="flex flex-col items-center w-full max-w-3xl mx-auto select-none">
+              {DragOverlay}
+
+              <div className="flex flex-wrap items-center justify-center gap-3 mb-4">
+                <button
+                  type="button"
+                  onClick={() => speak('גִּרְרוּ לַסִּיר אֶת הַכַּמּוּת הַנְּכוֹנָה מִכּוֹל מַרְכִּיב לְפִי הַמַּתְכּוֹן!')}
+                  className="bg-purple-100 hover:bg-purple-200 text-purple-800 px-5 py-2.5 rounded-full font-bold text-base sm:text-lg flex items-center gap-2 shadow-sm"
+                >
+                  <Volume2Icon /> הכינו את המרק לפי המתכון!
+                </button>
+                <button
+                  type="button"
+                  onClick={startNewRecipe}
+                  className="px-4 py-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-sm"
+                >
+                  🔄 מתכון חדש
+                </button>
+              </div>
+
+              {/* כרטיס המתכון */}
+              <div className="w-full max-w-xl bg-amber-50 border-4 border-amber-200 rounded-3xl p-4 mb-5 shadow-sm">
+                <div className="text-center font-black text-amber-900 text-base sm:text-lg mb-3">
+                  📜 המתכון למרק:
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  {recipe.map((r) => {
+                    const countInPot = potItems.filter((p) => p.id === r.item.id).length;
+                    return (
+                      <div
+                        key={r.item.id}
+                        className="bg-white rounded-2xl p-3 border-2 border-amber-200 flex flex-col items-center shadow-sm"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="text-3xl sm:text-4xl">{r.item.emoji}</span>
+                          <span className="text-2xl sm:text-3xl font-black text-purple-700">{r.target}</span>
+                        </div>
+                        <span className="text-xs sm:text-sm font-bold text-gray-600 mt-1">{r.item.name}</span>
+                        <span className="text-[11px] font-bold text-purple-500 mt-0.5">בסיר: {countInPot}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* סלסלות המרכיבים לגרירה */}
+              <div className="text-xs sm:text-sm font-bold text-gray-500 mb-2">
+                גררו מרכיב לתוך הסיר • להוצאה גררו אותו מהסיר החוצה:
+              </div>
+              <div className="flex items-center justify-center gap-4 sm:gap-6 mb-5">
+                {recipe.map((r) => (
+                  <div
+                    key={`basket-${r.item.id}`}
+                    onPointerDown={(e) => startDrag(e, { source: 'basket', item: r.item }, r.item.emoji)}
+                    style={{ touchAction: 'none' }}
+                    className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-white border-4 border-purple-200 hover:border-purple-400 shadow-md hover:shadow-xl flex flex-col items-center justify-center cursor-grab active:cursor-grabbing transition-transform hover:scale-105"
+                  >
+                    <span className="text-4xl sm:text-5xl pointer-events-none">{r.item.emoji}</span>
+                    <span className="text-xs font-black text-purple-800 mt-1 pointer-events-none">{r.item.name}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* הסיר */}
+              <div
+                data-dropzone="soup-pot"
+                className="relative w-full max-w-lg min-h-[170px] bg-gradient-to-b from-orange-100 via-amber-100 to-orange-200 border-8 border-slate-600 rounded-b-[4rem] rounded-t-3xl p-4 shadow-inner flex flex-col items-center justify-between mb-4"
+              >
+                <div className="text-xs font-black text-amber-800/80 mb-1">
+                  🍲 סיר המרק (גררו מרכיב החוצה מהסיר כדי להוציא אותו)
+                </div>
+
+                <div className="flex flex-wrap items-center justify-center gap-2.5 my-auto py-2">
+                  {potItems.length === 0 ? (
+                    <span className="text-amber-700/60 font-bold text-sm">גררו את המרכיבים לכאן...</span>
+                  ) : (
+                    potItems.map((p) => (
+                      <div
+                        key={p.uid}
+                        onPointerDown={(e) => startDrag(e, { source: 'pot', uid: p.uid }, p.emoji)}
+                        style={{ touchAction: 'none' }}
+                        className="w-12 h-12 rounded-full bg-white/85 hover:bg-amber-50 border-2 border-amber-300 flex items-center justify-center text-3xl shadow-sm transition-transform hover:scale-110 cursor-grab active:cursor-grabbing"
+                        title="גררו החוצה להוצאה מהסיר"
+                      >
+                        <span className="pointer-events-none">{p.emoji}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              {feedback && (
+                <div
+                  className={`mb-4 px-5 py-2.5 rounded-2xl font-black text-center text-base sm:text-lg ${
+                    feedback.type === 'ok'
+                      ? 'bg-green-100 text-green-800 border-2 border-green-400 animate-bounce'
+                      : 'bg-red-50 text-red-700 border-2 border-red-200'
+                  }`}
+                >
+                  {feedback.msg}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={handleCheckSoup}
+                className="bg-purple-600 hover:bg-purple-700 text-white font-black text-xl px-10 py-3.5 rounded-full shadow-lg hover:scale-105 transition-all cursor-pointer"
+              >
+                סיימתי! 🥄
+              </button>
+            </div>
+          );
+        };
+
+        // ============================================================================
+        // 4. RAIN CLOUD GAME (טיפות גשם לענן - מאגר טיפות בצד + גרירה פנימה והחוצה)
+        // ============================================================================
+        const RAIN_POOL_IDS = Array.from({ length: 14 }, (_, i) => i);
+
+        const RainCloudGame = () => {
+          const [difficulty, setDifficulty] = useState('easy'); // 'easy' (ענן יחיד) | 'hard' (חיבור 2 עננים + סה"כ)
+          const [targets, setTargets] = useState([4]);
+          const [cloudDrops, setCloudDrops] = useState([[]]); // מערך מזהי טיפות לכל ענן
+          const [sumOptions, setSumOptions] = useState([]);
+          const [step, setStep] = useState('drops'); // 'drops' | 'sum' | 'won'
+          const [feedback, setFeedback] = useState('');
+
+          const speak = useSpeech('he-IL');
+          const timerRef = React.useRef(null);
+
+          const initRound = (lvl = difficulty) => {
+            if (timerRef.current) clearTimeout(timerRef.current);
+            if (lvl === 'easy') {
+              const t = 1 + Math.floor(Math.random() * 9);
+              setTargets([t]);
+              setCloudDrops([[]]);
+              setSumOptions([]);
+            } else {
+              const t1 = 1 + Math.floor(Math.random() * 5);
+              const t2 = 1 + Math.floor(Math.random() * 5);
+              const total = t1 + t2;
+              const opts = new Set([total]);
+              while (opts.size < 4) {
+                const cand = Math.max(2, Math.min(12, total + (Math.floor(Math.random() * 7) - 3)));
+                opts.add(cand);
+              }
+              setTargets([t1, t2]);
+              setCloudDrops([[], []]);
+              setSumOptions(Array.from(opts).sort((a, b) => a - b));
+            }
+            setStep('drops');
+            setFeedback('');
+          };
+
+          useEffect(() => {
+            initRound(difficulty);
+            return () => {
+              if (timerRef.current) clearTimeout(timerRef.current);
+            };
+          }, [difficulty]);
+
+          const moveDropFromPoolToCloud = (dropId, cloudIdx) => {
+            if (step !== 'drops') return;
+            setFeedback('');
+            setCloudDrops((prev) => {
+              if (prev.some((arr) => arr.includes(dropId))) return prev;
+              return prev.map((arr, idx) => (idx === cloudIdx ? [...arr, dropId] : arr));
+            });
+          };
+
+          const moveOrRemoveCloudDrop = (dropId, fromCloudIdx, targetZone) => {
+            if (step !== 'drops') return;
+            setFeedback('');
+            if (targetZone && targetZone.startsWith('cloud-')) {
+              const toIdx = Number(targetZone.replace('cloud-', ''));
+              if (toIdx === fromCloudIdx) return;
+              setCloudDrops((prev) =>
+                prev.map((arr, idx) => {
+                  if (idx === fromCloudIdx) return arr.filter((id) => id !== dropId);
+                  if (idx === toIdx) return [...arr, dropId];
+                  return arr;
+                })
+              );
+            } else {
+              // נגרר מחוץ לענן – חוזר למאגר הטיפות בצד
+              setCloudDrops((prev) =>
+                prev.map((arr, idx) => (idx === fromCloudIdx ? arr.filter((id) => id !== dropId) : arr))
+              );
+            }
+          };
+
+          const { startDrag, DragOverlay } = usePointerDrag(
+            (payload, zone) => {
+              if (!payload || step !== 'drops') return;
+              if (payload.source === 'pool' && zone && zone.startsWith('cloud-')) {
+                const idx = Number(zone.replace('cloud-', ''));
+                moveDropFromPoolToCloud(payload.dropId, idx);
+              } else if (payload.source === 'cloud') {
+                moveOrRemoveCloudDrop(payload.dropId, payload.cloudIdx, zone);
+              }
+            },
+            null
+          );
+
+          const handleCheckDrops = () => {
+            const allMatch = targets.every((t, i) => (cloudDrops[i]?.length || 0) === t);
+            if (!allMatch) {
+              setFeedback('כמות הטיפות עדיין לא מתאימה למספר שעל הענן – ספרו שוב!');
+              speak('בִּדְקוּ שׁוּב אֶת כַּמּוּת הַטִּפּוֹת מִתַּחַת לֶעָנָן');
+              return;
+            }
+
+            if (difficulty === 'easy') {
+              setStep('won');
+              setFeedback('כל הכבוד! התאמתם את כל טיפות הגשם! 🌧️🎉');
+              speak('כּוֹל הַכָּבוֹד!');
+              timerRef.current = setTimeout(() => initRound(difficulty), 1600);
+            } else {
+              setStep('sum');
+              setFeedback('');
+              speak('מְצוּיָּן! עַכְשָׁיו לִחְצוּ: כַּמָּה טִפּוֹת גֶּשֶׁם יֵשׁ בַּסַּךְ הַכּוֹל?');
+            }
+          };
+
+          const handleChooseTotal = (num) => {
+            if (step !== 'sum') return;
+            const total = targets.reduce((a, b) => a + b, 0);
+            speak(HEBREW_NUMBER_WORDS[num - 1] || String(num));
+
+            if (num === total) {
+              setStep('won');
+              setFeedback(`נכון מאוד! ${targets[0]} ועוד ${targets[1]} שווה ${total} טיפות! 🌈🎉`);
+              timerRef.current = setTimeout(() => initRound(difficulty), 2000);
+            } else {
+              setFeedback('נסו שוב! ספרו כמה טיפות יש מתחת לשני העננים יחד.');
+              timerRef.current = setTimeout(() => speak('נַסּוּ שׁוּב'), 700);
+            }
+          };
+
+          const usedDropIds = new Set(cloudDrops.flat());
+
+          return (
+            <div className="flex flex-col items-center w-full max-w-4xl mx-auto select-none">
+              {DragOverlay}
+
+              <div className="flex gap-2 bg-gray-100 p-1.5 rounded-2xl mb-4">
+                <button
+                  type="button"
+                  onClick={() => setDifficulty('easy')}
+                  className={`px-6 py-2 rounded-xl font-bold transition-all ${difficulty === 'easy' ? 'bg-white text-purple-600 shadow-md' : 'text-gray-500 hover:text-gray-700'}`}
+                >
+                  קל
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDifficulty('hard')}
+                  className={`px-6 py-2 rounded-xl font-bold transition-all ${difficulty === 'hard' ? 'bg-white text-purple-600 shadow-md' : 'text-gray-500 hover:text-gray-700'}`}
+                >
+                  קשה
+                </button>
+              </div>
+
+              <div className="text-xs sm:text-sm font-bold text-sky-700 mb-3 text-center">
+                גררו טיפות ממאגר הטיפות שבצד אל מתחת לענן • להוצאת טיפה גררו אותה מהענן החוצה
+              </div>
+
+              {/* פריסה אופקית: מאגר טיפות בצד + העננים לצידו */}
+              <div className="flex flex-row items-stretch justify-center gap-3 sm:gap-5 w-full mb-5">
+                {/* מאגר טיפות בצד */}
+                <div
+                  data-dropzone="rain-pool"
+                  className="w-28 sm:w-36 md:w-40 shrink-0 bg-gradient-to-b from-sky-100 to-blue-100 border-4 border-sky-300 rounded-3xl p-2.5 sm:p-3.5 flex flex-col items-center shadow-inner"
+                >
+                  <div className="text-xs sm:text-sm font-black text-sky-900 mb-2.5 text-center leading-tight">
+                    💧 מאגר טיפות
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 my-auto">
+                    {RAIN_POOL_IDS.map((dropId) => {
+                      const isTaken = usedDropIds.has(dropId);
+                      if (isTaken) {
+                        return (
+                          <div
+                            key={dropId}
+                            className="w-10 h-10 sm:w-11 sm:h-11 rounded-full border-2 border-dashed border-sky-300/80 bg-white/30"
+                          />
+                        );
+                      }
+                      return (
+                        <div
+                          key={dropId}
+                          onPointerDown={(e) => {
+                            if (step === 'drops') {
+                              startDrag(e, { source: 'pool', dropId }, '💧');
+                            }
+                          }}
+                          style={{ touchAction: 'none' }}
+                          className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white border-2 border-sky-300 shadow-sm flex items-center justify-center text-2xl transition-transform ${
+                            step === 'drops'
+                              ? 'cursor-grab active:cursor-grabbing hover:scale-110 hover:border-sky-500'
+                              : 'opacity-50'
+                          }`}
+                        >
+                          <span className="pointer-events-none">💧</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* אזור העננים */}
+                <div className="flex-1 flex flex-col sm:flex-row items-stretch justify-center gap-3 sm:gap-4">
+                  {targets.map((targetNum, idx) => {
+                    const currentCloudDropIds = cloudDrops[idx] || [];
+                    return (
+                      <React.Fragment key={idx}>
+                        {idx === 1 && (
+                          <div className="flex items-center justify-center text-3xl sm:text-4xl font-black text-sky-500">
+                            +
+                          </div>
+                        )}
+                        <div
+                          data-dropzone={`cloud-${idx}`}
+                          className="flex-1 bg-gradient-to-b from-sky-50 to-blue-50 border-4 border-sky-200 rounded-3xl p-4 flex flex-col items-center min-h-[240px] shadow-sm"
+                        >
+                          {/* איור הענן עם הספרה */}
+                          <div className="relative bg-white border-4 border-sky-300 rounded-full px-8 sm:px-10 py-3.5 shadow-md flex items-center justify-center gap-2 mb-4">
+                            <span className="text-3xl sm:text-4xl">☁️</span>
+                            <span className="text-3xl sm:text-4xl font-black text-sky-700">{targetNum}</span>
+                          </div>
+
+                          {/* הטיפות שמתחת לענן */}
+                          <div className="flex flex-wrap items-center justify-center gap-2 my-auto py-2 min-h-[84px] w-full">
+                            {currentCloudDropIds.length === 0 ? (
+                              <span className="text-xs sm:text-sm font-bold text-sky-400 text-center px-2">
+                                גררו לכאן טיפות מהמאגר שבצד 💧
+                              </span>
+                            ) : (
+                              currentCloudDropIds.map((dropId) => (
+                                <div
+                                  key={dropId}
+                                  onPointerDown={(e) => {
+                                    if (step === 'drops') {
+                                      startDrag(e, { source: 'cloud', cloudIdx: idx, dropId }, '💧');
+                                    }
+                                  }}
+                                  style={{ touchAction: 'none' }}
+                                  className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white hover:bg-sky-50 border-2 border-sky-300 flex items-center justify-center text-2xl shadow-sm transition-transform hover:scale-110 cursor-grab active:cursor-grabbing"
+                                  title="גררו החוצה להוצאת הטיפה"
+                                >
+                                  <span className="pointer-events-none">💧</span>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {step === 'drops' && (
+                <button
+                  type="button"
+                  onClick={handleCheckDrops}
+                  className="bg-purple-600 hover:bg-purple-700 text-white font-black text-xl px-10 py-3.5 rounded-full shadow-lg hover:scale-105 transition-all cursor-pointer mb-3"
+                >
+                  סיימתי! 🌧️
+                </button>
+              )}
+
+              {/* שלב ב' במצב קשה: כמה טיפות יש בסך הכל? */}
+              {step === 'sum' && (
+                <div className="w-full max-w-lg bg-purple-50 border-4 border-purple-200 rounded-3xl p-5 flex flex-col items-center animate-fade-in-up mb-3">
+                  <div className="text-xl sm:text-2xl font-black text-purple-800 mb-4 text-center">
+                    כמה טיפות גשם יש בסך הכל?
+                  </div>
+                  <div className="grid grid-cols-4 gap-3 w-full">
+                    {sumOptions.map((opt) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => handleChooseTotal(opt)}
+                        className="h-18 sm:h-20 rounded-2xl bg-white hover:bg-purple-100 border-4 border-purple-300 text-purple-800 font-black text-3xl shadow-md hover:-translate-y-1 transition-all cursor-pointer"
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {feedback && (
+                <div
+                  className={`mt-2 px-5 py-2.5 rounded-2xl font-black text-center text-base sm:text-lg ${
+                    step === 'won'
+                      ? 'bg-green-100 text-green-800 border-2 border-green-400 animate-bounce'
+                      : 'bg-red-50 text-red-700 border-2 border-red-200'
+                  }`}
+                >
+                  {feedback}
+                </div>
+              )}
+            </div>
+          );
+        };
+
+        // ============================================================================
+        // 5. PARTY DECORATIONS SERIES GAME (קישוטים למסיבה - משמאל לימין + מגוון רחב של סדרות)
+        // ============================================================================
+        const PARTY_THEME_SETS = [
+          ['🎈', '⭐', '🏮', '🎉'],
+          ['🎀', '🔔', '🎏', '🎊'],
+          ['👑', '💎', '💍', '🏆'],
+          ['🍭', '🧁', '🍩', '🍪'],
+          ['🌟', '🌙', '☀️', '🌈'],
+          ['🌸', '🌼', '🌺', '🍀'],
+          ['❤️', '💛', '💙', '💚'],
+          ['🎵', '🥁', '🎺', '🎸'],
+          ['🍓', '🍌', '🍒', '🍉'],
+          ['🦋', '🐞', '🐝', '🐌'],
+          ['🐚', '🐬', '🦀', '🐙'],
+          ['🎁', '🎂', '🕯️', '🎈'],
+          ['🦄', '🐰', '🐱', '🐶'],
+          ['🎪', '🎭', '🎡', '🎠'],
+          ['❄️', '⛄', '🎄', '🔔'],
+          ['⚽', '🏀', '🎾', '🏅']
+        ];
+
+        // תבניות מגוונות של סדרות (חוקיות AB, AAB, ABB, ABC, AABB, ABAC, ABBC, AAAB באורכים 6 עד 8)
+        const PARTY_SERIES_TEMPLATES = [
+          { map: [0, 1, 0, 1, 0, 1], missing: [4, 5], needed: 2 },
+          { map: [0, 1, 0, 1, 0, 1, 0], missing: [5, 6], needed: 2 },
+          { map: [0, 1, 0, 1, 0, 1], missing: [3, 5], needed: 2 },
+          { map: [0, 0, 1, 0, 0, 1], missing: [4, 5], needed: 2 },
+          { map: [0, 1, 1, 0, 1, 1], missing: [4, 5], needed: 2 },
+          { map: [0, 0, 1, 0, 0, 1], missing: [2, 5], needed: 2 },
+          { map: [0, 1, 2, 0, 1, 2], missing: [4, 5], needed: 3 },
+          { map: [0, 1, 2, 0, 1, 2, 0], missing: [5, 6], needed: 3 },
+          { map: [0, 1, 2, 0, 1, 2], missing: [3, 5], needed: 3 },
+          { map: [0, 0, 1, 1, 0, 0, 1, 1], missing: [6, 7], needed: 2 },
+          { map: [0, 1, 0, 2, 0, 1, 0, 2], missing: [6, 7], needed: 3 },
+          { map: [0, 1, 1, 2, 0, 1, 1, 2], missing: [6, 7], needed: 3 },
+          { map: [0, 0, 0, 1, 0, 0, 0, 1], missing: [6, 7], needed: 2 },
+          { map: [0, 1, 2, 1, 0, 1, 2, 1], missing: [6, 7], needed: 3 }
+        ];
+
+        const buildRandomPartySeries = (lastKey = '') => {
+          let template = PARTY_SERIES_TEMPLATES[0];
+          let theme = PARTY_THEME_SETS[0];
+          let key = '';
+
+          for (let attempt = 0; attempt < 25; attempt++) {
+            template = PARTY_SERIES_TEMPLATES[Math.floor(Math.random() * PARTY_SERIES_TEMPLATES.length)];
+            theme = [...PARTY_THEME_SETS[Math.floor(Math.random() * PARTY_THEME_SETS.length)]].sort(
+              () => Math.random() - 0.5
+            );
+            key = `${template.map.join('')}-${template.missing.join('')}-${theme.slice(0, 3).join('')}`;
+            if (key !== lastKey) break;
+          }
+
+          const seq = template.map.map((idx) => theme[idx]);
+          // כולל את כל הסמלים המופיעים בסדרה + מסיח נוסף מאותה ערכה למגוון ואתגר
+          const choiceCount = Math.min(theme.length, Math.max(3, template.needed + 1));
+          const choices = theme.slice(0, choiceCount).sort(() => Math.random() - 0.5);
+
+          return {
+            key,
+            seq,
+            missing: template.missing,
+            choices
+          };
+        };
+
+        const PartyDecorationsGame = () => {
+          const [patternObj, setPatternObj] = useState(() => buildRandomPartySeries());
+          const [placed, setPlaced] = useState({}); // { slotIdx: emoji }
+          const [feedback, setFeedback] = useState(null);
+
+          const speak = useSpeech('he-IL');
+          const timerRef = React.useRef(null);
+          const lastKeyRef = React.useRef('');
+
+          const startNewPattern = () => {
+            if (timerRef.current) clearTimeout(timerRef.current);
+            const next = buildRandomPartySeries(lastKeyRef.current);
+            lastKeyRef.current = next.key;
+            setPatternObj(next);
+            setPlaced({});
+            setFeedback(null);
+          };
+
+          useEffect(() => {
+            return () => {
+              if (timerRef.current) clearTimeout(timerRef.current);
+            };
+          }, []);
+
+          const placeInSlot = (emoji, slotIdx) => {
+            if (feedback?.type === 'ok') return;
+            setFeedback(null);
+            setPlaced((prev) => ({ ...prev, [slotIdx]: emoji }));
+          };
+
+          const removeFromSlot = (slotIdx) => {
+            if (feedback?.type === 'ok') return;
+            setFeedback(null);
+            setPlaced((prev) => {
+              const copy = { ...prev };
+              delete copy[slotIdx];
+              return copy;
+            });
+          };
+
+          const placeInFirstEmptySlot = (emoji) => {
+            if (feedback?.type === 'ok') return;
+            const emptySlot = patternObj.missing.find((idx) => !placed[idx]);
+            if (emptySlot !== undefined) {
+              placeInSlot(emoji, emptySlot);
+            }
+          };
+
+          const { startDrag, DragOverlay } = usePointerDrag(
+            (payload, zone) => {
+              if (!payload) return;
+              if (payload.source === 'tray' && zone && zone.startsWith('party-slot-')) {
+                const idx = Number(zone.replace('party-slot-', ''));
+                placeInSlot(payload.emoji, idx);
+              } else if (payload.source === 'slot') {
+                if (zone && zone.startsWith('party-slot-')) {
+                  const targetIdx = Number(zone.replace('party-slot-', ''));
+                  if (targetIdx !== payload.slotIdx) {
+                    removeFromSlot(payload.slotIdx);
+                    placeInSlot(payload.emoji, targetIdx);
+                  }
+                } else {
+                  // נגרר מהחבל החוצה – הסרת הקישוט
+                  removeFromSlot(payload.slotIdx);
+                }
+              }
+            },
+            (payload) => {
+              if (payload?.source === 'tray') {
+                placeInFirstEmptySlot(payload.emoji);
+              }
+            }
+          );
+
+          const handleFinishSeries = () => {
+            const allFilled = patternObj.missing.every((idx) => Boolean(placed[idx]));
+            if (!allFilled) {
+              setFeedback({ type: 'err', msg: 'תלו קישוטים בכל המקומות הריקים על החבל!' });
+              speak('הַשְׁלִימוּ אֶת כּוֹל הַמְּקוֹמוֹת הָרֵיקִים עַל הַחֶבֶל');
+              return;
+            }
+
+            const allCorrect = patternObj.missing.every((idx) => placed[idx] === patternObj.seq[idx]);
+            if (allCorrect) {
+              setFeedback({ type: 'ok', msg: 'איזו מסיבה נהדרת! השלמתם את הסדרה! 🎉🎈' });
+              speak('כּוֹל הַכָּבוֹד! הִשְׁלַמְתֶּם אֶת הַסִּדְרָה!');
+              timerRef.current = setTimeout(() => startNewPattern(), 1900);
+            } else {
+              setFeedback({
+                type: 'err',
+                msg: 'כמעט! הסתכלו על סדר הקישוטים משמאל לימין ונסו לתקן (גררו קישוט מהחבל החוצה כדי להוציא אותו).'
+              });
+              speak('נַסּוּ שׁוּב, בִּדְקוּ אֶת סֵדֶר הַקִּישּׁוּטִים מִשְּׂמֹאל לְיָמִין');
+            }
+          };
+
+          return (
+            <div className="flex flex-col items-center w-full max-w-3xl mx-auto select-none">
+              {DragOverlay}
+
+              <div className="flex flex-wrap items-center justify-center gap-3 mb-4">
+                <button
+                  type="button"
+                  onClick={() => speak('הַשְׁלִימוּ אֶת סִדְרַת הַקִּישּׁוּטִים מִשְּׂמֹאל לְיָמִין וְלִחְצוּ עַל סִיַּמְתִּי!')}
+                  className="bg-purple-100 hover:bg-purple-200 text-purple-800 px-5 py-2.5 rounded-full font-bold text-base sm:text-lg flex items-center gap-2 shadow-sm"
+                >
+                  <Volume2Icon /> השלימו את הקישוטים על החבל (משמאל לימין)
+                </button>
+                <button
+                  type="button"
+                  onClick={startNewPattern}
+                  className="px-4 py-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-sm"
+                >
+                  🔄 סדרה חדשה
+                </button>
+              </div>
+
+              {/* החבל שעליו תלויים הקישוטים – מוצג משמאל לימין */}
+              <div
+                dir="ltr"
+                className="relative w-full bg-gradient-to-b from-pink-50/70 to-purple-50 border-4 border-purple-200 rounded-3xl px-2.5 sm:px-6 pt-4 pb-7 mb-5 overflow-hidden"
+              >
+                <div className="flex items-center justify-between text-xs font-black text-purple-500 mb-2 px-2">
+                  <span>START ➡️</span>
+                  <span>➡️ משמאל לימין ➡️</span>
+                  <span>🎉</span>
+                </div>
+
+                <div className="relative pt-2">
+                  {/* קו החבל */}
+                  <div className="absolute top-2 left-2 right-2 h-2 bg-amber-700/80 rounded-full shadow-sm" />
+
+                  <div
+                    style={{ gridTemplateColumns: `repeat(${patternObj.seq.length}, minmax(0, 1fr))` }}
+                    className="relative grid gap-1.5 sm:gap-3"
+                  >
+                    {patternObj.seq.map((item, idx) => {
+                      const isMissingSlot = patternObj.missing.includes(idx);
+                      const userEmoji = placed[idx];
+
+                      if (!isMissingSlot) {
+                        return (
+                          <div key={idx} className="flex flex-col items-center">
+                            <div className="w-1 h-5 bg-amber-700" />
+                            <div className="w-10 h-13 sm:w-14 sm:h-18 rounded-2xl bg-white border-2 border-purple-200 shadow-md flex items-center justify-center text-2xl sm:text-4xl py-2">
+                              {item}
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div key={idx} className="flex flex-col items-center">
+                          <div className="w-1 h-5 bg-amber-700" />
+                          <div
+                            data-dropzone={`party-slot-${idx}`}
+                            onPointerDown={(e) => {
+                              if (userEmoji) {
+                                startDrag(e, { source: 'slot', slotIdx: idx, emoji: userEmoji }, userEmoji);
+                              }
+                            }}
+                            style={{ touchAction: 'none' }}
+                            className={`w-10 h-13 sm:w-14 sm:h-18 rounded-2xl border-4 flex items-center justify-center text-2xl sm:text-4xl py-2 transition-all ${
+                              userEmoji
+                                ? 'bg-amber-50 border-amber-400 shadow-lg cursor-grab active:cursor-grabbing'
+                                : 'bg-white/80 border-dashed border-purple-400 text-purple-300 animate-pulse'
+                            }`}
+                            title={userEmoji ? 'גררו מהחבל החוצה להסרה' : 'גררו לכאן קישוט'}
+                          >
+                            <span className="pointer-events-none">{userEmoji || '❓'}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* מגש קישוטים לבחירה וגרירה */}
+              <div className="text-xs sm:text-sm font-bold text-gray-500 mb-2 text-center">
+                גררו קישוט אל המקום הריק על החבל • להוצאה גררו אותו מהחבל החוצה:
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-5 mb-5">
+                {patternObj.choices.map((ch) => (
+                  <div
+                    key={ch}
+                    onPointerDown={(e) => startDrag(e, { source: 'tray', emoji: ch }, ch)}
+                    style={{ touchAction: 'none' }}
+                    className="p-3.5 sm:p-4 rounded-3xl bg-white border-4 border-purple-200 hover:border-purple-400 shadow-md hover:shadow-xl flex items-center justify-center text-3xl sm:text-5xl cursor-grab active:cursor-grabbing hover:scale-105 transition-transform"
+                  >
+                    <span className="pointer-events-none">{ch}</span>
+                  </div>
+                ))}
+              </div>
+
+              {feedback && (
+                <div
+                  className={`mb-4 px-5 py-2.5 rounded-2xl font-black text-center text-base sm:text-lg ${
+                    feedback.type === 'ok'
+                      ? 'bg-green-100 text-green-800 border-2 border-green-400 animate-bounce'
+                      : 'bg-red-50 text-red-700 border-2 border-red-200'
+                  }`}
+                >
+                  {feedback.msg}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={handleFinishSeries}
+                className="bg-purple-600 hover:bg-purple-700 text-white font-black text-xl px-10 py-3.5 rounded-full shadow-lg hover:scale-105 transition-all cursor-pointer"
+              >
+                סיימתי! 🎉
+              </button>
+            </div>
+          );
+        };
+
+        // ============================================================================
+        // 6. FRUIT MARKET TENS GAME (שוק הפירות - 10 קופסאות מעוצבות בדוכן וגרירה לתוך הארגז)
+        // ============================================================================
+        const MARKET_FRUITS = [
+          { id: 'strawberry', emoji: '🍓', plural: 'תותים' },
+          { id: 'apple', emoji: '🍎', plural: 'תפוחים' },
+          { id: 'orange', emoji: '🍊', plural: 'תפוזים' },
+          { id: 'banana', emoji: '🍌', plural: 'בננות' },
+          { id: 'lemon', emoji: '🍋', plural: 'לימונים' }
+        ];
+
+        const STAND_BOX_IDS = Array.from({ length: 10 }, (_, i) => i);
+
+        // קופסת שוק קטנה וברורה המכילה 10 פירות בשתי שורות של 5
+        const CompactTenFruitBox = ({ emoji, locked = false, isDragPreview = false }) => (
+          <div
+            className={`relative rounded-xl p-1 sm:p-1.5 border-2 flex flex-col items-center select-none transition-transform ${
+              isDragPreview
+                ? 'w-16 sm:w-20 bg-amber-50 border-purple-500 shadow-2xl'
+                : locked
+                  ? 'w-full bg-amber-100/95 border-amber-500 shadow-sm'
+                  : 'w-full bg-gradient-to-b from-white to-amber-50/70 border-amber-400 hover:border-purple-400 shadow-sm'
+            }`}
+          >
+            <div className="w-full bg-white/90 rounded-lg px-1 py-0.5 border border-amber-200 grid grid-cols-5 gap-[1px] place-items-center text-[10px] sm:text-xs leading-tight">
+              {Array.from({ length: 10 }).map((_, i) => (
+                <span key={i} className="pointer-events-none">{emoji}</span>
+              ))}
+            </div>
+            <span
+              className={`mt-0.5 px-2 py-0.2 rounded-full font-black text-[10px] sm:text-[11px] leading-tight pointer-events-none ${
+                locked ? 'bg-amber-600 text-white' : 'bg-purple-600 text-white'
+              }`}
+            >
+              10
+            </span>
+          </div>
+        );
+
+        const FruitMarketGame = () => {
+          const [gameMode, setGameMode] = useState('fill'); // 'fill' | 'complete' | 'count'
+          const [fruit, setFruit] = useState(MARKET_FRUITS[0]);
+          const [initialBoxes, setInitialBoxes] = useState(0);
+          const [crateBoxIds, setCrateBoxIds] = useState([]); // מזהי הקופסאות שנגררו מהדוכן לארגז
+          const [targetTens, setTargetTens] = useState(4);
+          const [countOptions, setCountOptions] = useState([]);
+          const [feedback, setFeedback] = useState(null);
+
+          const speak = useSpeech('he-IL');
+          const timerRef = React.useRef(null);
+
+          const initMarketRound = (mode = gameMode) => {
+            if (timerRef.current) clearTimeout(timerRef.current);
+            const nextFruit = MARKET_FRUITS[Math.floor(Math.random() * MARKET_FRUITS.length)];
+            setFruit(nextFruit);
+            setFeedback(null);
+            setCrateBoxIds([]);
+
+            if (mode === 'fill') {
+              const t = 1 + Math.floor(Math.random() * 9); // 10..90
+              setInitialBoxes(0);
+              setTargetTens(t);
+            } else if (mode === 'complete') {
+              const startB = 1 + Math.floor(Math.random() * 5); // 10..50
+              const endB = startB + 1 + Math.floor(Math.random() * (9 - startB)); // עד 90
+              setInitialBoxes(startB);
+              setTargetTens(endB);
+            } else {
+              const shownB = 1 + Math.floor(Math.random() * 10); // 10..100
+              const correctNum = shownB * 10;
+              const opts = new Set([correctNum]);
+              while (opts.size < 4) {
+                opts.add((1 + Math.floor(Math.random() * 10)) * 10);
+              }
+              setInitialBoxes(shownB);
+              setTargetTens(shownB);
+              setCountOptions(Array.from(opts).sort((a, b) => a - b));
+            }
+          };
+
+          useEffect(() => {
+            initMarketRound(gameMode);
+            return () => {
+              if (timerRef.current) clearTimeout(timerRef.current);
+            };
+          }, [gameMode]);
+
+          const moveBoxToCrate = (boxId) => {
+            if (gameMode === 'count' || feedback?.type === 'ok') return;
+            setFeedback(null);
+            setCrateBoxIds((prev) => {
+              if (prev.includes(boxId) || initialBoxes + prev.length >= 10) return prev;
+              return [...prev, boxId];
+            });
+          };
+
+          const returnBoxToStand = (boxId) => {
+            if (gameMode === 'count' || feedback?.type === 'ok') return;
+            setFeedback(null);
+            setCrateBoxIds((prev) => prev.filter((id) => id !== boxId));
+          };
+
+          // גרירה בלבד לתוך הארגז וגרירה החוצה להוצאה מהארגז
+          const { startDrag, DragOverlay } = usePointerDrag(
+            (payload, zone) => {
+              if (!payload || gameMode === 'count') return;
+              if (payload.source === 'stand' && zone === 'market-crate') {
+                moveBoxToCrate(payload.boxId);
+              } else if (payload.source === 'crate' && zone !== 'market-crate') {
+                returnBoxToStand(payload.boxId);
+              }
+            },
+            (payload) => {
+              if (payload?.source === 'stand') {
+                setFeedback({ type: 'err', msg: 'גררו את הקופסה מהדוכן לתוך הארגז!' });
+              }
+            }
+          );
+
+          const addedBoxes = crateBoxIds.length;
+          const currentTotal = (initialBoxes + addedBoxes) * 10;
+          const targetTotal = targetTens * 10;
+
+          const getPromptText = () => {
+            if (gameMode === 'fill') {
+              return `גררו לארגז ${targetTotal} ${fruit.plural}!`;
+            }
+            if (gameMode === 'complete') {
+              return `בארגז יש כבר ${initialBoxes * 10} ${fruit.plural} – השלימו ל-${targetTotal}!`;
+            }
+            return `כמה ${fruit.plural} יש בארגז?`;
+          };
+
+          const handleCheckCrate = () => {
+            if (currentTotal === targetTotal) {
+              setFeedback({ type: 'ok', msg: `מצוין! יש בארגז בדיוק ${targetTotal} ${fruit.plural}! 🎉` });
+              speak('כּוֹל הַכָּבוֹד!');
+              timerRef.current = setTimeout(() => initMarketRound(gameMode), 1800);
+            } else if (currentTotal < targetTotal) {
+              setFeedback({ type: 'err', msg: `עדיין חסרות קופסאות של 10 כדי להגיע ל-${targetTotal}.` });
+              speak('גִּרְרוּ עוֹד קוּפְסָאוֹת שֶׁל עֶשֶׂר לָאַרְגָּז');
+            } else {
+              setFeedback({ type: 'err', msg: `שמתם יותר מ-${targetTotal} – גררו קופסה מהארגז החוצה.` });
+              speak('יֵשׁ יוֹתֵר מִדַּי בָּאַרְגָּז, גִּרְרוּ קוּפְסָה הַחוּצָה');
+            }
+          };
+
+          const handlePickCountAnswer = (val) => {
+            if (feedback?.type === 'ok') return;
+            speak(HEBREW_NUMBER_WORDS[val - 1] || String(val));
+            if (val === targetTotal) {
+              setFeedback({ type: 'ok', msg: `נכון מאוד! ${initialBoxes} קופסאות של 10 הן ${targetTotal} ${fruit.plural}! 🎉` });
+              timerRef.current = setTimeout(() => initMarketRound(gameMode), 1800);
+            } else {
+              setFeedback({ type: 'err', msg: 'נסו שוב! ספרו בעשרות: 10, 20, 30...' });
+              timerRef.current = setTimeout(() => speak('נַסּוּ שׁוּב'), 750);
+            }
+          };
+
+          return (
+            <div className="flex flex-col items-center w-full max-w-3xl mx-auto select-none">
+              {DragOverlay}
+
+              {/* בחירת מצב בשוק הפירות */}
+              <div className="flex flex-wrap justify-center gap-2 bg-gray-100 p-1.5 rounded-2xl mb-4">
+                {[
+                  { id: 'fill', label: 'מילוי ארגז' },
+                  { id: 'complete', label: 'השלמה לעשרות' },
+                  { id: 'count', label: 'כמה יש בארגז?' }
+                ].map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setGameMode(m.id)}
+                    className={`px-4 py-1.5 rounded-xl font-bold text-sm sm:text-base transition-all ${
+                      gameMode === m.id ? 'bg-white text-purple-700 shadow-md' : 'text-gray-500 hover:text-gray-700'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => speak(getPromptText())}
+                className="mb-4 bg-purple-100 hover:bg-purple-200 text-purple-800 px-5 py-2.5 rounded-full font-black text-base sm:text-xl flex items-center gap-2 shadow-sm text-center"
+              >
+                <Volume2Icon /> {getPromptText()}
+              </button>
+
+              {/* דוכן השוק – 10 קופסאות קטנות מונחות לגרירה */}
+              {gameMode !== 'count' && (
+                <div
+                  data-dropzone="market-stand"
+                  className="w-full max-w-xl bg-gradient-to-b from-purple-50/80 to-pink-50/50 border-3 border-2 border-purple-200 rounded-3xl p-3 sm:p-4 mb-4 shadow-sm"
+                >
+                  <div className="text-xs font-black text-purple-800 mb-2 text-center">
+                    🏪 דוכן הפירות (10 קופסאות של 10 – גררו קופסאות לתוך הארגז למטה)
+                  </div>
+                  <div className="grid grid-cols-5 gap-2 sm:gap-2.5">
+                    {STAND_BOX_IDS.map((boxId) => {
+                      const isInCrate = crateBoxIds.includes(boxId);
+                      if (isInCrate) {
+                        return (
+                          <div
+                            key={boxId}
+                            className="h-[58px] sm:h-[68px] rounded-xl border-2 border-dashed border-purple-200 bg-white/40"
+                          />
+                        );
+                      }
+                      return (
+                        <div
+                          key={boxId}
+                          onPointerDown={(e) =>
+                            startDrag(
+                              e,
+                              { source: 'stand', boxId },
+                              <CompactTenFruitBox emoji={fruit.emoji} isDragPreview />
+                            )
+                          }
+                          style={{ touchAction: 'none' }}
+                          className="cursor-grab active:cursor-grabbing hover:scale-105 transition-transform"
+                        >
+                          <CompactTenFruitBox emoji={fruit.emoji} />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* הארגז הגדול בשוק */}
+              <div
+                data-dropzone="market-crate"
+                className="w-full max-w-xl min-h-[155px] bg-gradient-to-b from-amber-100/80 to-amber-200/70 border-4 border-amber-500 rounded-3xl p-3.5 sm:p-4 shadow-inner mb-4 flex flex-col items-center justify-center"
+              >
+                <div className="text-xs font-black text-amber-900 mb-2.5 text-center">
+                  🧺 ארגז השוק {gameMode !== 'count' && addedBoxes > 0 ? '(להוצאת קופסה – גררו אותה מהארגז החוצה)' : ''}
+                </div>
+
+                {initialBoxes + addedBoxes === 0 ? (
+                  <div className="text-amber-800/70 font-bold text-sm py-6 text-center">
+                    הארגז ריק – גררו לכאן קופסאות של 10 מהדוכן!
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-5 gap-2 sm:gap-2.5 w-full">
+                    {Array.from({ length: initialBoxes }).map((_, idx) => (
+                      <CompactTenFruitBox key={`init-${idx}`} emoji={fruit.emoji} locked />
+                    ))}
+                    {crateBoxIds.map((boxId) => (
+                      <div
+                        key={`crate-${boxId}`}
+                        onPointerDown={(e) =>
+                          startDrag(
+                            e,
+                            { source: 'crate', boxId },
+                            <CompactTenFruitBox emoji={fruit.emoji} isDragPreview />
+                          )
+                        }
+                        style={{ touchAction: 'none' }}
+                        className="cursor-grab active:cursor-grabbing hover:scale-105 transition-transform"
+                        title="גררו החוצה להוצאה מהארגז"
+                      >
+                        <CompactTenFruitBox emoji={fruit.emoji} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {feedback && (
+                <div
+                  className={`mb-3 px-5 py-2 rounded-2xl font-black text-center text-sm sm:text-base ${
+                    feedback.type === 'ok'
+                      ? 'bg-green-100 text-green-800 border-2 border-green-400 animate-bounce'
+                      : 'bg-red-50 text-red-700 border-2 border-red-200'
+                  }`}
+                >
+                  {feedback.msg}
+                </div>
+              )}
+
+              {gameMode !== 'count' ? (
+                <button
+                  type="button"
+                  onClick={handleCheckCrate}
+                  className="bg-purple-600 hover:bg-purple-700 text-white font-black text-xl px-10 py-3 rounded-full shadow-lg hover:scale-105 transition-all cursor-pointer"
+                >
+                  סיימתי! ✅
+                </button>
+              ) : (
+                <div className="grid grid-cols-4 gap-3 w-full max-w-lg">
+                  {countOptions.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => handlePickCountAnswer(opt)}
+                      className="h-16 sm:h-20 rounded-2xl bg-white hover:bg-purple-50 border-4 border-purple-200 text-purple-800 font-black text-2xl sm:text-3xl shadow-md hover:-translate-y-1 transition-all cursor-pointer"
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        };
+
+        // ============================================================================
+        // 7. CRATE COMPARE & SORT GAME (מיון וסידור ארגזים - משמאל קטן לימין גדול עם סקלת ווליום)
+        // ============================================================================
+        const VolumeScaleSVG = () => {
+          const barCount = 18;
+          return (
+            <div dir="ltr" className="w-full flex items-end gap-2 sm:gap-3 px-2 mb-3 select-none">
+              <div className="flex flex-col items-center shrink-0 pb-0.5">
+                <span className="text-xs sm:text-sm font-black text-emerald-700">קטן</span>
+                <span className="text-sm leading-none">🔈</span>
+              </div>
+
+              <svg viewBox="0 0 360 52" className="flex-1 h-10 sm:h-12 overflow-visible">
+                <defs>
+                  <linearGradient id="volRampGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#34D399" />
+                    <stop offset="50%" stopColor="#38BDF8" />
+                    <stop offset="100%" stopColor="#7C3AED" />
+                  </linearGradient>
+                </defs>
+                {/* משולש ווליום עדין ברקע משמאל (נמוך) לימין (גבוה) */}
+                <polygon points="4,48 356,48 356,4" fill="url(#volRampGrad)" opacity="0.16" />
+                {Array.from({ length: barCount }).map((_, idx) => {
+                  const ratio = (idx + 1) / barCount;
+                  const barH = Math.round(7 + ratio * 41);
+                  const x = 4 + idx * 19.6;
+                  const y = 48 - barH;
+                  return (
+                    <rect
+                      key={idx}
+                      x={x}
+                      y={y}
+                      width="13"
+                      height={barH}
+                      rx="4"
+                      fill="url(#volRampGrad)"
+                    />
+                  );
+                })}
+              </svg>
+
+              <div className="flex flex-col items-center shrink-0 pb-0.5">
+                <span className="text-xs sm:text-sm font-black text-purple-800">גדול</span>
+                <span className="text-lg leading-none">🔊</span>
+              </div>
+            </div>
+          );
+        };
+
+        const CrateSortGame = () => {
+          const [difficulty, setDifficulty] = useState('easy'); // 'easy' (3 ארגזים) | 'hard' (4 ארגזים)
+          const [crates, setCrates] = useState([]); // [{ id, count, emoji, attachedLabel }]
+          const [availableLabels, setAvailableLabels] = useState([]);
+          const [selectedLabel, setSelectedLabel] = useState(null);
+          const [litMap, setLitMap] = useState({});
+          const [stage, setStage] = useState('label'); // 'label' | 'sort' | 'won'
+          const [placedSlots, setPlacedSlots] = useState({}); // { slotIdx (0=שמאל קטן .. N-1=ימין גדול): crateObj }
+          const [feedback, setFeedback] = useState('');
+
+          const speak = useSpeech('he-IL');
+          const timerRef = React.useRef(null);
+
+          const initSortGame = (lvl = difficulty) => {
+            if (timerRef.current) clearTimeout(timerRef.current);
+            const numCrates = lvl === 'hard' ? 4 : 3;
+            const maxVal = lvl === 'hard' ? 14 : 9;
+            const minVal = lvl === 'hard' ? 3 : 1;
+
+            const countsSet = new Set();
+            while (countsSet.size < numCrates) {
+              countsSet.add(minVal + Math.floor(Math.random() * (maxVal - minVal + 1)));
+            }
+
+            const emojis = [...COUNTING_ITEMS].sort(() => Math.random() - 0.5);
+            const countsArr = Array.from(countsSet).sort(() => Math.random() - 0.5);
+
+            const builtCrates = countsArr.map((cnt, i) => ({
+              id: `crate-${i}-${cnt}`,
+              count: cnt,
+              emoji: emojis[i].emoji,
+              attachedLabel: null
+            }));
+
+            setCrates(builtCrates);
+            setAvailableLabels([...countsArr].sort(() => Math.random() - 0.5));
+            setSelectedLabel(null);
+            setLitMap({});
+            setPlacedSlots({});
+            setStage('label');
+            setFeedback('');
+          };
+
+          useEffect(() => {
+            initSortGame(difficulty);
+            return () => {
+              if (timerRef.current) clearTimeout(timerRef.current);
+            };
+          }, [difficulty]);
+
+          const attachLabelToCrate = (num, crateId) => {
+            const targetCrate = crates.find((c) => c.id === crateId);
+            if (!targetCrate || targetCrate.attachedLabel !== null) return;
+
+            if (targetCrate.count === num) {
+              speak(HEBREW_NUMBER_WORDS[num - 1] || String(num));
+              const nextCrates = crates.map((c) => (c.id === crateId ? { ...c, attachedLabel: num } : c));
+              const nextLabels = availableLabels.filter((l) => l !== num);
+              setCrates(nextCrates);
+              setAvailableLabels(nextLabels);
+              setSelectedLabel(null);
+              setFeedback('');
+
+              if (nextLabels.length === 0) {
+                setStage('sort');
+                timerRef.current = setTimeout(() => {
+                  speak('מְצוּיָּן! עַכְשָׁיו סַדְּרוּ אֶת הָאַרְגָּזִים מִקָּטָן בִּשְׂמֹאל לְגָדוֹל בְּיָמִין!');
+                }, 700);
+              }
+            } else {
+              setFeedback('התווית הזו לא מתאימה לכמות שבארגז – ספרו שוב!');
+              speak('סִפְרוּ שׁוּב כַּמָּה יֵשׁ בָּאַרְגָּז');
+            }
+          };
+
+          const sortedAscCrates = [...crates].sort((a, b) => a.count - b.count);
+
+          const placeCrateAtSlot = (crateObj, targetSlotIdx) => {
+            if (stage !== 'sort') return;
+            if (placedSlots[targetSlotIdx]) return;
+
+            const expectedCrate = sortedAscCrates[targetSlotIdx];
+            if (!expectedCrate) return;
+
+            if (crateObj.count === expectedCrate.count) {
+              const nextPlaced = { ...placedSlots, [targetSlotIdx]: crateObj };
+              setPlacedSlots(nextPlaced);
+              setFeedback('');
+              speak(HEBREW_NUMBER_WORDS[crateObj.count - 1] || String(crateObj.count));
+
+              if (Object.keys(nextPlaced).length === crates.length) {
+                setStage('won');
+                setFeedback('כל הכבוד! סידרתם את הארגזים מקטן בשמאל לגדול בימין! 📦🎉');
+                timerRef.current = setTimeout(() => {
+                  speak('כּוֹל הַכָּבוֹד! סִדַּרְתֶּם מִקָּטָן לְגָדוֹל!');
+                  timerRef.current = setTimeout(() => initSortGame(difficulty), 2100);
+                }, 600);
+              }
+            } else {
+              setFeedback('הסתכלו על סקלת הווליום למעלה – בשמאל הקטן ובימין הגדול!');
+              speak('בִּשְׂמֹאל הַקָּטָן וּבְיָמִין הַגָּדוֹל, נַסּוּ שׁוּב');
+            }
+          };
+
+          const placeCrateInNextLeftSlot = (crateObj) => {
+            if (stage !== 'sort') return;
+            const nextEmptyIdx = sortedAscCrates.findIndex((_, idx) => !placedSlots[idx]);
+            if (nextEmptyIdx !== -1) {
+              placeCrateAtSlot(crateObj, nextEmptyIdx);
+            }
+          };
+
+          const { startDrag, DragOverlay } = usePointerDrag(
+            (payload, zone) => {
+              if (payload?.kind === 'label' && zone?.startsWith('crate-drop-')) {
+                const cId = zone.replace('crate-drop-', '');
+                attachLabelToCrate(payload.num, cId);
+              } else if (payload?.kind === 'crate' && zone?.startsWith('sort-slot-')) {
+                const slotIdx = Number(zone.replace('sort-slot-', ''));
+                placeCrateAtSlot(payload.crate, slotIdx);
+              }
+            },
+            (payload) => {
+              if (payload?.kind === 'label') {
+                setSelectedLabel((prev) => (prev === payload.num ? null : payload.num));
+              } else if (payload?.kind === 'crate') {
+                placeCrateInNextLeftSlot(payload.crate);
+              }
+            }
+          );
+
+          const toggleItemLit = (key) => {
+            setLitMap((prev) => ({ ...prev, [key]: !prev[key] }));
+          };
+
+          const placedIds = new Set(Object.values(placedSlots).map((c) => c.id));
+          const unsortedCrates = crates.filter((c) => !placedIds.has(c.id));
+
+          return (
+            <div className="flex flex-col items-center w-full max-w-4xl mx-auto select-none">
+              {DragOverlay}
+
+              <div className="flex flex-wrap items-center justify-center gap-3 mb-4">
+                <div className="flex gap-2 bg-gray-100 p-1.5 rounded-2xl">
+                  <button
+                    type="button"
+                    onClick={() => setDifficulty('easy')}
+                    className={`px-6 py-2 rounded-xl font-bold transition-all ${difficulty === 'easy' ? 'bg-white text-purple-600 shadow-md' : 'text-gray-500 hover:text-gray-700'}`}
+                  >
+                    קל
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDifficulty('hard')}
+                    className={`px-6 py-2 rounded-xl font-bold transition-all ${difficulty === 'hard' ? 'bg-white text-purple-600 shadow-md' : 'text-gray-500 hover:text-gray-700'}`}
+                  >
+                    קשה
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => initSortGame(difficulty)}
+                  className="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-sm"
+                >
+                  🔄 ארגזים חדשים
+                </button>
+              </div>
+
+              <div className="mb-4 bg-purple-100 text-purple-800 px-5 py-2.5 rounded-full font-black text-base sm:text-lg text-center">
+                {stage === 'label'
+                  ? 'שלב 1: ספרו כמה פריטים יש בכל ארגז והצמידו לו את התווית המתאימה!'
+                  : stage === 'sort'
+                    ? 'שלב 2: סדרו את הארגזים לפי סקלת הווליום – הקטן בשמאל והגדול בימין!'
+                    : 'מעולה! סידרתם את כל הארגזים מקטן בשמאל לגדול בימין! 🎉'}
+              </div>
+
+              {stage === 'label' && (
+                <>
+                  {/* הארגזים להצמדת תווית */}
+                  <div className={`grid gap-4 w-full mb-5 ${crates.length === 4 ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-1 sm:grid-cols-3'}`}>
+                    {crates.map((crate) => (
+                      <div
+                        key={crate.id}
+                        data-dropzone={`crate-drop-${crate.id}`}
+                        onClick={() => {
+                          if (selectedLabel !== null) attachLabelToCrate(selectedLabel, crate.id);
+                        }}
+                        className={`bg-amber-50 border-4 rounded-3xl p-4 flex flex-col items-center justify-between min-h-[185px] shadow-md transition-all ${
+                          crate.attachedLabel !== null
+                            ? 'border-green-400 bg-green-50/40'
+                            : selectedLabel !== null
+                              ? 'border-purple-400 cursor-pointer hover:scale-[1.02]'
+                              : 'border-amber-300'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-center gap-1.5 my-auto">
+                          {Array.from({ length: crate.count }).map((_, idx) => {
+                            const k = `${crate.id}-${idx}`;
+                            const isLit = Boolean(litMap[k]);
+                            return (
+                              <button
+                                key={k}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleItemLit(k);
+                                }}
+                                className={`w-9 h-9 rounded-full flex items-center justify-center text-2xl transition-all ${
+                                  isLit ? 'ring-3 ring-amber-400 bg-amber-200/80 scale-110' : ''
+                                }`}
+                              >
+                                {crate.emoji}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="mt-3">
+                          {crate.attachedLabel !== null ? (
+                            <span className="inline-block bg-green-500 text-white font-black text-xl px-5 py-1 rounded-2xl shadow-sm">
+                              {crate.attachedLabel} ✓
+                            </span>
+                          ) : (
+                            <span className="inline-block border-2 border-dashed border-amber-400 text-amber-700 font-bold text-xs px-4 py-1.5 rounded-xl bg-white/70">
+                              הצמידו תווית כאן
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* תוויות המספרים */}
+                  <div className="text-xs sm:text-sm font-bold text-gray-500 mb-2">
+                    גררו תווית אל הארגז המתאים (או לחצו על תווית ואז על הארגז):
+                  </div>
+                  <div className="flex items-center justify-center gap-4">
+                    {availableLabels.map((num) => (
+                      <div
+                        key={num}
+                        onPointerDown={(e) => startDrag(e, { kind: 'label', num }, `🏷️${num}`)}
+                        style={{ touchAction: 'none' }}
+                        className={`w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border-4 font-black text-2xl sm:text-3xl flex items-center justify-center shadow-md cursor-grab active:cursor-grabbing transition-all ${
+                          selectedLabel === num
+                            ? 'bg-purple-600 text-white border-purple-800 scale-110'
+                            : 'bg-white text-purple-800 border-purple-300 hover:border-purple-500'
+                        }`}
+                      >
+                        <span className="pointer-events-none">{num}</span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {(stage === 'sort' || stage === 'won') && (
+                <div className="w-full flex flex-col items-center gap-5">
+                  {/* סקלת ווליום + שורת המיון משמאל (קטן) לימין (גדול) */}
+                  <div className="w-full bg-purple-50 border-4 border-purple-200 rounded-3xl p-4 sm:p-5">
+                    <VolumeScaleSVG />
+
+                    <div
+                      dir="ltr"
+                      className={`grid gap-3 ${crates.length === 4 ? 'grid-cols-4' : 'grid-cols-3'}`}
+                    >
+                      {Array.from({ length: crates.length }).map((_, slotIdx) => {
+                        const placedCrate = placedSlots[slotIdx];
+                        const firstEmptyIdx = sortedAscCrates.findIndex((_, i) => !placedSlots[i]);
+                        const isNextHint = slotIdx === firstEmptyIdx;
+
+                        return (
+                          <div
+                            key={slotIdx}
+                            data-dropzone={`sort-slot-${slotIdx}`}
+                            className={`min-h-[120px] rounded-2xl border-4 p-3 flex flex-col items-center justify-center transition-all ${
+                              placedCrate
+                                ? 'bg-green-50 border-green-400 shadow-md'
+                                : isNextHint
+                                  ? 'bg-white border-dashed border-purple-400 animate-pulse'
+                                  : 'bg-white/70 border-dashed border-purple-200'
+                            }`}
+                          >
+                            {placedCrate ? (
+                              <>
+                                <span className="text-3xl mb-1">{placedCrate.emoji}</span>
+                                <span className="bg-green-500 text-white font-black text-xl px-4 py-0.5 rounded-xl">
+                                  {placedCrate.count}
+                                </span>
+                              </>
+                            ) : (
+                              <span dir="rtl" className="text-gray-400 font-bold text-xs sm:text-sm text-center">
+                                {slotIdx === 0
+                                  ? 'הכי קטן'
+                                  : slotIdx === crates.length - 1
+                                    ? 'הכי גדול'
+                                    : `מקום ${slotIdx + 1}`}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* הארגזים שנותרו למיון */}
+                  {unsortedCrates.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-center gap-4">
+                      {unsortedCrates.map((crate) => (
+                        <div
+                          key={crate.id}
+                          onPointerDown={(e) => startDrag(e, { kind: 'crate', crate }, `📦${crate.count}`)}
+                          style={{ touchAction: 'none' }}
+                          className="w-28 h-32 rounded-3xl bg-amber-50 border-4 border-amber-400 hover:border-purple-500 shadow-md hover:shadow-xl flex flex-col items-center justify-center cursor-grab active:cursor-grabbing transition-transform hover:scale-105"
+                        >
+                          <span className="text-3xl mb-2 pointer-events-none">{crate.emoji}</span>
+                          <span className="bg-purple-600 text-white font-black text-2xl px-4 py-0.5 rounded-xl pointer-events-none">
+                            {crate.count}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {feedback && (
+                <div
+                  className={`mt-4 px-5 py-2.5 rounded-2xl font-black text-center text-base sm:text-lg ${
+                    stage === 'won'
+                      ? 'bg-green-100 text-green-800 border-2 border-green-400 animate-bounce'
+                      : 'bg-red-50 text-red-700 border-2 border-red-200'
+                  }`}
+                >
+                  {feedback}
+                </div>
+              )}
+            </div>
+          );
+        };
+
+        // ============================================================================
+        // 8. BEAD THREADING GAME (השחלת חרוזים על חוט - להוצאת חרוז גוררים אותו מהחוט החוצה)
+        // ============================================================================
+        const BEAD_COLORS = [
+          { id: 'pink', bg: 'radial-gradient(circle at 32% 30%, #F9A8D4, #DB2777)' },
+          { id: 'blue', bg: 'radial-gradient(circle at 32% 30%, #93C5FD, #2563EB)' },
+          { id: 'green', bg: 'radial-gradient(circle at 32% 30%, #86EFAC, #16A34A)' },
+          { id: 'amber', bg: 'radial-gradient(circle at 32% 30%, #FDE047, #D97706)' },
+          { id: 'purple', bg: 'radial-gradient(circle at 32% 30%, #D8B4FE, #7C3AED)' }
+        ];
+
+        const BeadThreadingGame = () => {
+          const [difficulty, setDifficulty] = useState('easy'); // 'easy' (1..10) | 'hard' (11..20)
+          const [targetCount, setTargetCount] = useState(5);
+          const [threadedBeads, setThreadedBeads] = useState([]); // [{ uid, bg, lit }]
+          const [feedback, setFeedback] = useState(null);
+
+          const speak = useSpeech('he-IL');
+          const timerRef = React.useRef(null);
+
+          const startNewBeadRound = (lvl = difficulty) => {
+            if (timerRef.current) clearTimeout(timerRef.current);
+            const minC = lvl === 'hard' ? 11 : 1;
+            const maxC = lvl === 'hard' ? 20 : 10;
+            const nextTarget = minC + Math.floor(Math.random() * (maxC - minC + 1));
+            setTargetCount(nextTarget);
+            setThreadedBeads([]);
+            setFeedback(null);
+
+            const numWord = HEBREW_NUMBER_WORDS[nextTarget - 1] || String(nextTarget);
+            timerRef.current = setTimeout(() => {
+              speak(nextTarget === 1 ? 'הַשְׁחִילוּ חָרוּז אֶחָד עַל הַחוּט' : `הַשְׁחִילוּ ${numWord} חֲרוּזִים עַל הַחוּט`);
+            }, 350);
+          };
+
+          useEffect(() => {
+            startNewBeadRound(difficulty);
+            return () => {
+              if (timerRef.current) clearTimeout(timerRef.current);
+            };
+          }, [difficulty]);
+
+          const addBead = (beadColor) => {
+            if (feedback?.type === 'ok' || threadedBeads.length >= 22) return;
+            setFeedback(null);
+            setThreadedBeads((prev) => [
+              ...prev,
+              { uid: `b-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, bg: beadColor.bg, lit: false }
+            ]);
+          };
+
+          const removeBeadByUid = (uid) => {
+            if (feedback?.type === 'ok') return;
+            setFeedback(null);
+            setThreadedBeads((prev) => prev.filter((b) => b.uid !== uid));
+          };
+
+          const toggleBeadHighlight = (uid) => {
+            setThreadedBeads((prev) => prev.map((b) => (b.uid === uid ? { ...b, lit: !b.lit } : b)));
+          };
+
+          const renderBeadPreview = (bg) => (
+            <div
+              style={{ background: bg }}
+              className="w-11 h-11 rounded-full border-2 border-white shadow-xl"
+            />
+          );
+
+          const { startDrag, DragOverlay } = usePointerDrag(
+            (payload, zone) => {
+              if (!payload) return;
+              if (payload.source === 'bowl' && zone === 'bead-string') {
+                addBead(payload.bc);
+              } else if (payload.source === 'string' && zone !== 'bead-string') {
+                // גרירה מהחוט החוצה מוציאה את החרוז
+                removeBeadByUid(payload.uid);
+              }
+            },
+            (payload) => {
+              if (payload?.source === 'bowl') {
+                addBead(payload.bc);
+              } else if (payload?.source === 'string') {
+                toggleBeadHighlight(payload.uid);
+              }
+            }
+          );
+
+          const handleCheckBeads = () => {
+            if (threadedBeads.length === targetCount) {
+              setFeedback({ type: 'ok', msg: `כל הכבוד! השחלתם בדיוק ${targetCount} חרוזים! 📿🎉` });
+              speak('כּוֹל הַכָּבוֹד!');
+              timerRef.current = setTimeout(() => startNewBeadRound(difficulty), 1800);
+            } else if (threadedBeads.length < targetCount) {
+              setFeedback({ type: 'err', msg: 'עדיין חסרים חרוזים על החוט – ספרו והשחילו עוד!' });
+              speak('חֲסֵרִים עוֹד חֲרוּזִים עַל הַחוּט');
+            } else {
+              setFeedback({ type: 'err', msg: 'יש יותר מדי חרוזים על החוט – גררו חרוז מהחוט החוצה ונסו שוב!' });
+              speak('יֵשׁ יוֹתֵר מִדַּי חֲרוּזִים, גִּרְרוּ חָרוּז הַחוּצָה');
+            }
+          };
+
+          const numWord = HEBREW_NUMBER_WORDS[targetCount - 1] || String(targetCount);
+
+          return (
+            <div className="flex flex-col items-center w-full max-w-3xl mx-auto select-none">
+              {DragOverlay}
+
+              <div className="flex gap-2 bg-gray-100 p-1.5 rounded-2xl mb-4">
+                <button
+                  type="button"
+                  onClick={() => setDifficulty('easy')}
+                  className={`px-6 py-2 rounded-xl font-bold transition-all ${difficulty === 'easy' ? 'bg-white text-purple-600 shadow-md' : 'text-gray-500 hover:text-gray-700'}`}
+                >
+                  קל
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDifficulty('hard')}
+                  className={`px-6 py-2 rounded-xl font-bold transition-all ${difficulty === 'hard' ? 'bg-white text-purple-600 shadow-md' : 'text-gray-500 hover:text-gray-700'}`}
+                >
+                  קשה
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => speak(targetCount === 1 ? 'הַשְׁחִילוּ חָרוּז אֶחָד עַל הַחוּט' : `הַשְׁחִילוּ ${numWord} חֲרוּזִים עַל הַחוּט`)}
+                className="mb-5 bg-purple-100 hover:bg-purple-200 text-purple-800 px-6 py-3 rounded-full font-black text-lg sm:text-2xl flex items-center gap-3 shadow-sm"
+              >
+                <Volume2Icon /> השחילו <span className="text-purple-600 text-2xl sm:text-3xl">{targetCount}</span> חרוזים על החוט!
+              </button>
+
+              {/* החוט שעליו משחילים את החרוזים */}
+              <div
+                data-dropzone="bead-string"
+                className="relative w-full bg-amber-50/70 border-4 border-purple-200 rounded-3xl px-5 py-10 mb-5 flex items-center overflow-x-auto min-h-[124px] shadow-inner"
+              >
+                {/* החוט האופקי */}
+                <div className="absolute left-6 right-6 top-1/2 -translate-y-1/2 h-2.5 bg-gradient-to-r from-amber-600 via-amber-700 to-amber-600 rounded-full shadow-sm pointer-events-none" />
+                {/* קשר עצירה בצד ימין */}
+                <div className="relative z-10 w-5 h-9 rounded-full bg-amber-800 shadow-md ml-2 shrink-0 pointer-events-none" />
+
+                {/* החרוזים המושחלים – גרירה החוצה מסירה חרוז, נגיעה מאירה לספירה */}
+                <div className="relative z-10 flex items-center gap-1.5 flex-wrap py-1">
+                  {threadedBeads.map((bead) => (
+                    <div
+                      key={bead.uid}
+                      onPointerDown={(e) =>
+                        startDrag(e, { source: 'string', uid: bead.uid }, renderBeadPreview(bead.bg))
+                      }
+                      style={{ background: bead.bg, touchAction: 'none' }}
+                      className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full shadow-md border-2 transition-all cursor-grab active:cursor-grabbing shrink-0 ${
+                        bead.lit ? 'ring-4 ring-amber-400 border-white scale-115' : 'border-white/70 hover:scale-105'
+                      }`}
+                      title="גררו מהחוט החוצה להוצאה • געו קלות להארה בספירה"
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {/* קערית חרוזים צבעוניים להשחלה */}
+              <div className="text-xs sm:text-sm font-bold text-gray-500 mb-2 text-center">
+                גררו חרוז אל החוט להשחלה • להוצאת חרוז גררו אותו מהחוט החוצה (נגיעה קלה על חרוז תאיר אותו לספירה):
+              </div>
+              <div className="flex items-center justify-center gap-3 sm:gap-5 mb-6">
+                {BEAD_COLORS.map((bc) => (
+                  <div
+                    key={bc.id}
+                    onPointerDown={(e) =>
+                      startDrag(e, { source: 'bowl', bc }, renderBeadPreview(bc.bg))
+                    }
+                    style={{ background: bc.bg, touchAction: 'none' }}
+                    className="w-14 h-14 sm:w-16 sm:h-16 rounded-full border-4 border-white shadow-lg cursor-grab active:cursor-grabbing hover:scale-110 transition-transform"
+                  />
+                ))}
+              </div>
+
+              {feedback && (
+                <div
+                  className={`mb-4 px-5 py-2.5 rounded-2xl font-black text-center text-base sm:text-lg ${
+                    feedback.type === 'ok'
+                      ? 'bg-green-100 text-green-800 border-2 border-green-400 animate-bounce'
+                      : 'bg-red-50 text-red-700 border-2 border-red-200'
+                  }`}
+                >
+                  {feedback.msg}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={handleCheckBeads}
+                className="bg-purple-600 hover:bg-purple-700 text-white font-black text-xl px-10 py-3.5 rounded-full shadow-lg hover:scale-105 transition-all cursor-pointer"
+              >
+                סיימתי! ✨
+              </button>
             </div>
           );
         };
@@ -5275,6 +7324,342 @@
           );
         };
 
+        // --- Songs Module (נגן שירים פנימי) ---
+        const SongsModule = ({ videos = [], themeClass = 'amber' }) => {
+          const [selectedIdx, setSelectedIdx] = useState(0);
+          const theme = getThemeClasses(themeClass);
+          const currentVideo = videos[selectedIdx] || videos[0];
+
+          if (!currentVideo) return null;
+
+          const embedUrl = `https://www.youtube.com/embed/${currentVideo.videoId}?rel=0&modestbranding=1&playsinline=1`;
+          const watchUrl = `https://www.youtube.com/watch?v=${currentVideo.videoId}`;
+
+          return (
+            <div className="flex flex-col items-center w-full max-w-3xl mx-auto">
+              {videos.length > 1 && (
+                <div className="flex flex-wrap justify-center gap-2.5 mb-6">
+                  {videos.map((vid, idx) => (
+                    <button
+                      key={vid.id}
+                      type="button"
+                      onClick={() => setSelectedIdx(idx)}
+                      className={`px-4 py-2.5 rounded-2xl font-bold text-sm sm:text-base transition-all border-2 ${
+                        selectedIdx === idx
+                          ? `${theme.button} text-white border-transparent shadow-md`
+                          : 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100'
+                      }`}
+                    >
+                      🎵 {vid.title}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="w-full aspect-video rounded-3xl overflow-hidden shadow-xl border-4 border-amber-200 bg-black">
+                <iframe
+                  key={currentVideo.videoId}
+                  src={embedUrl}
+                  title={currentVideo.title}
+                  className="w-full h-full"
+                  frameBorder="0"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowFullScreen
+                />
+              </div>
+
+              <a
+                href={watchUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-4 text-xs sm:text-sm font-bold text-amber-700/80 hover:text-amber-900 underline transition-colors"
+              >
+                אם הסרטון אינו מתנגן בתצוגה המקדימה – לחצו לפתיחה ביוטיוב ↗
+              </a>
+            </div>
+          );
+        };
+
+        // --- Memory Game (משחק זיכרון רב-לשוני עם הקראה קולית) ---
+        const buildMemoryPool = (topic, langKey) => {
+          if (topic === 'letters') {
+            return HEBREW_LETTERS.map((l) => ({
+              id: `mem-let-${l.id}`,
+              kind: 'text',
+              main: l.display,
+              speak: l.spoken
+            }));
+          }
+          if (topic === 'numbers') {
+            if (langKey === 'ar') {
+              return ARABIC_NUMBERS.map((n) => ({
+                id: `mem-num-ar-${n.id}`,
+                kind: 'text',
+                main: n.display,
+                sub: n.sub,
+                speak: n.spoken
+              }));
+            }
+            if (langKey === 'en') {
+              return ENGLISH_NUMBERS.map((n) => ({
+                id: `mem-num-en-${n.id}`,
+                kind: 'text',
+                main: n.display,
+                sub: n.sub,
+                speak: n.spoken
+              }));
+            }
+            return MATH_NUMBERS.slice(0, 20).map((n) => ({
+              id: `mem-num-he-${n.id}`,
+              kind: 'text',
+              main: n.display,
+              speak: n.spoken
+            }));
+          }
+          if (topic === 'animals') {
+            const src = langKey === 'ar' ? ARABIC_ANIMALS : langKey === 'en' ? ENGLISH_ANIMALS : HEBREW_ANIMALS;
+            return src.map((a) => ({
+              id: `mem-ani-${langKey}-${a.id}`,
+              kind: 'animal',
+              emoji: a.emoji,
+              label: a.text,
+              speak: a.speak
+            }));
+          }
+          // colors
+          const src = langKey === 'ar' ? ARABIC_COLORS : langKey === 'en' ? ENGLISH_COLORS : HEBREW_COLORS;
+          return src.map((c) => ({
+            id: `mem-col-${langKey}-${c.id}`,
+            kind: 'color',
+            bg: c.bg,
+            border: c.border,
+            label: c.text,
+            speak: c.speak
+          }));
+        };
+
+        const MemoryGame = () => {
+          const [topic, setTopic] = useState('animals'); // 'letters' | 'numbers' | 'animals' | 'colors'
+          const [langKey, setLangKey] = useState('he'); // 'he' | 'ar' | 'en'
+          const [cardCount, setCardCount] = useState(12); // 12 | 18
+          const [cards, setCards] = useState([]);
+          const [flippedIndices, setFlippedIndices] = useState([]);
+          const [matchedPairIds, setMatchedPairIds] = useState([]);
+          const [moves, setMoves] = useState(0);
+          const [isChecking, setIsChecking] = useState(false);
+
+          const effectiveLangKey = topic === 'letters' ? 'he' : langKey;
+          const speechLocale = effectiveLangKey === 'ar' ? 'ar-SA' : effectiveLangKey === 'en' ? 'en-US' : 'he-IL';
+          const speak = useSpeech(speechLocale);
+          const timerRef = React.useRef(null);
+
+          const startNewGame = (nextTopic = topic, nextLang = langKey, nextCount = cardCount) => {
+            if (timerRef.current) clearTimeout(timerRef.current);
+            const useLang = nextTopic === 'letters' ? 'he' : nextLang;
+            const pool = buildMemoryPool(nextTopic, useLang);
+            const pairCount = Math.min(nextCount / 2, pool.length);
+            const chosen = [...pool].sort(() => Math.random() - 0.5).slice(0, pairCount);
+
+            const deck = chosen
+              .flatMap((item) => [
+                { ...item, uid: `${item.id}-a-${Math.random().toString(36).slice(2, 6)}`, pairId: item.id },
+                { ...item, uid: `${item.id}-b-${Math.random().toString(36).slice(2, 6)}`, pairId: item.id }
+              ])
+              .sort(() => Math.random() - 0.5);
+
+            setCards(deck);
+            setFlippedIndices([]);
+            setMatchedPairIds([]);
+            setMoves(0);
+            setIsChecking(false);
+          };
+
+          useEffect(() => {
+            startNewGame(topic, langKey, cardCount);
+            return () => {
+              if (timerRef.current) clearTimeout(timerRef.current);
+            };
+          }, [topic, langKey, cardCount]);
+
+          const handleFlipCard = (idx, e) => {
+            if (e && e.currentTarget) e.currentTarget.blur();
+            if (isChecking) return;
+            const card = cards[idx];
+            if (!card) return;
+            if (flippedIndices.includes(idx) || matchedPairIds.includes(card.pairId)) return;
+
+            speak(card.speak, { langOverride: speechLocale });
+
+            const nextFlipped = [...flippedIndices, idx];
+            setFlippedIndices(nextFlipped);
+
+            if (nextFlipped.length === 2) {
+              setIsChecking(true);
+              setMoves((m) => m + 1);
+              const [firstIdx, secondIdx] = nextFlipped;
+              const firstCard = cards[firstIdx];
+              const secondCard = cards[secondIdx];
+
+              if (firstCard.pairId === secondCard.pairId) {
+                timerRef.current = setTimeout(() => {
+                  setMatchedPairIds((prev) => [...prev, firstCard.pairId]);
+                  setFlippedIndices([]);
+                  setIsChecking(false);
+                }, 650);
+              } else {
+                timerRef.current = setTimeout(() => {
+                  setFlippedIndices([]);
+                  setIsChecking(false);
+                }, 1150);
+              }
+            }
+          };
+
+          const totalPairs = cards.length / 2;
+          const isWon = totalPairs > 0 && matchedPairIds.length === totalPairs;
+
+          return (
+            <div className="flex flex-col items-center w-full max-w-4xl mx-auto select-none">
+              {/* בחירת נושא */}
+              <div className="flex flex-wrap items-center justify-center gap-2 mb-3">
+                {[
+                  { id: 'letters', label: '🔠 אותיות' },
+                  { id: 'numbers', label: '🔢 מספרים' },
+                  { id: 'animals', label: '🐾 חיות' },
+                  { id: 'colors', label: '🎨 צבעים' }
+                ].map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setTopic(t.id)}
+                    className={`px-4 py-2 rounded-xl font-bold text-sm transition-all ${
+                      topic === t.id ? 'bg-orange-500 text-white shadow-md' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* בחירת שפה + מספר קלפים + משחק חדש */}
+              <div className="flex flex-wrap items-center justify-center gap-2.5 mb-5">
+                {topic !== 'letters' && (
+                  <div className="flex gap-1 bg-gray-100 p-1 rounded-xl">
+                    {[
+                      { id: 'he', label: 'עברית' },
+                      { id: 'ar', label: 'ערבית' },
+                      { id: 'en', label: 'אנגלית' }
+                    ].map((l) => (
+                      <button
+                        key={l.id}
+                        type="button"
+                        onClick={() => setLangKey(l.id)}
+                        className={`px-3 py-1.5 rounded-lg font-bold text-xs sm:text-sm transition-all ${
+                          langKey === l.id ? 'bg-white text-orange-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+                        }`}
+                      >
+                        {l.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex gap-1 bg-gray-100 p-1 rounded-xl">
+                  {[12, 18].map((cnt) => (
+                    <button
+                      key={cnt}
+                      type="button"
+                      onClick={() => setCardCount(cnt)}
+                      className={`px-3 py-1.5 rounded-lg font-bold text-xs sm:text-sm transition-all ${
+                        cardCount === cnt ? 'bg-white text-orange-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+                      }`}
+                    >
+                      {cnt} קלפים
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => startNewGame(topic, langKey, cardCount)}
+                  className="px-4 py-2 rounded-xl bg-orange-100 hover:bg-orange-200 text-orange-800 font-bold text-xs sm:text-sm transition-all"
+                >
+                  🔄 משחק חדש
+                </button>
+              </div>
+
+              {isWon && (
+                <div className="mb-5 bg-green-100 border-2 border-green-400 text-green-800 font-black text-xl px-6 py-3 rounded-3xl animate-bounce text-center">
+                  כל הכבוד! מצאתם את כל הזוגות ב-{moves} מהלכים! 🎉
+                </div>
+              )}
+
+              <div
+                className={`grid gap-3 sm:gap-4 w-full ${
+                  cardCount === 18
+                    ? 'grid-cols-3 sm:grid-cols-6 max-w-3xl'
+                    : 'grid-cols-3 sm:grid-cols-4 max-w-2xl'
+                }`}
+              >
+                {cards.map((card, idx) => {
+                  const isMatched = matchedPairIds.includes(card.pairId);
+                  const isOpen = isMatched || flippedIndices.includes(idx);
+
+                  return (
+                    <button
+                      key={card.uid}
+                      type="button"
+                      onClick={(e) => handleFlipCard(idx, e)}
+                      className={`aspect-square rounded-3xl border-4 p-2 flex flex-col items-center justify-center transition-all duration-300 focus:outline-none ${
+                        isOpen
+                          ? isMatched
+                            ? 'bg-green-50 border-green-400 shadow-sm scale-95'
+                            : 'bg-white border-orange-400 shadow-xl scale-105'
+                          : 'bg-gradient-to-br from-orange-400 to-amber-500 border-orange-200 text-white shadow-md hover:scale-105 cursor-pointer'
+                      }`}
+                    >
+                      {!isOpen ? (
+                        <span className="text-3xl sm:text-4xl select-none">🃏</span>
+                      ) : card.kind === 'color' ? (
+                        <div className="flex flex-col items-center justify-center gap-1.5">
+                          <div
+                            style={{ background: card.bg }}
+                            className={`w-11 h-11 sm:w-14 sm:h-14 rounded-full shadow-inner ${
+                              card.border ? 'border-2 border-gray-300' : 'border border-black/10'
+                            }`}
+                          />
+                          <span className="text-xs sm:text-sm font-black text-gray-700 text-center leading-tight line-clamp-1">
+                            {card.label}
+                          </span>
+                        </div>
+                      ) : card.kind === 'animal' ? (
+                        <div className="flex flex-col items-center justify-center gap-1">
+                          <span className="text-3xl sm:text-5xl leading-none">{card.emoji}</span>
+                          <span className="text-xs sm:text-sm font-black text-gray-700 text-center leading-tight line-clamp-1">
+                            {card.label}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-center justify-center">
+                          <span className="text-3xl sm:text-5xl font-black text-orange-600 leading-none">
+                            {card.main}
+                          </span>
+                          {card.sub && (
+                            <span className="text-xs font-bold text-gray-600 mt-1 text-center leading-tight">
+                              {card.sub}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        };
+
         // --- Main App Component ---
         const App = () => {
           const [activeItem, setActiveItem] = useState(null);
@@ -5309,6 +7694,8 @@
                 return <InteractiveModule key={activeItem.id} items={ARABIC_FRUITS_VEGGIES} lang="ar-SA" themeClass="emerald" renderItem={renderAnimalItem('emerald')} />;
               case 'ar-nature':
                 return <InteractiveModule key={activeItem.id} items={ARABIC_NATURE} lang="ar-SA" themeClass="emerald" renderItem={renderAnimalItem('emerald')} />;
+              case 'ar-seasons':
+                return <InteractiveModule key={activeItem.id} items={ARABIC_SEASONS} lang="ar-SA" themeClass="emerald" renderItem={renderAnimalItem('emerald')} />;
               case 'ar-body':
                 return <InteractiveModule key={activeItem.id} items={ARABIC_BODY_PARTS} lang="ar-SA" themeClass="emerald" renderItem={renderAnimalItem('emerald')} />;
               case 'ar-family':
@@ -5331,6 +7718,22 @@
                 return <CountingGame key={activeItem.id} />;
               case 'math-compare':
                 return <ComparisonGame key={activeItem.id} />;
+              case 'math-phone':
+                return <PhoneDialGame key={activeItem.id} />;
+              case 'math-digit-memory':
+                return <DigitOrderMemoryGame key={activeItem.id} />;
+              case 'math-soup':
+                return <SoupRecipeGame key={activeItem.id} />;
+              case 'math-rain':
+                return <RainCloudGame key={activeItem.id} />;
+              case 'math-party':
+                return <PartyDecorationsGame key={activeItem.id} />;
+              case 'math-fruit-market':
+                return <FruitMarketGame key={activeItem.id} />;
+              case 'math-box-sort':
+                return <CrateSortGame key={activeItem.id} />;
+              case 'math-beads':
+                return <BeadThreadingGame key={activeItem.id} />;
               case 'songs-letters':
                 return <SongsModule key={activeItem.id} videos={HEBREW_LETTERS_SONGS} themeClass="amber" />;
               case 'songs-numbers':
