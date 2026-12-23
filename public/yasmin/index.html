@@ -465,6 +465,7 @@
     ];
 
     const ARABIC_NATURE = [
+      { id: 'sun', emoji: '☀️', text: 'שַׁמְס', speak: 'شَمْسْ', hint: 'שמש' },
       { id: 'rainbow', emoji: '🌈', text: 'קַוְס קֻזַח', speak: 'قَوْسْ قُزَحْ', hint: 'קשת בענן' },
       { id: 'sky', svg: <SkySVG />, text: 'סַמָא', speak: 'سَمَاءْ', hint: 'שמיים' },
       { id: 'flowers', emoji: '💐', text: 'אַזְהָאר', speak: 'أَزْهَارْ', hint: 'פרחים' },
@@ -851,14 +852,16 @@
       const handleItemClick = (item) => {
         if (mode === 'learn') {
           speak(item.spoken || item.speak, lang);
-        } else if (mode === 'practice' && targetItem) {
+        } else if (mode === 'practice' && targetItem && feedback !== 'correct') {
           if (item.id === targetItem.id) {
             setFeedback('correct');
             playTone(660, 0.2);
-            setTimeout(() => startPractice(), 1300);
+            const successMsgs = { 'he-IL': 'כל הכבוד', 'en-US': 'Excellent', 'ar-SA': 'مُمْتَازْ' };
+            speak(successMsgs[lang] || 'Correct', lang);
+            setTimeout(() => startPractice(), 1400);
           } else {
             setFeedback('wrong');
-            const tryAgainMsgs = { 'he-IL': 'נַסּוּ שׁוּב', 'en-US': 'Try again', 'ar-SA': 'حاول مرة أخرى' };
+            const tryAgainMsgs = { 'he-IL': 'נַסּוּ שׁוּב', 'en-US': 'Try again', 'ar-SA': 'حَاوِلْ مَرَّةْ ثَانِيَةْ' };
             speak(tryAgainMsgs[lang] || 'Try again', lang);
           }
         }
@@ -904,9 +907,11 @@
       const [revealed, setRevealed] = useState(false);
       const speak = useSpeech('he-IL');
       const combo = shuffledData[idx];
+      const instructionSpeech = 'מָה יוֹצֵא מֵהַחִבּוּר שֶׁל שְׁתֵּי הַמִּילִים?';
 
       useEffect(() => {
-        speak('מָה יוֹצֵא יַחַד?');
+        const t = setTimeout(() => speak(instructionSpeech), 400);
+        return () => clearTimeout(t);
       }, []);
 
       const handleReveal = () => {
@@ -916,6 +921,13 @@
 
       return (
         <div className="flex flex-col items-center w-full max-w-2xl mx-auto">
+          <button
+            type="button"
+            onClick={() => speak(instructionSpeech)}
+            className="mb-6 bg-pink-100 hover:bg-pink-200 text-pink-700 px-6 py-2.5 rounded-full font-bold text-base md:text-xl flex items-center gap-2 shadow-sm transition-all"
+          >
+            <Volume2Icon /> מה יוצא מהחיבור של שתי המילים?
+          </button>
           <div className="flex flex-wrap items-center justify-center gap-3 md:gap-5 mb-8">
             <button onClick={() => speak(combo.w1)} className="bg-pink-50 border-4 border-pink-200 rounded-3xl p-4 flex flex-col items-center shadow-md w-28 h-36 md:w-36 md:h-44 justify-center hover:scale-105 transition-transform">
               <span className="text-5xl mb-2">{combo.e1}</span>
@@ -1138,6 +1150,7 @@
       const [selected, setSelected] = useState(null);
       const [matchedIds, setMatchedIds] = useState([]);
       const [wrongPair, setWrongPair] = useState([]);
+      const instructionSpeak = 'מִצְאוּ זּוּגוֹת שֶׁמַּתְחִילִים בְּאוֹתוֹ צְלִיל פּוֹתֵחַ!';
 
       const initRound = (announce = false) => {
         const chosen = shuffle(SOUND_PAIRS_BANK).slice(0, 4);
@@ -1149,7 +1162,7 @@
         setSelected(null);
         setMatchedIds([]);
         setWrongPair([]);
-        if (announce) speak('מִצְאוּ זוּגוֹת עִם אוֹתוֹ צְלִיל פּוֹתֵחַ.');
+        if (announce) setTimeout(() => speak(instructionSpeak), 400);
       };
 
       useEffect(() => { initRound(true); }, []);
@@ -1170,19 +1183,31 @@
           setMatchedIds(next);
           setSelected(null);
           playTone(700, 0.22);
-          setTimeout(() => speak(`יוֹפִי! ${card.sound}`, 'he-IL', { enqueue: true }), 450);
           if (next.length === 4) {
-            setTimeout(() => speak('כּוֹל הַכָּבוֹד!', 'he-IL', { enqueue: true }), 1000);
+            setTimeout(() => {
+              speak('כּוֹל הַכָּבוֹד! מְצָאתֶם אֶת כּוֹל הַזּוּגוֹת!');
+              setTimeout(() => initRound(false), 1700);
+            }, 700);
           }
         } else {
           setWrongPair([selected.uid, card.uid]);
-          setTimeout(() => { setWrongPair([]); setSelected(null); }, 850);
+          setTimeout(() => {
+            speak('נַסּוּ שׁוּב');
+            setWrongPair([]);
+            setSelected(null);
+          }, 900);
         }
       };
 
       return (
         <div className="flex flex-col items-center w-full max-w-2xl mx-auto">
-          <p className="text-pink-700 font-bold mb-4 text-center">בחרו זוגות עם אותו צליל פותח</p>
+          <button
+            type="button"
+            onClick={() => speak(instructionSpeak)}
+            className="mb-4 bg-pink-100 hover:bg-pink-200 text-pink-700 px-6 py-2.5 rounded-full font-bold text-base md:text-lg flex items-center gap-2 shadow-sm transition-all"
+          >
+            <Volume2Icon /> בחרו זוגות שמתחילים באותו צליל פותח!
+          </button>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full mb-5">
             {cards.map((c) => {
               const isMatched = matchedIds.includes(c.pairId);
@@ -1217,10 +1242,21 @@
 
     // 1. מנייה (רמות קל וקשה עד 20 במפוזר על הלוח + טבעת מוארת בנגיעה)
     const CountingGame = () => {
-      const EMOJIS = ['🍓','🌟','🦋','🍎','🎈','🐢','🌻','🐥'];
+      const COUNT_ITEMS = [
+        { emoji: '🍓', plural: 'תותים' },
+        { emoji: '🌟', plural: 'כוכבים' },
+        { emoji: '🦋', plural: 'פרפרים' },
+        { emoji: '🍎', plural: 'תפוחים' },
+        { emoji: '🎈', plural: 'בלונים' },
+        { emoji: '🚗', plural: 'מכוניות' },
+        { emoji: '🌻', plural: 'פרחים' },
+        { emoji: '🐞', plural: 'חיפושיות' },
+        { emoji: '⚽', plural: 'כדורים' },
+        { emoji: '🐟', plural: 'דגים' }
+      ];
       const speak = useSpeech('he-IL');
       const [hard, setHard] = useState(false);
-      const [round, setRound] = useState({ count: 5, emoji: '🍓', options: [4, 5, 6, 7], positions: [] });
+      const [round, setRound] = useState({ count: 5, emoji: '🍓', plural: 'תותים', options: [4, 5, 6, 7], positions: [] });
       const [marked, setMarked] = useState([]);
       const [feedback, setFeedback] = useState('');
 
@@ -1241,22 +1277,22 @@
         return shuffle(cells).slice(0, cnt);
       };
 
-      const sayInstruction = () => {
-        speak('כַּמָּה יֵשׁ? סִפְרוּ וּבַחֲרוּ מִסְפָּר.');
+      const sayInstruction = (pluralName = round.plural) => {
+        speak(`כַּמָּה ${pluralName} יֵשׁ כָּאן?`);
       };
 
       const nextRound = (isHard = hard, announce = false) => {
         const count = isHard ? Math.floor(Math.random() * 11) + 10 : Math.floor(Math.random() * 10) + 1;
         const maxOpt = isHard ? 20 : 10;
         const minOpt = isHard ? 8 : 1;
-        const emoji = EMOJIS[Math.floor(Math.random() * EMOJIS.length)];
+        const picked = COUNT_ITEMS[Math.floor(Math.random() * COUNT_ITEMS.length)];
         const range = Array.from({ length: maxOpt - minOpt + 1 }, (_, i) => i + minOpt).filter((n) => n !== count);
         const pool = shuffle(range).slice(0, 3);
         const positions = isHard ? generateScatterPositions(count) : [];
-        setRound({ count, emoji, options: shuffle([count, ...pool]), positions });
+        setRound({ count, emoji: picked.emoji, plural: picked.plural, options: shuffle([count, ...pool]), positions });
         setMarked([]);
         setFeedback('');
-        if (announce) sayInstruction();
+        if (announce) setTimeout(() => speak('כַּמָּה יֵשׁ כָּאן?'), 400);
       };
 
       useEffect(() => { nextRound(false, true); }, []);
@@ -1267,14 +1303,16 @@
       };
 
       const checkAns = (n) => {
+        if (feedback === 'correct') return;
+        const numWord = HEBREW_NUMBER_WORDS[n - 1] || String(n);
+        speak(numWord);
         if (n === round.count) {
           setFeedback('correct');
           playTone(700, 0.2);
-          speak('כּוֹל הַכָּבוֹד!');
           setTimeout(() => nextRound(hard, false), 1200);
         } else {
           setFeedback('wrong');
-          speak('נַסּוּ שׁוּב');
+          setTimeout(() => speak('נַסּוּ שׁוּב'), 850);
         }
       };
 
@@ -1289,10 +1327,15 @@
               onClick={() => { setHard(true); nextRound(true, false); }}
               className={`px-5 py-1.5 rounded-full font-bold text-sm ${hard ? 'bg-purple-600 text-white shadow' : 'bg-purple-100 text-purple-700'}`}
             >קשה</button>
-            <button onClick={() => sayInstruction()} className="bg-sky-500 text-white p-2 rounded-full shadow" title="השמע הוראה">
-              <Volume2Icon />
-            </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => sayInstruction(round.plural)}
+            className="mb-3 bg-purple-100 hover:bg-purple-200 text-purple-700 px-6 py-2.5 rounded-full font-bold text-base md:text-xl flex items-center gap-2 shadow-sm transition-all"
+          >
+            <Volume2Icon /> כמה {round.plural} יש כאן?
+          </button>
 
           <div className="flex items-center gap-3 mb-2">
             <span className="text-purple-700 font-bold text-sm md:text-base">געו כדי לספור:</span>
@@ -2475,6 +2518,7 @@
 
       const speak = useSpeech('he-IL');
       const [instrument, setInstrument] = useState('xylophone'); // xylophone | piano | bells
+      const [speakNoteName, setSpeakNoteName] = useState(false);
       const [activeNote, setActiveNote] = useState(null);
       const [selectedSong, setSelectedSong] = useState(null);
       const [stepIdx, setStepIdx] = useState(0);
@@ -2544,14 +2588,15 @@
         const n = NOTES[noteIdx];
         setActiveNote(noteIdx);
         playInstrumentNote(n.freq, instrument);
+        if (speakNoteName) speak(n.speak);
         setTimeout(() => setActiveNote((cur) => cur === noteIdx ? null : cur), 260);
         if (selectedSong) {
           if (noteIdx === selectedSong.notes[stepIdx]) {
             if (stepIdx + 1 >= selectedSong.notes.length) {
               setSongDone(true);
               setStepIdx(0);
-              setTimeout(() => speak('כּוֹל הַכָּבוֹד!'), 300);
-              setTimeout(() => setSongDone(false), 1800);
+              setTimeout(() => speak('כּוֹל הַכָּבוֹד! נִיגַּנְתֶּם אֶת כּוֹל הַמַּנְגִּינָה!'), 400);
+              setTimeout(() => setSongDone(false), 2000);
             } else {
               setStepIdx(stepIdx + 1);
             }
@@ -2564,6 +2609,7 @@
           setTimeout(() => {
             setActiveNote(nIdx);
             playInstrumentNote(NOTES[nIdx].freq, instrument);
+            if (speakNoteName) speak(NOTES[nIdx].speak);
             if (i === arr.length - 1) setTimeout(() => setActiveNote(null), 320);
           }, i * 360);
         });
@@ -2572,31 +2618,32 @@
       return (
         <div className="flex flex-col items-center w-full max-w-2xl mx-auto">
           {/* בחירת כלי נגינה */}
-          <div className="flex gap-2 bg-rose-50 p-1.5 rounded-2xl border border-rose-200 mb-3">
-            {[
-              { id: 'xylophone', label: 'קסילופון', icon: '🪵' },
-              { id: 'piano', label: 'פסנתר', icon: '🎹' },
-              { id: 'bells', label: 'פעמונים', icon: '🔔' }
-            ].map((inst) => (
-              <button
-                key={inst.id}
-                onClick={() => setInstrument(inst.id)}
-                className={`px-4 py-1.5 rounded-xl font-black text-sm flex items-center gap-1.5 transition-all ${
-                  instrument === inst.id ? 'bg-white text-rose-600 shadow-md scale-105' : 'text-rose-800/70 hover:text-rose-800'
-                }`}
-              >
-                <span>{inst.icon}</span> {inst.label}
-              </button>
-            ))}
-          </div>
-
-          {/* ניגון סולם עולה / יורד */}
-          <div className="flex flex-wrap justify-center gap-2 mb-4">
-            <button onClick={() => playSequence([0,1,2,3,4,5,6,7])} className="bg-rose-500 hover:bg-rose-600 text-white px-5 py-2 rounded-full font-black text-sm shadow">
-              נגן סולם עולה 🎵
-            </button>
-            <button onClick={() => playSequence([7,6,5,4,3,2,1,0])} className="bg-rose-100 hover:bg-rose-200 text-rose-700 px-5 py-2 rounded-full font-black text-sm shadow">
-              נגן סולם יורד 🎶
+          <div className="flex flex-wrap justify-center items-center gap-2 mb-3">
+            <div className="flex gap-2 bg-rose-50 p-1.5 rounded-2xl border border-rose-200">
+              {[
+                { id: 'xylophone', label: 'קסילופון', icon: '🪵' },
+                { id: 'piano', label: 'פסנתר', icon: '🎹' },
+                { id: 'bells', label: 'פעמונים', icon: '🔔' }
+              ].map((inst) => (
+                <button
+                  key={inst.id}
+                  onClick={() => setInstrument(inst.id)}
+                  className={`px-4 py-1.5 rounded-xl font-black text-sm flex items-center gap-1.5 transition-all ${
+                    instrument === inst.id ? 'bg-white text-rose-600 shadow-md scale-105' : 'text-rose-800/70 hover:text-rose-800'
+                  }`}
+                >
+                  <span>{inst.icon}</span> {inst.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setSpeakNoteName((v) => !v)}
+              className={`px-3.5 py-1.5 rounded-xl font-bold text-xs sm:text-sm border-2 transition-all ${
+                speakNoteName ? 'bg-amber-100 border-amber-300 text-amber-900' : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+              }`}
+            >
+              {speakNoteName ? '🗣️ אומר שם תו: פעיל' : '🗣️ אמור גם שם תו'}
             </button>
           </div>
 
@@ -2860,6 +2907,24 @@
     // 2. שרלוק הבלש (כולל לחיצה על קלף היעד במעגל, שינון קלף חדש שנכנס, ללא באג סימון, תור הקראות רציף ו-4 נושאים ב-3 שפות)
     const SherlockGame = () => {
       const STEP_WORDS = { 1: 'צַעַד אֶחָד', 2: 'שְׁנֵי צְעָדִים', 3: 'שְׁלוֹשָׁה צְעָדִים', 4: 'אַרְבָּעָה צְעָדִים' };
+      const TOPIC_SPEECH = {
+        objects: {
+          mem: 'נַסּוּ לזכור איפה כּוֹל חֵפֶץ מסתתר. כשאתם מוכנים, לִחְצוּ על התחלה',
+          q: 'אֵיזֶה חֵפֶץ מִסְתַּתֵּר כָּאן?'
+        },
+        colors: {
+          mem: 'נַסּוּ לזכור איפה כּוֹל צֶבַע מסתתר. כשאתם מוכנים, לִחְצוּ על התחלה',
+          q: 'אֵיזֶה צֶבַע מִסְתַּתֵּר כָּאן?'
+        },
+        animals: {
+          mem: 'נַסּוּ לזכור איפה כּוֹל חַיָּה מסתתרת. כשאתם מוכנים, לִחְצוּ על התחלה',
+          q: 'אֵיזוֹ חַיָּה מִסְתַּתֶּרֶת כָּאן?'
+        },
+        numbers: {
+          mem: 'נַסּוּ לזכור איפה כּוֹל מִסְפָּר מסתתר. כשאתם מוכנים, לִחְצוּ על התחלה',
+          q: 'אֵיזֶה מִסְפָּר מִסְתַּתֵּר כָּאן?'
+        }
+      };
       const [topic, setTopic] = useState('objects');
       const [lang, setLang] = useState('he');
       const speak = useSpeech('he-IL');
@@ -2898,7 +2963,7 @@
         setNewSlotIdx(null);
         setPhase('memorize-all');
         setTurnKey((k) => k + 1);
-        speak('זִכְרוּ אֶת כּוֹל הַקְּלָפִים וְלִחְצוּ הַתְחָלָה.');
+        speak((TOPIC_SPEECH[t] || TOPIC_SPEECH.objects).mem);
       };
 
       useEffect(() => { initSherlock(topic, lang); }, [topic, lang]);
@@ -2910,25 +2975,26 @@
         setTurnKey((k) => k + 1);
       };
 
-      const startGuessAt = (pos, ringState) => {
+      const startGuessAt = (pos, ringState, interrupt = false) => {
         clearFocus();
         const pool = getTopicPool(topic, activeLang);
         setChoices(buildChoices(ringState[pos], pool));
         setPhase('guess');
-        speak('מָה מִסְתַּתֵּר כָּאן?', 'he-IL', { enqueue: true });
+        const qSpeech = (TOPIC_SPEECH[topic] || TOPIC_SPEECH.objects).q;
+        speak(qSpeech, 'he-IL', { enqueue: !interrupt });
       };
 
       const handleStartFlipAll = () => {
         const flippedRing = circle.map((c) => ({ ...c, faceUp: false }));
         setCircle(flippedRing);
-        startGuessAt(sherlockPos, flippedRing);
+        startGuessAt(sherlockPos, flippedRing, true);
       };
 
       const handleStartFlipNew = () => {
         const flippedRing = circle.map((c, idx) => idx === newSlotIdx ? { ...c, faceUp: false } : c);
         setCircle(flippedRing);
         setNewSlotIdx(null);
-        startGuessAt(sherlockPos, flippedRing);
+        startGuessAt(sherlockPos, flippedRing, true);
       };
 
       const handleGuessItem = (picked) => {
@@ -2940,8 +3006,12 @@
           const updated = circle.map((c, idx) => idx === sherlockPos ? { ...c, faceUp: true } : c);
           setCircle(updated);
           setPhase('count-steps');
-          speak(currentCard.speak, LANG_TAG[activeLang]);
-          speak(`סִפְרוּ ${STEP_WORDS[currentCard.steps]} בכיוון הַחֵץ.`, 'he-IL', { enqueue: true });
+          if (topic === 'objects') {
+            speak(`פְּגִיעָה מְדֻיֶּקֶת! סִפְרוּ ${STEP_WORDS[currentCard.steps]} בכיוון הַחֵץ וְלִחְצוּ עַל הַקְּלָף הַנָּכוֹן`);
+          } else {
+            speak(currentCard.speak, LANG_TAG[activeLang]);
+            speak(`פְּגִיעָה מְדֻיֶּקֶת! סִפְרוּ ${STEP_WORDS[currentCard.steps]} בכיוון הַחֵץ וְלִחְצוּ עַל הַקְּלָף הַנָּכוֹן`, 'he-IL', { enqueue: true });
+          }
         } else {
           // טעות: חושפים ויזואלית לרגע ללא הקראת שם הפריט שהסתתר
           setPhase('wrong-peek');
@@ -2954,7 +3024,7 @@
             setCircle(rehidden);
             setSherlockPos(nextPos);
             startGuessAt(nextPos, rehidden);
-          }, 1500);
+          }, 1600);
         }
       };
 
@@ -2969,9 +3039,10 @@
         const cur = circle[sherlockPos];
         const targetIdx = (sherlockPos + cur.dir * cur.steps + 80) % 8;
         if (idx !== targetIdx) {
-          speak(`סִפְרוּ שׁוּב ${STEP_WORDS[cur.steps]} בכיוון הַחֵץ`);
+          speak('נַסּוּ לִסְפּוֹר שׁוּב בכיוון הַחֵץ');
           return;
         }
+        speak('מְצֻיָּן!');
         // צעידה של שרלוק צעד-אחר-צעד
         setPhase('walking');
         for (let s = 1; s <= cur.steps; s++) {
@@ -2988,6 +3059,7 @@
                   playTone(780, 0.25);
                   speak('זָכִיתֶם בַּקְּלָף!', 'he-IL', { enqueue: true });
                   if (nextScore >= 5 || drawPile.length === 0) {
+                    speak('כּוֹל הַכָּבוֹד! סִיַּמְתֶּם אֶת כּוֹל הַקּוּפָּה!', 'he-IL', { enqueue: true });
                     setPhase('won');
                   } else {
                     const replacement = { ...drawPile[0], faceUp: true };
@@ -2997,7 +3069,9 @@
                     setCircle(nextRing);
                     setNewSlotIdx(targetIdx);
                     setPhase('memorize-new');
-                    speak('קְלָף חָדָשׁ! זִכְרוּ אוֹתוֹ וְלִחְצוּ הַתְחָלָה.', 'he-IL', { enqueue: true });
+                    speak('קְלָף חָדָשׁ בַּמַּעְגָּל', 'he-IL', { enqueue: true });
+                    speak(replacement.speak, LANG_TAG[activeLang], { enqueue: true });
+                    speak('זִכְרוּ אֵיפֹה הוּא נִמְצָא וְלִחְצוּ עַל הַתְחָלָה', 'he-IL', { enqueue: true });
                   }
                 } else {
                   startGuessAt(targetIdx, circle);
@@ -3135,13 +3209,13 @@
         10: [[30,18,0],[70,18,0],[50,29,0],[30,39,0],[70,39,0],[30,61,1],[70,61,1],[50,71,1],[30,82,1],[70,82,1]]
       };
       const RANKS = [
-        { v: 2, lbl: '2' }, { v: 3, lbl: '3' }, { v: 4, lbl: '4' }, { v: 5, lbl: '5' },
-        { v: 6, lbl: '6' }, { v: 7, lbl: '7' }, { v: 8, lbl: '8' }, { v: 9, lbl: '9' },
-        { v: 10, lbl: '10' },
-        { v: 11, lbl: 'J', royal: '🤺', name: 'נסיך' },
-        { v: 12, lbl: 'Q', royal: '👸', name: 'מלכה' },
-        { v: 13, lbl: 'K', royal: '🤴', name: 'מלך' },
-        { v: 14, lbl: 'A', name: 'אס' }
+        { v: 2, lbl: '2', speak: 'שְׁתַּיִם' }, { v: 3, lbl: '3', speak: 'שָׁלוֹשׁ' }, { v: 4, lbl: '4', speak: 'אַרְבַּע' }, { v: 5, lbl: '5', speak: 'חָמֵשׁ' },
+        { v: 6, lbl: '6', speak: 'שֵׁשׁ' }, { v: 7, lbl: '7', speak: 'שֶׁבַע' }, { v: 8, lbl: '8', speak: 'שְׁמוֹנֶה' }, { v: 9, lbl: '9', speak: 'תֵּשַׁע' },
+        { v: 10, lbl: '10', speak: 'עֶשֶׂר' },
+        { v: 11, lbl: 'J', royal: '🤺', name: 'נסיך', speak: 'נָסִיךְ' },
+        { v: 12, lbl: 'Q', royal: '👸', name: 'מלכה', speak: 'מַלְכָּה' },
+        { v: 13, lbl: 'K', royal: '🤴', name: 'מלך', speak: 'מֶלֶךְ' },
+        { v: 14, lbl: 'A', name: 'אס', speak: 'אָס' }
       ];
 
       const speak = useSpeech('he-IL');
@@ -3155,7 +3229,7 @@
         });
         setPair([randCard(), randCard()]);
         setWinner(null);
-        if (first) speak('אֵיזֶה קְלָף חָזָק יוֹתֵר?');
+        if (first) setTimeout(() => speak('אֵיזֶה קְלָף מְנַצֵּחַ?'), 400);
       };
 
       useEffect(() => { drawCards(true); }, []);
@@ -3163,14 +3237,16 @@
 
       const pickResult = (choice) => {
         if (winner) return;
+        if (choice === 'left') speak(pair[0].speak);
+        else if (choice === 'right') speak(pair[1].speak);
         const actual = pair[0].v > pair[1].v ? 'left' : pair[1].v > pair[0].v ? 'right' : 'tie';
         if (choice === actual) {
           setWinner(actual);
           playTone(720, 0.22);
-          speak(actual === 'tie' ? 'מִלְחָמָה! הַקְּלָפִים שָׁוִים!' : 'מְצוּיָּן!');
-          setTimeout(() => drawCards(false), 1300);
+          if (actual === 'tie') speak('מִלְחָמָה! הַקְּלָפִים שָׁוִים!');
+          setTimeout(() => drawCards(false), 1350);
         } else {
-          speak('בִּדְקוּ שׁוּב אֵיזֶה קְלָף חָזָק יוֹתֵר');
+          setTimeout(() => speak('נַסּוּ שׁוּב'), 750);
         }
       };
 
@@ -3216,7 +3292,13 @@
 
       return (
         <div className="flex flex-col items-center w-full max-w-lg mx-auto">
-          <p className="text-amber-800 font-bold mb-4 text-sm sm:text-base">לחצו על הקלף החזק יותר</p>
+          <button
+            type="button"
+            onClick={() => speak('אֵיזֶה קְלָף מְנַצֵּחַ?')}
+            className="mb-4 bg-amber-100 hover:bg-amber-200 text-amber-800 px-6 py-2 rounded-full font-bold text-base sm:text-lg flex items-center gap-2 shadow-sm transition-all"
+          >
+            <Volume2Icon /> איזה קלף מנצח?
+          </button>
           <div className="flex items-center justify-center gap-4 sm:gap-8 mb-5">
             {renderPlayingCard(pair[0], 'left')}
             <span className="text-2xl font-black text-amber-500">⚔️</span>
@@ -3232,11 +3314,11 @@
     // 4. קלאק קלאק (ללא גלילה, פאה לבנה נקייה בקוביות, הגיית "בְּכוֹל" מתוקנת, ודיסקיות חדשות מצטרפות בכל סבב)
     const ClackGame = () => {
       const COLORS = [
-        { id: 'red', hex: '#EF4444', speak: 'בְּצֶבַע אָדוֹם' },
-        { id: 'blue', hex: '#3B82F6', speak: 'בְּצֶבַע כָּחוֹל' },
-        { id: 'yellow', hex: '#EAB308', speak: 'בְּצֶבַע צָהוֹב' },
-        { id: 'green', hex: '#22C55E', speak: 'בְּצֶבַע יָרוֹק' },
-        { id: 'purple', hex: '#9333EA', speak: 'בְּצֶבַע סָגוֹל' },
+        { id: 'red', hex: '#EF4444', speak: 'אָדוֹם' },
+        { id: 'blue', hex: '#3B82F6', speak: 'כָּחוֹל' },
+        { id: 'yellow', hex: '#EAB308', speak: 'צָהוֹב' },
+        { id: 'green', hex: '#22C55E', speak: 'יָרוֹק' },
+        { id: 'purple', hex: '#9333EA', speak: 'סָגוֹל' },
         { id: 'joker', hex: '#FFFFFF', speak: 'בְּכוֹל צֶבַע', isJoker: true }
       ];
       const SHAPES = [
@@ -3263,9 +3345,18 @@
       const [view, setView] = useState('roll'); // roll | board
       const [tower, setTower] = useState(0);
 
-      useEffect(() => {
-        speak('הַטִּילוּ אֶת הַקּוּבִּיּוֹת!');
-      }, []);
+      const speakRollInstruction = (cFace, sFace) => {
+        if (!cFace || !sFace) return;
+        if (cFace.isJoker && sFace.isJoker) {
+          speak('אִסְפוּ אֶת כּוֹל הַדִּיסְקִיּוֹת!');
+        } else if (cFace.isJoker) {
+          speak(`אִסְפוּ ${sFace.speak} בְּכוֹל צֶבַע`);
+        } else if (sFace.isJoker) {
+          speak(`אִסְפוּ ${cFace.speak} בְּכוֹל צוּרָה`);
+        } else {
+          speak(`אִסְפוּ ${sFace.speak} ${cFace.speak}`);
+        }
+      };
 
       const discMatches = (disc, cDie, sDie) =>
         disc.icons.some((ic) =>
@@ -3290,7 +3381,7 @@
         setDice({ color: cDie, shape: sDie });
         setView('board');
         playTone(500, 0.14);
-        speak(`חַפְּשׂוּ ${sDie.speak} ${cDie.speak}`);
+        speakRollInstruction(cDie, sDie);
       };
 
       const tapDisc = (disc) => {
@@ -3305,13 +3396,11 @@
             // כל הדיסקיות המתאימות נאספו – מצטרפות דיסקיות חדשות ועוברים להטלה הבאה!
             const refilled = [...remaining, ...Array.from({ length: 12 - remaining.length }, makeDisc)];
             setDiscs(refilled);
-            speak('יוֹפִי! הַטִּילוּ שׁוּב.');
-            setTimeout(() => setView('roll'), 750);
+            speak('כּוֹל הַכָּבוֹד!');
+            setTimeout(() => setView('roll'), 950);
           } else {
             setDiscs(remaining);
           }
-        } else {
-          speak('בִּדְקוּ שׁוּב אֶת הַקּוּבִּיּוֹת');
         }
       };
 
@@ -3343,6 +3432,13 @@
                   <div className="w-11 h-11 rounded-xl bg-white border-2 border-gray-300 shadow-sm flex items-center justify-center">
                     {!dice.shape.isJoker && renderShapeSvg(dice.shape, '#1F2937', 'w-7 h-7')}
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => speakRollInstruction(dice.color, dice.shape)}
+                    className="bg-white hover:bg-amber-100 text-amber-800 border border-amber-200 px-3 py-1.5 rounded-full font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm"
+                  >
+                    <Volume2Icon /> שמעו שוב
+                  </button>
                 </div>
                 <span className="font-black text-sm text-amber-900">מגדל: {tower} 🧲</span>
               </div>
@@ -3429,7 +3525,7 @@
           size: sym === common ? (isFirst === commonBigFirst ? 'text-5xl' : 'text-xl') : (isFirst ? sizesA[aIdx++] : sizesB[bIdx++])
         }));
         setPair({ left: mapCard(c1, true), right: mapCard(c2, false), common });
-        if (first) speak('לִחְצוּ עַל הַצּוּרָה הַמְּשׁוּתֶּפֶת!');
+        if (first) setTimeout(() => speak('לִחְצוּ עַל הַצּוּרָה שֶׁמוֹפִיעָה בִּשְׁנֵי הַכַּרְטִיסִים!'), 400);
       };
 
       useEffect(() => { nextPair(true); }, []);
@@ -3471,7 +3567,16 @@
 
       return (
         <div className="flex flex-col items-center w-full">
-          <div className="bg-amber-100 text-amber-900 px-4 py-1 rounded-full font-black text-sm mb-3">זוגות שנמצאו: {score} 🎯</div>
+          <div className="flex flex-wrap items-center justify-center gap-3 mb-3">
+            <button
+              type="button"
+              onClick={() => speak('לִחְצוּ עַל הַצּוּרָה שֶׁמוֹפִיעָה בִּשְׁנֵי הַכַּרְטִיסִים!')}
+              className="bg-amber-100 hover:bg-amber-200 text-amber-800 px-5 py-1.5 rounded-full font-bold text-sm sm:text-base flex items-center gap-2 shadow-sm transition-all"
+            >
+              <Volume2Icon /> מצאו את הצורה המשותפת!
+            </button>
+            <div className="bg-amber-50 border border-amber-200 text-amber-900 px-4 py-1.5 rounded-full font-black text-sm">זוגות שנמצאו: {score} 🎯</div>
+          </div>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-6">
             {renderDobbleCard(pair.left)}
             {renderDobbleCard(pair.right)}
@@ -3532,7 +3637,7 @@
         const [c1, c2, c3] = next.map((cid) => board.find((c) => c.id === cid));
         if (isValidSet(c1, c2, c3)) {
           playTone(760, 0.25);
-          speak('סֵט מְצוּיָּן!');
+          speak('סֵט מְעוּלֶּה! כּוֹל הַכָּבוֹד!');
           setSetsFound((s) => s + 1);
           // הקלפים שנמצאו חוזרים לקופה ותמיד נפתחים 3 קלפים חדשים עם סט מובטח
           const kept = board.filter((c) => !next.includes(c.id));
@@ -3547,7 +3652,7 @@
           setBoard(candidate);
           setPicked([]);
         } else {
-          speak('זֶה לֹא סֵט, נַסּוּ שִׁילּוּב אַחֵר');
+          speak('נַסּוּ שׁוּב');
           setPicked([]);
         }
       };
