@@ -142,8 +142,3 @@
 .lightbox::backdrop {
   background: rgb(36 60 110 / 0.88);
 }
-
-/* Homepage promo: a soft orange like the other book cards */
-.promo {
-  background: var(--r-orange-soft);
-}

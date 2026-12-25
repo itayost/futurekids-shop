@@ -43,8 +43,8 @@ export function SecondBook() {
             {shipMonth2 ? 'הספר השני כבר בדרך' : 'הספר השני כאן'}
           </h2>
           <p className="mt-2 max-w-[52ch] text-lg text-(--r-ink-strong) md:text-xl">
-            שעשועי לשון, חידות היגיון וראייה מרחבית.
-            {shipMonth2 && ` ברכישה מוקדמת, ויגיע במהלך ${shipMonth2}.`}
+            שעשועי לשון, חידות היגיון וראייה מרחבית. מגיל 7, וגם למבוגרים.
+            {shipMonth2 && ` הספר ברכישה מוקדמת, ויגיע במהלך ${shipMonth2}.`}
           </p>
           <div className="mt-6 grid gap-5 lg:grid-cols-2">
             <Offer name={book2.name} prices={BOOK_PRICES} onAdd={() => addItem(book2)} />

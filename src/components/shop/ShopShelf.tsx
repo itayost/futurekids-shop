@@ -23,9 +23,9 @@ import { BundleCollage } from './BundleCollage';
 import { PriceNow, ShelfPrice } from './ShelfPrice';
 import { TOPICS, TOPIC_ORDER, type Topic } from './topics';
 
-// The homepage shelf: the bundle of every book, the two trilogy bundles, the
-// second riddles book alone and in a set, then the three book-and-workbook pairs
-// and the first riddles book. Product first: big covers
+// The homepage shelf, in the client's order: the bundle of every book, the two
+// trilogy bundles, the three book-and-workbook pairs, the riddles set, then the
+// two riddles books. Product first: big covers
 // standing on the page with no frame or panel behind them, then the name, what is
 // inside and the price in plain text, and one button. Up to laptop width every
 // product is the same square card, two to a row, with the bundles as collages.
@@ -190,8 +190,8 @@ const PAIR_ORDER: Topic[] = ['encryption', 'ai', 'algorithms'];
 // The shelf's catalog products in on-page order, for view_item_list.
 const SHELF_PRODUCT_IDS = [
   ...PAIR_ORDER.flatMap((topic) => [TOPICS[topic].book.id, TOPICS[topic].workbook.id]),
-  riddlesBook2.id,
   riddlesBook.id,
+  riddlesBook2.id,
 ];
 
 const RESEARCHERS = bundles[DEFAULT_BUNDLE_INDEX];
@@ -243,26 +243,6 @@ export function ShopShelf() {
           media={<BundleMedia workbooksPerTopic={hostBundle.workbookQuantity} />}
           onAdd={() => addItems(bundleProducts(hostBundle))}
         />
-        <ShelfCard
-          name={riddlesBundle.name}
-          href={productHref(riddlesBook2)}
-          line="חידה! 1 + חידה! 2"
-          prices={preorderPrices(bundlePrices(riddlesBundle))}
-          extra={PREORDER_MONTH && `יוצא במשלוח אחד במהלך ${PREORDER_MONTH}`}
-          badge={PREORDER_BADGE}
-          media={<RiddlesSetMedia />}
-          onAdd={() => addItems(bundleProducts(riddlesBundle))}
-        />
-        <ShelfCard
-          name={riddlesBook2.name}
-          href={productHref(riddlesBook2)}
-          line="הספר השני בסדרה"
-          prices={preorderPrices(productPrices(riddlesBook2))}
-          extra={PREORDER_MONTH && `יוצא במהלך ${PREORDER_MONTH}`}
-          badge={PREORDER_BADGE}
-          media={<CoverMedia src={riddlesBook2.image} />}
-          onAdd={() => addItem(riddlesBook2)}
-        />
         {PAIR_ORDER.map((topic) => {
           const { book, workbook } = TOPICS[topic];
           return (
@@ -281,12 +261,32 @@ export function ShopShelf() {
           );
         })}
         <ShelfCard
+          name={riddlesBundle.name}
+          href={productHref(riddlesBook2)}
+          line="חידה! 1 + חידה! 2"
+          prices={preorderPrices(bundlePrices(riddlesBundle))}
+          extra={PREORDER_MONTH && `יוצא במשלוח אחד במהלך ${PREORDER_MONTH}`}
+          badge={PREORDER_BADGE}
+          media={<RiddlesSetMedia />}
+          onAdd={() => addItems(bundleProducts(riddlesBundle))}
+        />
+        <ShelfCard
           name={riddlesBook.name}
           href={productHref(riddlesBook)}
           line="ספר חידות לכל המשפחה"
           prices={productPrices(riddlesBook)}
           media={<CoverMedia src={riddlesBook.image} />}
           onAdd={() => addItem(riddlesBook)}
+        />
+        <ShelfCard
+          name={riddlesBook2.name}
+          href={productHref(riddlesBook2)}
+          line="הספר השני בסדרה"
+          prices={preorderPrices(productPrices(riddlesBook2))}
+          extra={PREORDER_MONTH && `יוצא במהלך ${PREORDER_MONTH}`}
+          badge={PREORDER_BADGE}
+          media={<CoverMedia src={riddlesBook2.image} />}
+          onAdd={() => addItem(riddlesBook2)}
         />
       </ul>
     </section>

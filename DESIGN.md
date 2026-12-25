@@ -162,8 +162,8 @@ A cream page, warm-gray ink, and flat marker fills, with each book series bringi
 ### Tertiary
 - **Sun** (sun): the highlighter yellow. Small, loud callouts: the riddles pre-order tape and ticket stub, focus outlines inside the riddles lightbox, text selection, and occasional site badges.
 
-### Riddles series (sub-theme, scoped to the riddles page and its homepage promo)
-- **Cover Orange** (riddles-orange): the cover's upper field. The stamped shadow behind the hero, promo and closing titles. The hero, the homepage promo and the closing panel are all Soft Orange (#ffedd5, Tailwind orange-100), matching the pastel grounds of the other book cards.
+### Riddles series (sub-theme, scoped to the riddles page)
+- **Cover Orange** (riddles-orange): the cover's upper field. The stamped shadow behind the hero and closing titles. The hero and the closing panel are all Soft Orange (#ffedd5, Tailwind orange-100), matching the pastel grounds of the other book cards.
 - **Cover Navy** (riddles-navy): the cover's lower field. The author panel, numerals and icons in fact lists, the series-number disc.
 - **Word-Game Purple** (riddles-purple) and **Pattern Green** (riddles-green): the book's colour code for its word-game and numbers-and-patterns families; they appear only inside the book's own page images.
 - **Brick Red** (riddles-red, hover riddles-red-deep): the series' action colour. Pre-order button, pre-order sticker, savings tag, strikethrough line, and the site-wide navbar "חדש" badge that points to the series.
@@ -218,7 +218,7 @@ Depth is entirely solid offset shadow in Ink, cast down and to the right with ze
 
 ### Shadow Vocabulary
 - **Card** (`box-shadow: 6px 6px 0 0 #545454`): standard outlined cards, panels, tickets, gallery pages, riddles covers on mobile.
-- **Card Large** (`box-shadow: 8px 8px 0 0 #545454`): hero media frames and the riddles homepage promo.
+- **Card Large** (`box-shadow: 8px 8px 0 0 #545454`): hero media frames.
 - **Retro Button** (`box-shadow: 4px 4px 0 0 #545454`; hover 5px with -1px lift; active 2px with 2px sink): every site button.
 - **Riddles Press** (`box-shadow: 5px 5px 0 0 #545454`; hover 7px with -2px lift; active 1px with 4px sink): the riddles pre-order button.
 - **Input Focus** (`box-shadow: 4px 4px 0 0 #545454`): an input gains a shadow on focus instead of a glow.

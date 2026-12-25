@@ -42,8 +42,8 @@ export const RIDDLES_PAIR = { name: 'מארז חידות', plural: 'מארזי �
 // Every book with one of each workbook: a researchers bundle and a riddles pair
 // in one, for a little less than the two. Mirrors libraryBundle in lib/products.ts.
 export const LIBRARY = {
-  name: 'ספריית המדענים והבלשים',
-  plural: 'ספריות המדענים והבלשים',
+  name: 'ספריית המדענים',
+  plural: 'ספריות המדענים',
   discount: 87,
   saleDiscount: 62,
 } as const;

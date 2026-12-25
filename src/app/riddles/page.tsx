@@ -78,7 +78,7 @@ export default function RiddlesPage() {
       <div className="container mx-auto px-4 pb-20 md:px-6 md:pb-24">
         <section className="mt-14 md:mt-20" aria-labelledby="riddles-gallery">
           <h2 id="riddles-gallery" className="text-center text-[32px] font-black tracking-[-0.02em] md:text-[44px]">
-            הצצה לתוך הספר הראשון
+            הצצה לתוך חידה! 1
           </h2>
           <p className="mt-2 text-center text-lg md:text-[19px]">מאות חידות בסגנונות שונים. הנה כמה מהן.</p>
           <RiddleCategories />

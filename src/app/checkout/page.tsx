@@ -576,7 +576,7 @@ export default function CheckoutPage() {
 
                 {saleActive ? (
                   <p className="my-2.5 rounded-lg border-2 border-dashed border-[#545454] px-3 py-2.5 text-[13px] font-bold leading-relaxed text-[#3a3a3a]">
-                    במבצע {SALE.name} המחירים כבר כוללים {SALE.percent}% הנחה, ולכן אין שימוש בקופונים.
+                    במבצע {SALE.name} המחירים כבר כוללים את ההנחה, ולכן אין שימוש בקופונים.
                   </p>
                 ) : (
                   <CouponField

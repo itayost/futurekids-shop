@@ -75,7 +75,7 @@ export function ClubForm({ offer, onJoined, onDismiss }: Props) {
     }
   };
 
-  const percent = offer.kind === 'sale' ? SALE.percent : COUPON_PERCENT;
+  const discount = offer.kind === 'sale' ? `עד ${SALE.percent}%` : `${COUPON_PERCENT}%`;
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
@@ -148,7 +148,7 @@ export function ClubForm({ offer, onJoined, onDismiss }: Props) {
         className="btn-retro flex min-h-[54px] w-full items-center justify-center gap-2 rounded-xl border-2 border-ink bg-marker-pink-deep px-4 py-3 text-lg font-black text-white hover:bg-[#be185d] disabled:opacity-60"
       >
         <Gift aria-hidden className="h-5 w-5" />
-        {submitting ? 'רק רגע...' : `לקבל ${percent}% הנחה`}
+        {submitting ? 'רק רגע...' : `לקבל ${discount} הנחה`}
       </button>
 
       <p className="text-center text-[13px] leading-relaxed text-gray-600">{POPUP_CONSENT_TEXT}</p>

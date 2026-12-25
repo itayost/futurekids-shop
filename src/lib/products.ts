@@ -155,8 +155,8 @@ export const products: Product[] = [
     id: 'riddles-book-2',
     slug: 'riddles-2',
     name: 'חידה! 2',
-    // Taken from the cover and the sample pages until the client sends a text.
-    description: 'הספר השני בסדרת חידה! לכל המשפחה: שעשועי לשון, חידות היגיון וראייה מרחבית.',
+    // The first book's text with this one's chapters, as the client asked.
+    description: 'מוכנים לגלות עד כמה המוח שלכם גמיש, חד ומלא דמיון?\n\nחידה! הוא לא עוד ספר חידות – הוא מגרש משחקים ממכר לכל המשפחה, שמחבר בין הומור שנון, איורים שובי לב וחשיבה מבריקה מחוץ לקופסה. כאן, השפה העברית, עקרונות הלוגיקה והראייה המרחבית הופכים להרפתקה שפשוט אי אפשר להניח מהיד.',
     // The pre-sale price of ₪86 is the sitewide sale's 15% off this.
     price: 102,
     image: '/riddles/cover-2.jpg',
@@ -170,6 +170,7 @@ export const products: Product[] = [
       'חידות היגיון: ריבועי קסם, מגדלי חיות, מאזניים ותעלומות.',
       'ראייה מרחבית: מבט-על וציורים בקו אחד רציף.',
     ],
+    audience: 'מתאים לכל מי שאוהב לחשוב. לגילאי 7 ומעלה, וגם למבוגרים.',
   },
 ];
 
@@ -263,11 +264,11 @@ export const riddlesBundle = {
   workbookQuantity: 0,
 };
 
-// Every book in the shop, with one of each workbook. The name is a working one
-// until the client settles it; it also appears in lib/bundle-discount.ts.
+// Every book in the shop, with one of each workbook. The name also appears in
+// lib/bundle-discount.ts.
 export const libraryBundle = {
   id: 'bundle-library',
-  name: 'ספריית המדענים והבלשים',
+  name: 'ספריית המדענים',
   price: 450,
   salePrice: 390,
   savings: 87,

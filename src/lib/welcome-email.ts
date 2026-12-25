@@ -11,7 +11,7 @@ export const WELCOME_EMAIL_SUBJECT = 'ברוכים הבאים למועדון Kid
 // the subject cannot promise one.
 export function welcomeEmailSubject(offer: ClubOffer): string {
   return offer.kind === 'sale'
-    ? `ברוכים הבאים למועדון KidCode - ${SALE.percent}% הנחה במבצע ${SALE.name}`
+    ? `ברוכים הבאים למועדון KidCode - עד ${SALE.percent}% הנחה במבצע ${SALE.name}`
     : WELCOME_EMAIL_SUBJECT;
 }
 
@@ -35,7 +35,7 @@ function offerHtml(offer: ClubOffer): string {
   if (offer.kind === 'sale') {
     return `<p style="margin:0 0 20px;font-size:15px;line-height:1.6;">
 תודה שהצטרפת למועדון החברים של KidCode - ספרי מדע וטכנולוגיה לילדים.
-עכשיו במבצע ${SALE.name} יש <strong>${SALE.percent}% הנחה על כל האתר</strong>.
+עכשיו במבצע ${SALE.name} יש <strong>עד ${SALE.percent}% הנחה על כל האתר</strong>.
 ההנחה כבר כלולה במחירים, בלי קוד.
 </p>`;
   }

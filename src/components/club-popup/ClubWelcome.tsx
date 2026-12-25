@@ -42,7 +42,7 @@ export function ClubWelcome({ offer, onClose }: { offer: ClubOffer; onClose: () 
       </div>
       {offer.kind === 'sale' ? (
         <p className="text-gray-700 font-medium">
-          במבצע {SALE.name} ההנחה של {SALE.percent}% כבר כלולה בכל המחירים באתר. לא צריך קוד, פשוט מוסיפים לסל.
+          במבצע {SALE.name} ההנחה כבר כלולה בכל המחירים באתר. לא צריך קוד, פשוט מוסיפים לסל.
         </p>
       ) : (
         <CouponCode code={offer.code} />

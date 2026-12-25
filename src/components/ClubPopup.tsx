@@ -24,7 +24,10 @@ function SaleHeadline() {
         מבצע {SALE.name} באתר KidCode!
       </h2>
       <p className="mt-2 text-ink-strong">
-        <span className="block text-6xl font-black leading-none tabular-nums">{SALE.percent}%</span>
+        <span className="block text-6xl font-black leading-none tabular-nums">
+          <span className="text-3xl">עד </span>
+          {SALE.percent}%
+        </span>
         <span className="mt-1 block text-xl font-black">הנחה לחברי מועדון</span>
       </p>
     </>

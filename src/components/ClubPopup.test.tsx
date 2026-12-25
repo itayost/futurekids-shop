@@ -95,7 +95,7 @@ describe('ClubPopup', () => {
     cleanup();
     await openPopup('sale');
     expect(screen.getByRole('dialog', { name: `מבצע ${SALE.name} באתר KidCode!` })).toBeTruthy();
-    expect(screen.getByRole('button', { name: `לקבל ${SALE.percent}% הנחה` })).toBeTruthy();
+    expect(screen.getByRole('button', { name: `לקבל עד ${SALE.percent}% הנחה` })).toBeTruthy();
   });
 
   it('gives the phone the mobile keyboard and autofill hints', async () => {
