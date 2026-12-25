@@ -8,11 +8,12 @@ import styles from './riddles.module.css';
 // Plain text on purpose: coloured pills read as buttons that do nothing.
 const CATEGORIES = ['משחקי מילים', 'הצפנה', 'מספרים ותבניות'];
 
-// The text beside these covers both books; only their chapters differ. The page
-// count is the first book's.
-const FACTS: { value: string; label: string; notes?: string[] }[] = [
-  { value: 'ספר 1', label: 'משחקי מילים, הצפנה, מספרים ותבניות', notes: ['104 עמודים צבעוניים', 'כריכה קשה'] },
+// The text beside these covers both books; only their chapters differ, so
+// the page count and the age are one row each.
+const FACTS = [
+  { value: 'ספר 1', label: 'משחקי מילים, הצפנה, מספרים ותבניות' },
   { value: 'ספר 2', label: 'שעשועי לשון, חידות היגיון, ראייה מרחבית' },
+  { value: '104', label: 'עמודים צבעוניים בכריכה קשה' },
   { value: '+7', label: 'מגיל 7, וגם למבוגרים' },
 ];
 
@@ -53,23 +54,7 @@ export function RiddlesAbout() {
         {FACTS.map((f) => (
           <div key={f.label} className="flex items-baseline gap-3.5 text-lg">
             <dt className="min-w-[88px] shrink-0 text-[30px] font-black tabular-nums text-(--r-navy)">{f.value}</dt>
-            <dd>
-              {f.label}
-              {f.notes && (
-                <span className="mt-0.5 block text-base">
-                  {/* Each note stays whole; a narrow box breaks only between them. */}
-                  {f.notes.map((note, i) => (
-                    <span key={note}>
-                      {i > 0 && ' '}
-                      <span className="whitespace-nowrap">
-                        {note}
-                        {i < f.notes!.length - 1 && ','}
-                      </span>
-                    </span>
-                  ))}
-                </span>
-              )}
-            </dd>
+            <dd className="text-balance">{f.label}</dd>
           </div>
         ))}
       </dl>
