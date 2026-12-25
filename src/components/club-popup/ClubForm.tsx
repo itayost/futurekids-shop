@@ -13,7 +13,7 @@ import { writeState } from './storage';
 const COUPON_PERCENT = 10;
 const FAILED_TEXT = 'שגיאה בהרשמה, נסו שוב';
 
-const INPUT = 'input-brutal min-h-[50px] w-full bg-gray-50 px-3 text-right';
+const INPUT = 'input-brutal min-h-[46px] w-full bg-gray-50 px-3 text-right';
 
 interface Props {
   offer: ClubOffer;
@@ -78,44 +78,46 @@ export function ClubForm({ offer, onJoined, onDismiss }: Props) {
   const discount = offer.kind === 'sale' ? `עד ${SALE.percent}%` : `${COUPON_PERCENT}%`;
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-2 md:gap-3">
       {offer.kind === 'sale' && (
-        <p className="text-center font-medium text-gray-700">
+        <p className="hidden px-6 text-center font-medium text-gray-700 md:block">
           מצטרפים למועדון החברים ושומעים ראשונים על מבצעים וספרים חדשים.
         </p>
       )}
 
       <HoneypotField />
 
-      <Field label="המייל שלך">
-        {(control) => (
-          <input
-            {...control}
-            type="email"
-            autoComplete="email"
-            dir="ltr"
-            required
-            maxLength={254}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className={INPUT}
-          />
-        )}
-      </Field>
-      <Field label="שם פרטי" isOptional>
-        {(control) => (
-          <input
-            {...control}
-            type="text"
-            autoComplete="given-name"
-            maxLength={100}
-            value={firstName}
-            onChange={(e) => setFirstName(e.target.value)}
-            className={INPUT}
-          />
-        )}
-      </Field>
-      <div className="rounded-xl border-2 border-ink bg-emerald-100 px-3 pb-3 pt-2.5">
+      <div className="grid gap-2 md:grid-cols-[3fr_2fr] md:gap-3">
+        <Field label="המייל שלך">
+          {(control) => (
+            <input
+              {...control}
+              type="email"
+              autoComplete="email"
+              dir="ltr"
+              required
+              maxLength={254}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className={INPUT}
+            />
+          )}
+        </Field>
+        <Field label="שם פרטי" isOptional>
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              autoComplete="given-name"
+              maxLength={100}
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+              className={INPUT}
+            />
+          )}
+        </Field>
+      </div>
+      <div className="rounded-xl border-2 border-ink bg-emerald-100 px-3 pb-2.5 pt-2">
         <Field label="גם בוואטסאפ?" isOptional hint={POPUP_PHONE_HINT} errors={isPhoneWrong ? [POPUP_PHONE_ERROR] : []}>
           {(control) => (
             <input
@@ -145,13 +147,13 @@ export function ClubForm({ offer, onJoined, onDismiss }: Props) {
       <button
         type="submit"
         disabled={submitting}
-        className="btn-retro flex min-h-[54px] w-full items-center justify-center gap-2 rounded-xl border-2 border-ink bg-marker-pink-deep px-4 py-3 text-lg font-black text-white hover:bg-[#be185d] disabled:opacity-60"
+        className="btn-retro flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl border-2 border-ink bg-marker-pink-deep px-4 py-2 text-lg font-black text-white hover:bg-[#be185d] disabled:opacity-60"
       >
         <Gift aria-hidden className="h-5 w-5" />
         {submitting ? 'רק רגע...' : `לקבל ${discount} הנחה`}
       </button>
 
-      <p className="text-center text-[13px] leading-relaxed text-gray-600">{POPUP_CONSENT_TEXT}</p>
+      <p className="text-center text-[13px] leading-snug text-gray-600">{POPUP_CONSENT_TEXT}</p>
 
       <button
         type="button"
