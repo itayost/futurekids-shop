@@ -4,7 +4,8 @@ import { SALE } from '@/lib/sale';
 // over the Ink one, so the sale is the first thing on the page. The offer gets the
 // big line; the no-coupons rule rides smaller, on its own line on phones and
 // beside it from md up. No end date here or on the hero tag, at the client's
-// request.
+// request. "Up to", because two bundles carry their own, smaller discount
+// (salePrice in lib/products.ts).
 export function SaleBar() {
   return (
     <aside
@@ -16,7 +17,7 @@ export function SaleBar() {
           מבצע {SALE.name}
           <span className="mx-[0.4em]" aria-hidden="true">·</span>
           <span className="sr-only">, </span>
-          {SALE.percent}% הנחה על כל האתר
+          עד {SALE.percent}% הנחה על כל האתר
         </span>
         <span className="sr-only">. </span>
         <span className="block text-[12.5px] font-bold md:mr-[1.1em] md:inline md:text-[15px]">

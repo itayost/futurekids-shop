@@ -1,6 +1,5 @@
 import type { Product } from '@/types';
 import { priceVariants } from './price-variants';
-import { riddlesBook } from './products';
 import { SALE, salePriceOf } from './sale';
 import { FREE_SHIPPING_FROM } from './shipping';
 
@@ -33,13 +32,14 @@ export function pairPrices(book: Product, workbook: Product): ShownPrice[] {
 }
 
 // Outside the sale, a bundle that advertises what its products cost apart
-// strikes that price; the host bundle does not.
-export function bundlePrices(bundle: { price: number; originalPrice?: number }): ShownPrice[] {
-  return saleOrRegular(salePriceOf(bundle.price), bundle.price, bundle.originalPrice ?? null);
+// strikes that price; the host bundle does not. A bundle may set its own sale
+// price in place of the sitewide percent.
+export function bundlePrices(bundle: { price: number; salePrice?: number; originalPrice?: number }): ShownPrice[] {
+  return saleOrRegular(bundle.salePrice ?? salePriceOf(bundle.price), bundle.price, bundle.originalPrice ?? null);
 }
 
-export function riddlesPrices(): ShownPrice[] {
-  return priceVariants(riddlesBook).map(({ id, className, price, was, label }) => ({
+export function productPrices(product: Product): ShownPrice[] {
+  return priceVariants(product).map(({ id, className, price, was, label }) => ({
     key: id,
     className,
     now: price,

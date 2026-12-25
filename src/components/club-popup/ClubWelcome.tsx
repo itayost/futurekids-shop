@@ -36,13 +36,13 @@ function CouponCode({ code }: { code: string }) {
 
 export function ClubWelcome({ offer, onClose }: { offer: ClubOffer; onClose: () => void }) {
   return (
-    <div className="space-y-4 text-center">
+    <div className="space-y-4 pb-3 text-center md:pb-0">
       <div className="inline-flex bg-emerald-500 rounded-full p-2 border-2 border-[#545454]">
         <Check className="w-6 h-6 text-white" strokeWidth={3} />
       </div>
       {offer.kind === 'sale' ? (
         <p className="text-gray-700 font-medium">
-          במבצע {SALE.name} ההנחה של {SALE.percent}% כבר כלולה בכל המחירים באתר. לא צריך קוד, פשוט מוסיפים לסל.
+          במבצע {SALE.name} ההנחה כבר כלולה בכל המחירים באתר. לא צריך קוד, פשוט מוסיפים לסל.
         </p>
       ) : (
         <CouponCode code={offer.code} />

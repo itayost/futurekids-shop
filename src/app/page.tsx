@@ -1,7 +1,6 @@
 import Image from 'next/image';
 import { ChevronDown, Cpu, Lock, GitBranch, User } from 'lucide-react';
 import LogoMarquee from '@/components/LogoMarquee';
-import { RiddlesPromo } from '@/components/riddles/RiddlesPromo';
 import { ShopShelf } from '@/components/shop/ShopShelf';
 import { SALE } from '@/lib/sale';
 import { SwingTag, saleLayout } from '@/components/sale/SwingTag';
@@ -36,7 +35,7 @@ export default function Home() {
               size="hero"
               rotate={-7}
               label={`מבצע ${SALE.name}`}
-              value={`${SALE.percent}% הנחה`}
+              value={`עד ${SALE.percent}% הנחה`}
               note="על כל האתר"
             />
             <div className="relative w-[240px] h-[210px] md:w-[320px] md:h-[280px]">
@@ -96,9 +95,6 @@ export default function Home() {
 
       {/* Featured In - Press Logo Marquee */}
       <LogoMarquee />
-
-      {/* New series: the riddles book */}
-      <RiddlesPromo />
 
       {/* Product shelf */}
       <ShopShelf />

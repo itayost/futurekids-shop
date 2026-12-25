@@ -3,10 +3,13 @@ import {
   BUNDLE_BOOK_IDS,
   BUNDLE_TIERS,
   BUNDLE_WORKBOOK_IDS,
+  LIBRARY,
+  RIDDLES_BOOK_IDS,
+  RIDDLES_PAIR,
   TOPIC_SET,
   computeBundleDiscount,
 } from './bundle-discount';
-import { bundles, hostBundle, hostTopicBundle } from './products';
+import { bundles, getProductById, hostBundle, hostTopicBundle, libraryBundle, riddlesBundle } from './products';
 import { salePriceOf } from './sale';
 
 const BOOKS = ['ai-book', 'encryption-book', 'algorithms-book'];
@@ -354,12 +357,93 @@ describe('computeBundleDiscount is optimal for lopsided carts', () => {
   });
 });
 
-describe('computeBundleDiscount ignores series products', () => {
-  it('the riddles book changes neither the discount nor the bundle name', () => {
+const riddles = (first: number, second = first) =>
+  [first, second].map((quantity, i) => ({ productId: RIDDLES_BOOK_IDS[i], quantity })).filter((i) => i.quantity > 0);
+
+describe('computeBundleDiscount with the riddles books', () => {
+  it('gives nothing for one title alone, whatever the quantity', () => {
     for (const [b, w] of [[0, 0], [1, 0], [1, 1], [2, 2]]) {
       const without = computeBundleDiscount(cart(b, w));
-      const withRiddles = computeBundleDiscount([...cart(b, w), { productId: 'riddles-book-1', quantity: 3 }]);
-      expect(withRiddles).toEqual(without);
+      expect(computeBundleDiscount([...cart(b, w), ...riddles(3, 0)])).toEqual(without);
+      expect(computeBundleDiscount([...cart(b, w), ...riddles(0, 3)])).toEqual(without);
     }
   });
+
+  it('gives the set for one of each', () =>
+    expect(computeBundleDiscount(riddles(1))).toEqual({ bundleDiscount: 29, bundleName: 'מארז חידות' }));
+
+  it('groups several sets under a plural name', () =>
+    expect(computeBundleDiscount(riddles(2, 3))).toEqual({ bundleDiscount: 58, bundleName: '2 מארזי חידות' }));
+
+  it('turns a researchers bundle and a set into the library', () =>
+    expect(computeBundleDiscount([...cart(1, 1), ...riddles(1)]))
+      .toEqual({ bundleDiscount: LIBRARY.discount, bundleName: LIBRARY.name }));
+
+  // Experts and a set (114) hold the library's products and are worth more.
+  it('keeps a richer trilogy bundle beside the set', () =>
+    expect(computeBundleDiscount([...cart(1, 2), ...riddles(1)]))
+      .toEqual({ bundleDiscount: 85 + 29, bundleName: 'מארז המומחים + מארז חידות' }));
+
+  it('mirrors the advertised bundles', () => {
+    for (const [mirror, bundle] of [[RIDDLES_PAIR, riddlesBundle], [LIBRARY, libraryBundle]] as const) {
+      expect(mirror.name).toBe(bundle.name);
+      expect(mirror.discount).toBe(bundle.savings);
+      const units = [...bundle.bookIds, ...bundle.workbookIds].map((id) => getProductById(id)!.price);
+      expect(units.reduce((sum, p) => sum + p, 0) - mirror.discount).toBe(bundle.price);
+      expect(units.reduce((sum, p) => sum + salePriceOf(p), 0) - mirror.saleDiscount).toBe(bundle.salePrice);
+    }
+  });
+
+  it.each([['a regular day', false], ['the sale', true]])('matches a full search on %s', (_when, sale) => {
+    const price = (t: { discount: number; saleDiscount: number }) => (sale ? t.saleDiscount : t.discount);
+    const memo = new Map<string, number>();
+    const search = (b: number[], w: number[], pairs: number): number => {
+      const key = `${b}|${w}|${pairs}`;
+      const seen = memo.get(key);
+      if (seen !== undefined) return seen;
+      let best = pairs > 0 ? price(RIDDLES_PAIR) + search(b, w, pairs - 1) : 0;
+      const minus = (s: number[], n: number) => s.map((q) => q - n);
+      if (b.every((n) => n >= 1)) {
+        for (const tier of BUNDLE_TIERS) {
+          if (w.every((n) => n >= tier.workbookSets))
+            best = Math.max(best, price(tier) + search(minus(b, 1), minus(w, tier.workbookSets), pairs));
+        }
+        if (pairs > 0 && w.every((n) => n >= 1))
+          best = Math.max(best, price(LIBRARY) + search(minus(b, 1), minus(w, 1), pairs - 1));
+      }
+      for (const t of [0, 1, 2]) {
+        if (b[t] >= 1 && w[t] >= TOPIC_SET.workbooks) {
+          const take = (s: number[], n: number) => s.map((q, i) => (i === t ? q - n : q));
+          best = Math.max(best, price(TOPIC_SET) + search(take(b, 1), take(w, TOPIC_SET.workbooks), pairs));
+        }
+      }
+      memo.set(key, best);
+      return best;
+    };
+    const books = [[1, 0, 0], [1, 1, 1], [2, 1, 1], [2, 2, 2], [3, 1, 2], [3, 3, 3], [4, 4, 4], [5, 4, 4]];
+    const counts = [0, 1, 2, 4, 5, 8, 9];
+    const wrong: string[] = [];
+    for (const pairs of [1, 2, 5]) for (const b of books) {
+      for (const x of counts) for (const y of counts) for (const z of counts) {
+        const actual = computeBundleDiscount([...lopsided(b, [x, y, z]), ...riddles(pairs)], { sale }).bundleDiscount;
+        const best = search(b, [x, y, z], pairs);
+        if (actual !== best) wrong.push(`books ${b}, workbooks ${x},${y},${z}, sets ${pairs}: got ${actual}, best ${best}`);
+      }
+    }
+    expect(wrong.slice(0, 10)).toEqual([]);
+  });
+
+  // orders.bundle_name is varchar(100).
+  it('keeps every mixed name within 100 characters', () => {
+    let longest = '';
+    for (const b of [1, 2, 4, 99, 999]) for (const w of [0, 1, 3, 7, 399, 403, 999]) for (const extra of [0, 1, 999]) for (const pairs of [1, 2, 99, 999]) {
+      const items = [...lopsided([b + extra, b, b], [w + 4 * extra, w, w]), ...riddles(pairs)];
+      const name = computeBundleDiscount(items).bundleName ?? '';
+      if (name.length > longest.length) longest = name;
+    }
+    expect(longest.length).toBeLessThanOrEqual(100);
+  });
+
+  it('prices a billion sets at once', () =>
+    expect(computeBundleDiscount([...cart(1e9, 1e9), ...riddles(1e9)]).bundleDiscount).toBeGreaterThan(0));
 });

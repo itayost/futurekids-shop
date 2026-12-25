@@ -85,6 +85,19 @@ describe('priceCart during the sale', () => {
   });
 });
 
+describe('priceCart with the second riddles book', () => {
+  const SET = [line('riddles-book-1'), line('riddles-book-2')];
+
+  it.each([
+    ['alone', [line('riddles-book-2')], 86, 102, null],
+    ['with the first', SET, 172, 193, 'מארז חידות'],
+    ['with everything', [...set(1), ...SET], 390, 450, 'ספריית המדענים'],
+  ])('charges it %s the advertised price', (_name, lines, sale, regular, bundleName) => {
+    expect(priceCart(lines, SALE_DAY)).toMatchObject({ total: sale, bundleName, saleSavings: regular - sale });
+    expect(priceCart(lines, REGULAR)).toMatchObject({ total: regular, bundleName });
+  });
+});
+
 describe('priceCart outside any promo', () => {
   it('charges list price with no savings', () => {
     const cart = priceCart([line('ai-book'), line('ai-workbook')], REGULAR);

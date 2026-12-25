@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import { RiddlesHero } from '@/components/riddles/RiddlesHero';
+import { SecondBook } from '@/components/riddles/SecondBook';
 import { RiddlesGallery } from '@/components/riddles/RiddlesGallery';
 import { PreorderTerms, RiddleCategories, RiddlesAbout, RiddlesClose } from '@/components/riddles/RiddlesDetails';
-import { book, offerAt, shipsBy } from '@/components/riddles/content';
+import { book, book2, galleryPages, galleryPages2, offerAt, shipsBy } from '@/components/riddles/content';
 import styles from '@/components/riddles/riddles.module.css';
 import { TrackViewItem } from '@/components/tracking/TrackViewItem';
 import { handVariables } from '@/fonts/karantina';
@@ -73,14 +74,24 @@ export default function RiddlesPage() {
       />
       <TrackViewItem productId={book.id} />
       <RiddlesHero />
+      <SecondBook />
       <div className="container mx-auto px-4 pb-20 md:px-6 md:pb-24">
         <section className="mt-14 md:mt-20" aria-labelledby="riddles-gallery">
           <h2 id="riddles-gallery" className="text-center text-[32px] font-black tracking-[-0.02em] md:text-[44px]">
-            הצצה לתוך הספר
+            הצצה לתוך חידה! 1
           </h2>
           <p className="mt-2 text-center text-lg md:text-[19px]">מאות חידות בסגנונות שונים. הנה כמה מהן.</p>
           <RiddleCategories />
-          <RiddlesGallery />
+          <RiddlesGallery pages={galleryPages} />
+        </section>
+        <section className="mt-16 md:mt-24" aria-labelledby="riddles-gallery-2">
+          <h2 id="riddles-gallery-2" className="text-center text-[32px] font-black tracking-[-0.02em] md:text-[44px]">
+            הצצה לתוך {book2.name}
+          </h2>
+          <p className="mt-2 text-center text-lg font-bold text-(--r-ink-strong) md:text-[19px]">
+            שעשועי לשון · חידות היגיון · ראייה מרחבית
+          </p>
+          <RiddlesGallery pages={galleryPages2} height={1382} />
         </section>
         <RiddlesAbout />
         <PreorderTerms />

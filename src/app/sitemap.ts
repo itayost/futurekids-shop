@@ -5,8 +5,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl = 'https://www.kidcode.org.il';
 
   const products = getAllProducts();
-  const productUrls = products.map((product) => ({
-    url: `${baseUrl}${productHref(product)}`,
+  // Products that share a landing page point at different parts of it.
+  const productPaths = new Set(products.map((product) => productHref(product).split('#')[0]));
+  const productUrls = [...productPaths].map((path) => ({
+    url: `${baseUrl}${path}`,
     lastModified: new Date(),
     changeFrequency: 'monthly' as const,
     priority: 0.8,

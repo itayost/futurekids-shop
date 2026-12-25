@@ -140,8 +140,7 @@ type CouponProductLookup = (
 const EXCLUDED_MESSAGE = 'הקופון אינו חל על ספרים שכבר נמכרים במחיר מבצע';
 
 // The coupon basis is the coupon-eligible products only, after the bundle
-// discount, before shipping. Bundles are built from trilogy titles alone, so
-// the bundle discount always belongs to the eligible part of the cart. The
+// discount they earn among themselves, before shipping. The
 // validate route and checkout both go through here, so the price the customer
 // is quoted and the price they are charged cannot disagree.
 export function validateCouponForCart(

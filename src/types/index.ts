@@ -35,7 +35,8 @@ export interface Product {
   priceChange?: PriceChange;
   // Not in stock yet; shipsBy is a Hebrew label such as 'נובמבר 2026'.
   preorder?: { shipsBy: string };
-  // A dedicated page that replaces the generic /products/[slug] page.
+  // A dedicated page that replaces the generic /products/[slug] page; may point
+  // at a part of it with a #hash.
   landingPath?: string;
 }
 

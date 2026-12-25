@@ -8,9 +8,12 @@ import styles from './riddles.module.css';
 // Plain text on purpose: coloured pills read as buttons that do nothing.
 const CATEGORIES = ['משחקי מילים', 'הצפנה', 'מספרים ותבניות'];
 
+// The text beside these covers both books; only their chapters differ, so
+// the page count and the age are one row each.
 const FACTS = [
+  { value: 'ספר 1', label: 'משחקי מילים, הצפנה, מספרים ותבניות' },
+  { value: 'ספר 2', label: 'שעשועי לשון, חידות היגיון, ראייה מרחבית' },
   { value: '104', label: 'עמודים צבעוניים בכריכה קשה' },
-  { value: '3', label: 'עולמות: מילים, הצפנה, מספרים' },
   { value: '+7', label: 'מגיל 7, וגם למבוגרים' },
 ];
 
@@ -50,8 +53,8 @@ export function RiddlesAbout() {
       <dl className="grid gap-3.5 rounded-[18px] border-4 border-(--r-ink) bg-(--r-paper) p-6 shadow-[6px_6px_0_0_var(--r-ink)]">
         {FACTS.map((f) => (
           <div key={f.label} className="flex items-baseline gap-3.5 text-lg">
-            <dt className="min-w-[70px] text-[30px] font-black tabular-nums text-(--r-navy)">{f.value}</dt>
-            <dd>{f.label}</dd>
+            <dt className="min-w-[88px] shrink-0 text-[30px] font-black tabular-nums text-(--r-navy)">{f.value}</dt>
+            <dd className="text-balance">{f.label}</dd>
           </div>
         ))}
       </dl>

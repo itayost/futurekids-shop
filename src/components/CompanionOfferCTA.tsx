@@ -9,6 +9,7 @@ import { books, workbooks, bundles, productHref } from '@/lib/products';
 import { SALE, salePriceOf } from '@/lib/sale';
 import { SalePrice } from './sale/SalePrice';
 import { Package, ShoppingCart, Sparkles } from 'lucide-react';
+import Image from 'next/image';
 import Link from 'next/link';
 
 // The full "complete trilogy" bundle (3 books + 3 workbooks); adding it
@@ -132,6 +133,32 @@ export function CompanionOfferCTA({ offer, colorClasses }: CompanionOfferCTAProp
           <span className="text-gray-500 font-bold text-sm">או קחו את הכל</span>
           <div className="flex-1 h-0.5 bg-gray-300"></div>
         </div>
+
+        {/* Ads land straight on these pages, so show that the book is one of three */}
+        {baseProduct.type === 'book' && (
+          <div className="grid grid-cols-[45%_1fr] items-stretch overflow-hidden rounded-xl border-4 border-[#545454] bg-white">
+            {/* The photo's own background, so its edge does not show */}
+            <div className="grid place-items-center bg-[#ece0e7]">
+              <Image
+                src="/trilogy-set.jpg"
+                alt="שלושת ספרי הסדרה ושלוש חוברות הפעילות"
+                width={1100}
+                height={1100}
+                sizes="(max-width: 1024px) 42vw, 260px"
+                className="h-auto w-full"
+              />
+            </div>
+            <div className="self-center px-4 py-3 text-[#545454] sm:px-6">
+              <p className="text-lg font-black leading-snug sm:text-2xl">יש עוד ספרים בסדרה</p>
+              <ul className="mt-2 space-y-1 text-[15px] font-bold leading-snug sm:text-lg">
+                <li className="text-sky-700">בינה מלאכותית</li>
+                <li className="text-pink-700">סודות ההצפנה</li>
+                <li className="text-emerald-700">אלגוריתמים</li>
+              </ul>
+              <p className="mt-2 text-sm leading-snug text-gray-600 sm:text-base">וחוברת פעילות לכל ספר</p>
+            </div>
+          </div>
+        )}
 
         {/* Full bundle upsell: all 3 books + 3 workbooks */}
         <button

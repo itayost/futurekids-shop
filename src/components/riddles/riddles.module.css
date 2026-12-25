@@ -8,6 +8,7 @@
   --r-navy: #31508f;
   --r-purple: #84679a;
   --r-green: #6fae90;
+  --r-green-soft: #d9efe3;
   --r-red: #b83c3a;
   --r-red-deep: #9c2f2d;
   --r-sun: #facc15;
@@ -140,9 +141,4 @@
 
 .lightbox::backdrop {
   background: rgb(36 60 110 / 0.88);
-}
-
-/* Homepage promo: a soft orange like the other book cards */
-.promo {
-  background: var(--r-orange-soft);
 }
