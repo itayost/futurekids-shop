@@ -34,10 +34,37 @@ export const TOPIC_SET = {
   saleDiscount: 27,
 } as const;
 
+export const RIDDLES_BOOK_IDS = ['riddles-book-1', 'riddles-book-2'];
+
+// Both riddles books together. Mirrors riddlesBundle in lib/products.ts.
+export const RIDDLES_PAIR = { name: 'מארז חידות', plural: 'מארזי חידות', discount: 29, saleDiscount: 16 } as const;
+
+// Every book with one of each workbook: a researchers bundle and a riddles pair
+// in one, for a little less than the two. Mirrors libraryBundle in lib/products.ts.
+export const LIBRARY = {
+  name: 'ספריית המדענים והבלשים',
+  plural: 'ספריות המדענים והבלשים',
+  discount: 87,
+  saleDiscount: 62,
+} as const;
+
+// The researchers tier's place in BUNDLE_TIERS.
+const RESEARCHERS = 2;
+
+// orders.bundle_name is varchar(100).
+const MAX_NAME_LENGTH = 100;
+
+type Discounted = { readonly discount: number; readonly saleDiscount: number };
+const worth = (it: Discounted, sale: boolean) => (sale ? it.saleDiscount : it.discount);
+
 interface Split {
   // How many of each tier, in BUNDLE_TIERS order.
   tiers: number[];
   topicSets: number;
+  // Researchers bundles that a riddles pair turns into a library, and the pairs
+  // left on their own. Libraries are not counted in `tiers`.
+  libraries: number;
+  riddlesPairs: number;
   discount: number;
 }
 
@@ -49,15 +76,20 @@ const less = (stock: Stock, each: number): number[] => stock.map((n) => n - each
 // What is left once the host, expert and researcher bundles are taken: topic
 // sets first, then whole sets of plain books. A topic set is worth more than the
 // books bundle it could break up.
-function splitRest(taken: number[], books: Stock, workbooks: Stock, sale: boolean): Split {
+function splitRest(taken: number[], books: Stock, workbooks: Stock, pairs: number, sale: boolean): Split {
   const perTopic = books.map((n, t) => Math.min(n, Math.floor(workbooks[t] / TOPIC_SET.workbooks)));
   const topicSets = perTopic.reduce((sum, n) => sum + n, 0);
   const plainSets = Math.min(...books.map((n, t) => n - perTopic[t]));
-  const tiers = [...taken, plainSets];
-  const value = (it: { discount: number; saleDiscount: number }) => (sale ? it.saleDiscount : it.discount);
+  // A library is always worth more than its researchers bundle and pair apart.
+  const libraries = Math.min(taken[RESEARCHERS], pairs);
+  const riddlesPairs = pairs - libraries;
+  const tiers = [...taken, plainSets].map((count, i) => (i === RESEARCHERS ? count - libraries : count));
   const discount =
-    tiers.reduce((sum, count, i) => sum + count * value(BUNDLE_TIERS[i]), 0) + topicSets * value(TOPIC_SET);
-  return { tiers, topicSets, discount };
+    tiers.reduce((sum, count, i) => sum + count * worth(BUNDLE_TIERS[i], sale), 0) +
+    topicSets * worth(TOPIC_SET, sale) +
+    libraries * worth(LIBRARY, sale) +
+    riddlesPairs * worth(RIDDLES_PAIR, sale);
+  return { tiers, topicSets, libraries, riddlesPairs, discount };
 }
 
 // The split worth the most to the customer. The host bundle beats anything else
@@ -66,20 +98,21 @@ function splitRest(taken: number[], books: Stock, workbooks: Stock, sale: boolea
 // a few ways to place expert and researcher bundles remain, whatever the
 // quantities; try them all. bundle-discount.test.ts checks the result against an
 // exhaustive search.
-function bestSplit(books: Stock, workbooks: Stock, sale: boolean): Split {
+function bestSplit(books: Stock, workbooks: Stock, pairs: number, sale: boolean): Split {
   const hosts = Math.min(Math.min(...books), Math.floor(Math.min(...workbooks) / BUNDLE_TIERS[0].workbookSets));
   const restBooks = less(books, hosts);
   const restWorkbooks = less(workbooks, hosts * BUNDLE_TIERS[0].workbookSets);
   const bookSets = Math.min(...restBooks);
   const workbookSets = Math.min(...restWorkbooks);
 
-  let best = splitRest([hosts, 0, 0], restBooks, restWorkbooks, sale);
+  let best = splitRest([hosts, 0, 0], restBooks, restWorkbooks, pairs, sale);
   for (let experts = Math.min(bookSets, Math.floor(workbookSets / 2)); experts >= 0; experts--) {
     for (let researchers = Math.min(bookSets - experts, workbookSets - 2 * experts); researchers >= 0; researchers--) {
       const split = splitRest(
         [hosts, experts, researchers],
         less(restBooks, experts + researchers),
         less(restWorkbooks, 2 * experts + researchers),
+        pairs,
         sale
       );
       if (split.discount > best.discount) best = split;
@@ -90,13 +123,17 @@ function bestSplit(books: Stock, workbooks: Stock, sale: boolean): Split {
 
 // "הנחת מארז המומחים", "הנחת 2 מארזי ספרים",
 // "הנחת מארז המומחים + מארז החוקרים הצעירים".
-function describeBundles({ tiers, topicSets }: Split): string | null {
+function describeBundles({ tiers, topicSets, libraries, riddlesPairs }: Split): string | null {
   const counted = [
+    { count: libraries, name: LIBRARY.name, plural: LIBRARY.plural },
     ...tiers.map((count, i) => ({ count, ...BUNDLE_TIERS[i] })),
     { count: topicSets, name: TOPIC_SET.name, plural: TOPIC_SET.plural },
+    { count: riddlesPairs, name: RIDDLES_PAIR.name, plural: RIDDLES_PAIR.plural },
   ].filter(({ count }) => count > 0);
   if (counted.length === 0) return null;
-  return counted.map(({ count, name, plural }) => (count === 1 ? name : `${count} ${plural}`)).join(' + ');
+  const names = counted.map(({ count, name, plural }) => (count === 1 ? name : `${count} ${plural}`)).join(' + ');
+  if (names.length <= MAX_NAME_LENGTH) return names;
+  return `${counted.reduce((sum, { count }) => sum + count, 0)} מארזים`;
 }
 
 export function computeBundleDiscount(items: BundleItem[], { sale = false }: { sale?: boolean } = {}): BundleResult {
@@ -113,6 +150,7 @@ export function computeBundleDiscount(items: BundleItem[], { sale = false }: { s
 
   // A trilogy bundle needs one of each title, so the scarcest title caps the
   // complete sets in the cart; a topic set needs only its own titles.
-  const split = bestSplit(BUNDLE_BOOK_IDS.map(qty), BUNDLE_WORKBOOK_IDS.map(qty), sale);
+  const riddlesPairs = Math.min(...RIDDLES_BOOK_IDS.map(qty));
+  const split = bestSplit(BUNDLE_BOOK_IDS.map(qty), BUNDLE_WORKBOOK_IDS.map(qty), riddlesPairs, sale);
   return { bundleDiscount: split.discount, bundleName: describeBundles(split) };
 }

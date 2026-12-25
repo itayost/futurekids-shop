@@ -8,14 +8,24 @@ import { useCart } from '@/components/CartProvider';
 import { TrackItemList } from '@/components/tracking/TrackItemList';
 import { bundleProducts } from '@/lib/bundle-contents';
 import { DEFAULT_BUNDLE_INDEX } from '@/lib/bundle-selection';
-import { bundles, hostBundle, hostTopicBundle, productHref, riddlesBook } from '@/lib/products';
-import { bundlePrices, pairPrices, riddlesPrices, type ShownPrice } from '@/lib/shelf-prices';
+import {
+  bundles,
+  hostBundle,
+  hostTopicBundle,
+  libraryBundle,
+  productHref,
+  riddlesBook,
+  riddlesBook2,
+  riddlesBundle,
+} from '@/lib/products';
+import { bundlePrices, pairPrices, productPrices, type ShownPrice } from '@/lib/shelf-prices';
 import { BundleCollage } from './BundleCollage';
 import { PriceNow, ShelfPrice } from './ShelfPrice';
 import { TOPICS, TOPIC_ORDER, type Topic } from './topics';
 
-// The homepage shelf in the client's order: the two bundles on top, then the
-// three book-and-workbook pairs and the riddles book. Product first: big covers
+// The homepage shelf: the bundle of every book, the two trilogy bundles, the
+// second riddles book alone and in a set, then the three book-and-workbook pairs
+// and the first riddles book. Product first: big covers
 // standing on the page with no frame or panel behind them, then the name, what is
 // inside and the price in plain text, and one button. Up to laptop width every
 // product is the same square card, two to a row, with the bundles as collages.
@@ -26,44 +36,59 @@ import { TOPICS, TOPIC_ORDER, type Topic } from './topics';
 const BADGE_TONE = {
   pink: 'bg-pink-500 text-white',
   ink: 'bg-[#545454] text-white',
+  sun: 'bg-yellow-300 text-[#3a3a3a] ring-2 ring-inset ring-[#545454]',
 } as const;
 
 const COVER_SHADOW = 'object-contain drop-shadow-[3px_6px_8px_rgba(0,0,0,0.25)]';
 
 interface ShelfCardProps {
   name: string;
-  href: string;
+  // Left out for a product with no page of its own.
+  href?: string;
   line: string;
   prices: ShownPrice[];
   media: ReactNode;
   onAdd: () => void;
   badge?: { text: string; tone: keyof typeof BADGE_TONE };
   extra?: ReactNode;
+  // Two of the four columns on a laptop.
   wide?: boolean;
+  // Both columns below that too.
+  full?: boolean;
 }
 
-function ShelfCard({ name, href, line, prices, media, onAdd, badge, extra, wide = false }: ShelfCardProps) {
+function ShelfCard({ name, href, line, prices, media, onAdd, badge, extra, wide = false, full = false }: ShelfCardProps) {
+  const picture = (
+    <div className="absolute inset-0 p-[3%] transition-transform duration-300 ease-out group-hover:scale-[1.04] motion-reduce:transition-none">
+      {media}
+    </div>
+  );
+  const frame = `relative block ${full ? 'aspect-[9/4.4]' : 'aspect-square'} ${wide ? 'lg:aspect-[9/4]' : ''}`;
+
   return (
-    <li className={wide ? 'lg:col-span-2' : ''}>
+    <li className={`${full ? 'col-span-2' : ''} ${wide ? 'lg:col-span-2' : ''}`}>
       <article className="group flex h-full flex-col">
-        <Link
-          href={href}
-          tabIndex={-1}
-          aria-hidden="true"
-          className={`relative block ${wide ? 'aspect-square lg:aspect-[9/4]' : 'aspect-square'}`}
-        >
-          <div className="absolute inset-0 p-[3%] transition-transform duration-300 ease-out group-hover:scale-[1.04] motion-reduce:transition-none">
-            {media}
+        {href ? (
+          <Link href={href} tabIndex={-1} aria-hidden="true" className={frame}>
+            {picture}
+          </Link>
+        ) : (
+          <div aria-hidden="true" className={frame}>
+            {picture}
           </div>
-        </Link>
+        )}
 
         <div className={`mt-3 flex flex-1 flex-col ${wide ? 'lg:w-[calc(50%-1rem)]' : ''}`}>
           <div className="flex flex-col items-start gap-1 pb-3">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 lg:flex-col lg:items-start">
               <h3 className="text-base font-bold leading-snug text-[#545454]">
-                <Link href={href} className="hover:text-pink-600 focus-visible:text-pink-600">
-                  {name}
-                </Link>
+                {href ? (
+                  <Link href={href} className="hover:text-pink-600 focus-visible:text-pink-600">
+                    {name}
+                  </Link>
+                ) : (
+                  name
+                )}
               </h3>
               {badge && (
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold lg:order-first ${BADGE_TONE[badge.tone]}`}>
@@ -126,11 +151,46 @@ function CoverMedia({ src }: { src: string }) {
   );
 }
 
+const RIDDLES_COVER = 'rounded-sm drop-shadow-[3px_6px_8px_rgba(0,0,0,0.28)]';
+
+// The trilogy collage with the two riddles books beside it.
+function LibraryMedia() {
+  return (
+    <div className="relative h-full" dir="ltr">
+      <div className="absolute inset-y-0 left-0 aspect-square">
+        <BundleCollage workbooksPerTopic={1} label="" sizes="(max-width: 1024px) 26vw, 160px" />
+      </div>
+      <div className="absolute inset-y-[4%] left-[46%] flex items-center">
+        <Image src={riddlesBook.image} alt="" width={1149} height={1600} sizes="220px" className={`h-[92%] w-auto -rotate-3 ${RIDDLES_COVER}`} />
+      </div>
+      <div className="absolute bottom-0 left-[69%] top-[8%] flex items-center">
+        <Image src={riddlesBook2.image} alt="" width={1149} height={1558} sizes="220px" className={`h-[94%] w-auto rotate-3 ${RIDDLES_COVER}`} />
+      </div>
+    </div>
+  );
+}
+
+function RiddlesSetMedia() {
+  return (
+    <div className="relative h-full w-full">
+      <Image src={riddlesBook.image} alt="" width={1149} height={1600} sizes="(max-width: 1024px) 24vw, 150px" className={`absolute right-[4%] top-0 h-auto w-[52%] rotate-3 ${RIDDLES_COVER}`} />
+      <Image src={riddlesBook2.image} alt="" width={1149} height={1558} sizes="(max-width: 1024px) 24vw, 150px" className={`absolute bottom-0 left-[4%] h-auto w-[52%] -rotate-3 ${RIDDLES_COVER}`} />
+    </div>
+  );
+}
+
+// What marks every offer with the second riddles book until it is out: its badge
+// names the price, so the sale's own tag stays off.
+const PREORDER_MONTH = riddlesBook2.preorder?.shipsBy.split(' ')[0];
+const PREORDER_BADGE = PREORDER_MONTH ? ({ text: 'רכישה מוקדמת', tone: 'sun' } as const) : undefined;
+const preorderPrices = (prices: ShownPrice[]) => (PREORDER_MONTH ? prices.map((price) => ({ ...price, tag: null })) : prices);
+
 const PAIR_ORDER: Topic[] = ['encryption', 'ai', 'algorithms'];
 
 // The shelf's catalog products in on-page order, for view_item_list.
 const SHELF_PRODUCT_IDS = [
   ...PAIR_ORDER.flatMap((topic) => [TOPICS[topic].book.id, TOPICS[topic].workbook.id]),
+  riddlesBook2.id,
   riddlesBook.id,
 ];
 
@@ -147,6 +207,17 @@ export function ShopShelf() {
       </h2>
 
       <ul className="grid grid-cols-2 gap-x-4 gap-y-12 sm:gap-x-6 lg:grid-cols-4 lg:gap-x-8 lg:gap-y-16">
+        <ShelfCard
+          wide
+          full
+          name={libraryBundle.name}
+          line="כל הספרים: 3 ספרי מדעי המחשב + 3 חוברות + 2 ספרי חידה!"
+          prices={preorderPrices(bundlePrices(libraryBundle))}
+          extra={PREORDER_MONTH && `יוצא במשלוח אחד במהלך ${PREORDER_MONTH}`}
+          badge={PREORDER_BADGE}
+          media={<LibraryMedia />}
+          onAdd={() => addItems(bundleProducts(libraryBundle))}
+        />
         <ShelfCard
           wide
           name={RESEARCHERS.name}
@@ -172,6 +243,26 @@ export function ShopShelf() {
           media={<BundleMedia workbooksPerTopic={hostBundle.workbookQuantity} />}
           onAdd={() => addItems(bundleProducts(hostBundle))}
         />
+        <ShelfCard
+          name={riddlesBundle.name}
+          href={productHref(riddlesBook2)}
+          line="חידה! 1 + חידה! 2"
+          prices={preorderPrices(bundlePrices(riddlesBundle))}
+          extra={PREORDER_MONTH && `יוצא במשלוח אחד במהלך ${PREORDER_MONTH}`}
+          badge={PREORDER_BADGE}
+          media={<RiddlesSetMedia />}
+          onAdd={() => addItems(bundleProducts(riddlesBundle))}
+        />
+        <ShelfCard
+          name={riddlesBook2.name}
+          href={productHref(riddlesBook2)}
+          line="הספר השני בסדרה"
+          prices={preorderPrices(productPrices(riddlesBook2))}
+          extra={PREORDER_MONTH && `יוצא במהלך ${PREORDER_MONTH}`}
+          badge={PREORDER_BADGE}
+          media={<CoverMedia src={riddlesBook2.image} />}
+          onAdd={() => addItem(riddlesBook2)}
+        />
         {PAIR_ORDER.map((topic) => {
           const { book, workbook } = TOPICS[topic];
           return (
@@ -193,7 +284,7 @@ export function ShopShelf() {
           name={riddlesBook.name}
           href={productHref(riddlesBook)}
           line="ספר חידות לכל המשפחה"
-          prices={riddlesPrices()}
+          prices={productPrices(riddlesBook)}
           media={<CoverMedia src={riddlesBook.image} />}
           onAdd={() => addItem(riddlesBook)}
         />

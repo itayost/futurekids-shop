@@ -4,8 +4,8 @@ import { describe, it, expect } from 'vitest';
 import { bundleProducts, topicSetProducts } from './bundle-contents';
 import { priceCart } from './cart-pricing';
 import { PRICE_BOUNDARIES, PRICE_WINDOWS, PROMO_CSS } from './price-clock';
-import { bundles, getProductById, hostBundle, hostTopicBundle, riddlesBook } from './products';
-import { bundlePrices, pairPrices, riddlesPrices, shippingLine, type ShownPrice } from './shelf-prices';
+import { bundles, getProductById, hostBundle, hostTopicBundle, libraryBundle, riddlesBook, riddlesBook2, riddlesBundle } from './products';
+import { bundlePrices, pairPrices, productPrices, shippingLine, type ShownPrice } from './shelf-prices';
 
 const book = (id: string) => getProductById(id)!;
 
@@ -17,7 +17,10 @@ const OFFERS: [string, ShownPrice[], { id: string; price: number }[]][] = [
   ['host bundle', bundlePrices(hostBundle), bundleProducts(hostBundle)],
   ['host bundle, one topic', bundlePrices(hostTopicBundle), topicSetProducts('ai-book')],
   ['ai pair', pairPrices(book('ai-book'), book('ai-workbook')), [book('ai-book'), book('ai-workbook')]],
-  ['riddles', riddlesPrices(), [riddlesBook]],
+  ['riddles', productPrices(riddlesBook), [riddlesBook]],
+  ['riddles 2', productPrices(riddlesBook2), [riddlesBook2]],
+  ['riddles set', bundlePrices(riddlesBundle), bundleProducts(riddlesBundle)],
+  ['library', bundlePrices(libraryBundle), bundleProducts(libraryBundle)],
 ];
 
 // The real hide rules, from globals.css (sale) and the generated promo CSS.
@@ -59,9 +62,17 @@ describe.each(OFFERS)('%s', (_name, prices, contents) => {
 
 describe('riddles', () => {
   it('names the sale and strikes ₪120 during it', () => {
-    const [shown] = shownAt(riddlesPrices(), DURING_SALE);
+    const [shown] = shownAt(productPrices(riddlesBook), DURING_SALE);
     expect(shown).toMatchObject({ now: 102, was: 120, tag: 'מבצע סוף שנה' });
   });
+
+  // The client's prices of 24.12.2026.
+  it.each([
+    ['the second book', productPrices(riddlesBook2), 86, 102],
+    ['the set', bundlePrices(riddlesBundle), 172, 193],
+    ['every book', bundlePrices(libraryBundle), 390, 450],
+  ])('sells %s at its pre-sale price', (_name, prices, now, was) =>
+    expect(shownAt(prices, DURING_SALE)[0]).toMatchObject({ now, was }));
 });
 
 describe('the price struck outside the sale', () => {
@@ -69,7 +80,7 @@ describe('the price struck outside the sale', () => {
     expect(shownAt(bundlePrices(bundles[1]), OUTSIDE_SALE)[0]).toMatchObject({ now: 270, was: 315 }));
 
   it('is nothing for the host bundle and for single products', () => {
-    for (const prices of [bundlePrices(hostBundle), bundlePrices(hostTopicBundle), OFFERS[5][1], riddlesPrices()]) {
+    for (const prices of [bundlePrices(hostBundle), bundlePrices(hostTopicBundle), OFFERS[5][1], productPrices(riddlesBook)]) {
       expect(shownAt(prices, OUTSIDE_SALE)[0].was).toBeNull();
     }
   });

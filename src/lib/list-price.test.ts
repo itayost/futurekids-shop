@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { listPriceOf, priceEras } from './list-price';
-import { PRICE_CLOCK_SCRIPT, PROMO_CSS } from './price-clock';
+import { priceChangeCss } from './price-clock';
 import { riddlesBook } from './products';
 import { SALE } from './sale';
 
@@ -26,15 +26,19 @@ describe('priceEras', () => {
     expect(priceEras({ price: 75 })).toEqual([{ price: 75, startsAt: null, endsAt: null }]));
 });
 
-describe('the riddles book', () => {
-  // Left as decided before the sale was kept running: it becomes ₪102 when the
-  // sale ends, which for now it does not.
-  it('becomes ₪102 the moment the sale ends', () =>
-    expect(riddlesBook.priceChange).toEqual({ price: 102, from: SALE.endsAt }));
+describe('a dated list price on the page', () => {
+  it('has hide rules for each side of the change', () => {
+    const css = priceChangeCss(['some-book']);
+    expect(css).toContain('html:not([data-new-price-some-book]) .when-new-price-some-book{display:none!important}');
+    expect(css).toContain('html[data-new-price-some-book] .when-old-price-some-book{display:none!important}');
+  });
+});
 
-  it('has a window on the head clock that never closes, and its hide rules', () => {
-    expect(PRICE_CLOCK_SCRIPT).toContain(`["data-new-price-riddles-book-1",${SALE.endsAt},${Number.MAX_SAFE_INTEGER}]`);
-    expect(PROMO_CSS).toContain('html:not([data-new-price-riddles-book-1]) .when-new-price-riddles-book-1{display:none!important}');
-    expect(PROMO_CSS).toContain('html[data-new-price-riddles-book-1] .when-old-price-riddles-book-1{display:none!important}');
+describe('the riddles book', () => {
+  // The bundles with it are priced off ₪120, so a change here needs new bundle
+  // discounts too (lib/bundle-discount.ts).
+  it('lists at ₪120, also after the sale', () => {
+    expect(listPriceOf(riddlesBook, SALE.startsAt)).toBe(120);
+    expect(listPriceOf(riddlesBook, SALE.endsAt)).toBe(120);
   });
 });

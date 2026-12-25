@@ -48,9 +48,10 @@ const TITLE_SHORT: Record<string, string> = {
   ai: 'בינה',
   encryption: 'הצפנה',
   algorithms: 'אלגו',
-  // Its id has no -book suffix to strip, and its stored line name carries the
-  // long pre-order note, so it needs an entry of its own.
+  // Their ids have no -book suffix to strip, and a stored line name can carry the
+  // long pre-order note, so they need entries of their own.
   'riddles-book-1': 'חידה!',
+  'riddles-book-2': 'חידה! 2',
 };
 
 function titleLabel(item: ExportOrderItem): string {

@@ -1,5 +1,4 @@
 import { ExamplePage, Product } from '@/types';
-import { SALE } from './sale';
 
 const SPREAD = { width: 2000, height: 1000 };
 const WORKSHEET = { width: 1414, height: 2000 };
@@ -138,11 +137,8 @@ export const products: Product[] = [
     slug: 'riddles',
     name: 'חידה! לכל המשפחה',
     description: 'מוכנים לגלות עד כמה המוח שלכם גמיש, חד ומלא דמיון?\n\nחידה! הוא לא עוד ספר חידות – הוא מגרש משחקים ממכר לכל המשפחה, שמחבר בין הומור שנון, איורים שובי לב וחשיבה מבריקה מחוץ לקופסה. כאן, השפה העברית, עולם הריגול ועקרונות הלוגיקה הופכים להרפתקה שפשוט אי אפשר להניח מהיד.',
-    // List price ₪120, which the sitewide sale takes to ₪102. Set on 15.12.2026
-    // to become ₪102 when the sale ends; the sale was then kept running with no
-    // end date, and the client will settle this price later.
+    // List price ₪120, settled on 25.12.2026; the sitewide sale takes it to ₪102.
     price: 120,
-    priceChange: { price: 102, from: SALE.endsAt },
     image: '/riddles/cover.jpg',
     color: 'blue',
     type: 'book',
@@ -155,6 +151,26 @@ export const products: Product[] = [
     ],
     audience: 'מתאים לכל מי שאוהב לחשוב. לגילאי 7 ומעלה, וגם למבוגרים.',
   },
+  {
+    id: 'riddles-book-2',
+    slug: 'riddles-2',
+    name: 'חידה! 2',
+    // Taken from the cover and the sample pages until the client sends a text.
+    description: 'הספר השני בסדרת חידה! לכל המשפחה: שעשועי לשון, חידות היגיון וראייה מרחבית.',
+    // The pre-sale price of ₪86 is the sitewide sale's 15% off this.
+    price: 102,
+    image: '/riddles/cover-2.jpg',
+    color: 'green',
+    type: 'book',
+    series: 'riddles',
+    preorder: { shipsBy: 'פברואר 2027' },
+    landingPath: '/riddles#riddles-2',
+    features: [
+      'שעשועי לשון: מילים שמתחבאות בתוך מילים ומעגלי צירופים.',
+      'חידות היגיון: ריבועי קסם, מגדלי חיות, מאזניים ותעלומות.',
+      'ראייה מרחבית: מבט-על וציורים בקו אחד רציף.',
+    ],
+  },
 ];
 
 // The original trilogy only: these feed the bundles, companion pairs and the
@@ -162,6 +178,7 @@ export const products: Product[] = [
 export const books = products.filter(p => p.type === 'book' && !p.series);
 export const workbooks = products.filter(p => p.type === 'workbook' && !p.series);
 export const riddlesBook = products.find(p => p.id === 'riddles-book-1')!;
+export const riddlesBook2 = products.find(p => p.id === 'riddles-book-2')!;
 
 // Where a product's page lives: its dedicated landing page when it has one.
 export function productHref(product: Pick<Product, 'slug' | 'landingPath'>): string {
@@ -230,6 +247,33 @@ export const hostTopicBundle = {
   price: 160,
   savings: 35,
   workbookQuantity: 4,
+};
+
+// Bundles with the riddles books. Their sale prices are the client's own rather
+// than the sitewide 15% (which would be ₪164 and ₪382), so each one is written
+// out. The cart's side of each is in lib/bundle-discount.ts; tests tie the two.
+export const riddlesBundle = {
+  id: 'bundle-riddles',
+  name: 'מארז חידות',
+  price: 193,
+  salePrice: 172,
+  savings: 29,
+  bookIds: ['riddles-book-1', 'riddles-book-2'],
+  workbookIds: [] as string[],
+  workbookQuantity: 0,
+};
+
+// Every book in the shop, with one of each workbook. The name is a working one
+// until the client settles it; it also appears in lib/bundle-discount.ts.
+export const libraryBundle = {
+  id: 'bundle-library',
+  name: 'ספריית המדענים והבלשים',
+  price: 450,
+  salePrice: 390,
+  savings: 87,
+  bookIds: ['ai-book', 'encryption-book', 'algorithms-book', 'riddles-book-1', 'riddles-book-2'],
+  workbookIds: ['ai-workbook', 'encryption-workbook', 'algorithms-workbook'],
+  workbookQuantity: 1,
 };
 
 // Default bundle for backward compatibility (Bundle 2 - most popular)
