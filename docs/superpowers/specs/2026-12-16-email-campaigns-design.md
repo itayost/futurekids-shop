@@ -88,7 +88,7 @@ One pure function builds the HTML and a plain text version from the campaign's c
 - Image on top when there is one, with the headline as its alt text.
 - Body: blank lines split paragraphs. «שם פרטי» becomes the person's first name; without a name, "היי «שם פרטי»," becomes "היי,".
 - Button: her label, linking through our click link.
-- Footer: "KidCode, ספרי מדע וטכנולוגיה לילדים", the shop's postal address, kidcode.org.il, "קיבלת את המייל כי הצטרפת למועדון KidCode." and the unsubscribe link in ink color, underlined.
+- Footer: "KidCode, ספרי מדע וטכנולוגיה לילדים", the shop's postal address, kidcode.org.il, "קיבלת את המייל כי אישרת לקבל עדכונים מ-KidCode." and the unsubscribe link in ink color, underlined.
 - Headers: List-Unsubscribe and List-Unsubscribe-Post with the person's own link; a Resend tag with the campaign id.
 
 The postal address is a constant in the code. While it is empty, test sends and real sends are refused with a clear message, so no email can go out without it.

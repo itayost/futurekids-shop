@@ -298,7 +298,7 @@ describe('how it will look', () => {
     const html = iframe().getAttribute('srcdoc') ?? '';
     expect(html).toContain('פרסומת: חידה חדשה לכל ערב');
     expect(html).toContain('KidCode, ספרי מדע וטכנולוגיה לילדים');
-    expect(html).toContain('קיבלת את המייל כי הצטרפת למועדון KidCode.');
+    expect(html).toContain('קיבלת את המייל כי אישרת לקבל עדכונים מ-KidCode.');
     expect(html).toContain('להסרה מרשימת התפוצה');
     expect(html).toContain('היי דנה, יש חידה חדשה');
     expect(html).not.toContain('href="https://');
