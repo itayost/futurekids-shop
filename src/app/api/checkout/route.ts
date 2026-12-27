@@ -12,6 +12,7 @@ import { startCartSequence, withdrawCartSequenceConsent } from '@/lib/cart-seque
 import { describeError } from '@/lib/cart-sequence/redact';
 import { postgresCartSequenceRepository } from '@/lib/cart-sequence/repository';
 import type { SequenceItem } from '@/lib/cart-sequence/store';
+import { workChanged } from '@/lib/cron-work';
 import { clientIp as requestIp, rateLimitAllows } from '@/lib/rate-limit';
 import { loadWhatsAppConfig } from '@/lib/whatsapp/config';
 import type { Product } from '@/types';
@@ -102,6 +103,7 @@ async function startWhatsAppReminder(choice: ReminderChoice): Promise<void> {
       },
       { repository: postgresCartSequenceRepository }
     );
+    if (outcome === 'started') workChanged('cart-sequences');
     console.info(`[checkout] WhatsApp reminder for order ${orderId}: ${outcome}`);
   } catch (error) {
     console.error(`[checkout] WhatsApp reminder not started for order ${orderId}: ${describeError(error)}`);

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
 import { isAdmin } from '@/lib/admin-auth';
 import { convertCartSequencesForOrder, stopCartSequencesForOrder } from '@/lib/cart-sequence/convert';
+import { countOlderOrders, olderOrders, recentOrders } from '@/lib/admin/orders-store';
 import { describeError } from '@/lib/cart-sequence/redact';
 
 const STATUSES = ['PENDING', 'PAID', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
@@ -25,54 +26,19 @@ interface CreateOrderRequest {
   total: number;
 }
 
-export async function GET() {
+// The screens open on the recent orders. The older ones are most of the shop's
+// history, so they are read only when a screen asks for them.
+export async function GET(request: NextRequest) {
   try {
     if (!(await isAdmin())) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const orders = await sql`
-      SELECT
-        o.id,
-        o.email,
-        o.first_name,
-        o.last_name,
-        o.phone,
-        o.address,
-        o.city,
-        o.status,
-        o.total,
-        o.created_at,
-        o.paid_at,
-        o.shipped_at,
-        o.exported_at,
-        o.shipping_method,
-        o.shipping_cost,
-        o.pickup_point_code,
-        o.pickup_point_name,
-        o.bundle_discount,
-        o.bundle_name,
-        o.coupon_code,
-        o.coupon_discount,
-        COALESCE(
-          json_agg(
-            json_build_object(
-              'id', oi.id,
-              'productId', oi.product_id,
-              'productName', oi.product_name,
-              'quantity', oi.quantity,
-              'price', oi.price
-            )
-          ) FILTER (WHERE oi.id IS NOT NULL),
-          '[]'
-        ) as items
-      FROM orders o
-      LEFT JOIN order_items oi ON o.id = oi.order_id
-      GROUP BY o.id
-      ORDER BY o.created_at DESC
-    `;
-
-    return NextResponse.json({ orders });
+    if (request.nextUrl.searchParams.get('part') === 'older') {
+      return NextResponse.json({ orders: await olderOrders() });
+    }
+    const [orders, older] = await Promise.all([recentOrders(), countOlderOrders()]);
+    return NextResponse.json({ orders, older });
   } catch (error) {
     console.error('Error fetching orders:', error);
     return NextResponse.json(

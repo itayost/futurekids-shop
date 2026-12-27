@@ -1,11 +1,15 @@
 import { json, request, saveFile } from './api';
-import type { AdminOrder, OrderStatus, ShippingType } from './orders';
+import type { AdminOrder, OrderStatus, RecentOrders, ShippingType } from './orders';
 
 const NONE_CHANGED = 404;
 const NOTHING_TO_EXPORT = 409;
 
-export async function fetchOrders(): Promise<AdminOrder[]> {
-  const { orders } = (await (await request('/api/orders')).json()) as { orders: AdminOrder[] };
+export async function fetchRecentOrders(): Promise<RecentOrders> {
+  return (await (await request('/api/orders')).json()) as RecentOrders;
+}
+
+export async function fetchOlderOrders(): Promise<AdminOrder[]> {
+  const { orders } = (await (await request('/api/orders?part=older')).json()) as { orders: AdminOrder[] };
   return orders;
 }
 

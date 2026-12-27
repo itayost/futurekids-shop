@@ -42,6 +42,9 @@ vi.mock('@/lib/email-campaigns/shop', async (importOriginal) => ({
 }));
 
 import { SENDER_NOT_READY } from '@/lib/email-campaigns/shop';
+const changed = vi.hoisted(() => ({ jobs: [] as string[] }));
+vi.mock('@/lib/cron-work', () => ({ workChanged: (job: string) => changed.jobs.push(job) }));
+
 import { POST } from './route';
 
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
@@ -58,6 +61,7 @@ const content = {
 const valid = { audience: 'all', confirmedCount: 40, revision: 3, dryRun: false };
 
 beforeEach(() => {
+  changed.jobs = [];
   Object.assign(state, {
     admin: true,
     email: { id: 1, status: 'draft', revision: 3, content },
@@ -137,6 +141,7 @@ describe('POST /api/admin/emails/[id]/send', () => {
   it('starts the campaign and answers 201', async () => {
     const res = await POST(post(valid), ctx('1'));
     expect(res.status).toBe(201);
+    expect(changed.jobs).toEqual(['email-campaigns']);
     expect(await res.json()).toEqual({ ok: true });
     expect(state.startCalls).toEqual([{ id: 1, ...valid }]);
   });

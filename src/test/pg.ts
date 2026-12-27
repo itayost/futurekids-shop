@@ -30,7 +30,29 @@ export const EXISTING_TABLES: string[] = [
     last_name  text NOT NULL DEFAULT '',
     phone      text NOT NULL DEFAULT '',
     status     text NOT NULL DEFAULT 'PAID',
-    created_at timestamptz NOT NULL DEFAULT now()
+    created_at timestamptz NOT NULL DEFAULT now(),
+    address text NOT NULL DEFAULT '',
+    city text NOT NULL DEFAULT '',
+    total numeric NOT NULL DEFAULT 0,
+    paid_at timestamptz,
+    shipped_at timestamptz,
+    exported_at timestamptz,
+    shipping_method text,
+    shipping_cost numeric,
+    pickup_point_code text,
+    pickup_point_name text,
+    bundle_discount numeric,
+    bundle_name text,
+    coupon_code text,
+    coupon_discount numeric
+  )`,
+  `CREATE TABLE IF NOT EXISTS order_items (
+    id           text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    order_id     text NOT NULL REFERENCES orders (id),
+    product_id   text NOT NULL,
+    product_name text NOT NULL,
+    quantity     int NOT NULL,
+    price        numeric NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS wa_opt_outs (
     phone        text PRIMARY KEY,
@@ -87,6 +109,7 @@ const TABLES = [
   'wa_opt_outs',
   'club_members',
   'member_carts',
+  'order_items',
   'orders',
 ];
 

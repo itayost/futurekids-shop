@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { postgresCartSequenceRepository } from '@/lib/cart-sequence/repository';
 import { describeError } from '@/lib/cart-sequence/redact';
 import { runCartSequences } from '@/lib/cart-sequence/run';
+import { hasWork, workChanged } from '@/lib/cron-work';
+import { isWhatsAppQuietHours } from '@/lib/quiet-hours';
 import { loadWhatsAppConfig } from '@/lib/whatsapp/config';
 import { WhatsAppClient } from '@/lib/whatsapp/client';
 import { isOptedOutSince } from '@/lib/whatsapp/opt-out-store';
@@ -20,6 +22,16 @@ export async function GET(request: NextRequest) {
 
   const config = loadWhatsAppConfig();
   if (!config) return NextResponse.json({ skipped: 'not-configured' });
+
+  // Outside quiet hours an idle run stops here, before the hub and the database.
+  const now = new Date();
+  const isQuiet = isWhatsAppQuietHours(now);
+  try {
+    if (!isQuiet && !(await hasWork('cart-sequences', now))) return NextResponse.json({ idle: true });
+  } catch (error) {
+    console.error(`WhatsApp cart sequences cron: looking for work failed: ${describeError(error)}`);
+    return NextResponse.json({ error: 'Run failed' }, { status: 500 });
+  }
 
   // Without a token no reminder can go out. Stopping here, before any is
   // picked up, spends none of their attempts while the hub is down.
@@ -45,5 +57,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error(`WhatsApp cart sequences cron error: ${describeError(error)}`);
     return NextResponse.json({ error: 'Run failed' }, { status: 500 });
+  } finally {
+    if (!isQuiet) workChanged('cart-sequences');
   }
 }

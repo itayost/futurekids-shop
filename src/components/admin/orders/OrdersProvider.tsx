@@ -1,15 +1,24 @@
 'use client';
 
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
-import { shippingQueue, type AdminOrder, type OrderFilter, type OrderStatus, type ShippingQueue } from '@/lib/admin/orders';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  countOrders,
+  shippingQueue,
+  withOlder,
+  type AdminOrder,
+  type OrderFilter,
+  type OrderStatus,
+  type ShippingQueue,
+} from '@/lib/admin/orders';
 import {
   deleteOrder,
   downloadChitaFile,
-  fetchOrders,
+  fetchRecentOrders,
   patchOrders,
   type FileRequest,
 } from '@/lib/admin/orders-api';
 import { useLoaded } from '../useLoaded';
+import { useOlderLoad, type OlderState } from './useOlderLoad';
 
 // What the list shows. Kept here and not in the address, so that coming back
 // from an order finds it again and no customer's name lands in a URL.
@@ -26,8 +35,13 @@ export interface Notice {
 }
 
 interface OrdersContextValue {
-  // null until the first load ends.
+  // null until the first load ends. Holds the older orders only once a screen
+  // asked for them with useOlderOrders.
   orders: AdminOrder[] | null;
+  // Of all the orders, the older ones included, loaded or not.
+  counts: Record<OrderFilter, number> | null;
+  older: OlderState;
+  loadOlder: () => Promise<void>;
   queue: ShippingQueue | null;
   // The moment "today" and "yesterday" are counted from.
   now: Date;
@@ -52,28 +66,47 @@ export function useOrders(): OrdersContextValue {
   return value;
 }
 
+// For a screen that has to look at all the orders. Loads the older ones while
+// `isNeeded`, and says how that stands.
+export function useOlderOrders(isNeeded: boolean): OlderState {
+  const { orders, older, loadOlder } = useOrders();
+  const isMissing = isNeeded && orders !== null && older === 'idle';
+  useEffect(() => {
+    if (isMissing) void loadOlder();
+  }, [isMissing, loadOlder]);
+  // Until the effect runs it is about to load.
+  return isMissing ? 'loading' : older;
+}
+
 export function OrdersProvider({ children }: { children: React.ReactNode }) {
-  const { data: orders, now, loadFailed, reload, guarded, show } = useLoaded(fetchOrders);
+  const { data: recent, now, loadFailed, reload, guarded, show } = useLoaded(fetchRecentOrders);
+  const { older: olderOrders, state: older, load: loadOlder, change: changeOlder, drop: dropOlder } = useOlderLoad(recent, guarded);
   const [view, setView] = useState<ListView>({ query: '', filter: null });
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const changeStatus = useCallback(
     async (ids: string[], status: OrderStatus, from?: OrderStatus) => {
       const changed = new Map((await guarded(patchOrders(ids, status, from))).map((order) => [order.id, order]));
-      const loaded = show((current) => current.map((order) => ({ ...order, ...changed.get(order.id) })));
+      const update = (order: AdminOrder) => ({ ...order, ...changed.get(order.id) });
+      changeOlder(update);
+      const loaded = show((current) => ({ ...current, orders: current.orders.map(update) }));
       // Someone else moved an order first: wait, to show where things really stand.
       if (changed.size < ids.length) await loaded;
       return [...changed.keys()];
     },
-    [guarded, show]
+    [guarded, show, changeOlder]
   );
 
   const removeOrder = useCallback(
     async (id: string) => {
       await guarded(deleteOrder(id));
-      void show((current) => current.filter((order) => order.id !== id));
+      dropOlder(id);
+      void show(({ orders, older }) => {
+        const rest = orders.filter((order) => order.id !== id);
+        return rest.length < orders.length ? { orders: rest, older } : { orders, older: { ...older, all: older.all - 1 } };
+      });
     },
-    [guarded, show]
+    [guarded, show, dropOlder]
   );
 
   const downloadFile = useCallback(
@@ -88,10 +121,17 @@ export function OrdersProvider({ children }: { children: React.ReactNode }) {
     [guarded, reload]
   );
 
+  const orders = useMemo(() => recent && withOlder(recent.orders, olderOrders ?? []), [recent, olderOrders]);
+  const counts = useMemo(() => {
+    if (!recent || !orders) return null;
+    const loaded = countOrders(orders);
+    if (olderOrders) return loaded;
+    return { ...loaded, sent: loaded.sent + recent.older.sent, all: loaded.all + recent.older.all };
+  }, [recent, orders, olderOrders]);
   const queue = useMemo(() => orders && shippingQueue(orders), [orders]);
   const value = useMemo(
-    () => ({ orders, queue, now, loadFailed, reload, changeStatus, removeOrder, downloadFile, view, setView, notice, setNotice }),
-    [orders, queue, now, loadFailed, reload, changeStatus, removeOrder, downloadFile, view, notice]
+    () => ({ orders, counts, older, loadOlder, queue, now, loadFailed, reload, changeStatus, removeOrder, downloadFile, view, setView, notice, setNotice }),
+    [orders, counts, older, loadOlder, queue, now, loadFailed, reload, changeStatus, removeOrder, downloadFile, view, notice]
   );
 
   return <OrdersContext value={value}>{children}</OrdersContext>;

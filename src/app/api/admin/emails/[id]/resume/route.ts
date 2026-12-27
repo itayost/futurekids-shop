@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { isAdmin, unauthorized } from '@/lib/admin-auth';
 import { describeError } from '@/lib/cart-sequence/redact';
+import { workChanged } from '@/lib/cron-work';
 import { resumeCampaign } from '@/lib/email-campaigns/campaigns';
 import { parsePositiveId } from '@/lib/wa-marketing/campaign-api';
 
@@ -23,5 +24,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   } catch (e) {
     console.error('Admin email resume error:', describeError(e));
     return error(TEXT.failed, 500);
+  } finally {
+    workChanged('email-campaigns');
   }
 }

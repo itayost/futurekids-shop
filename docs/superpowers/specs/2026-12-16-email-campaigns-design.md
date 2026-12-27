@@ -98,6 +98,7 @@ The postal address is a constant in the code. While it is empty, test sends and 
 A new every-minute cron, `/api/cron/email-drain-campaigns`, protected by `CRON_SECRET` like the others. Its loop follows `src/lib/wa-marketing/drain.ts`, with batches instead of single sends:
 
 - In quiet time it does nothing.
+- With no campaign sending it stops before the database (since 27.12.2026, see "Idle runs" in the WhatsApp automation design).
 - Housekeeping first: rows stuck in `sending` for more than 10 minutes become `unknown` (never resent automatically, so nobody gets it twice); queued people who have since unsubscribed or bounced become `skipped`.
 - It claims up to `EMAIL_CAMPAIGN_BATCH_SIZE` (default 100) queued people in one statement (`FOR UPDATE SKIP LOCKED`), builds one email each and makes one batch call to Resend with an idempotency key for that claim.
 - Success: each person is marked `sent` with their Resend id.

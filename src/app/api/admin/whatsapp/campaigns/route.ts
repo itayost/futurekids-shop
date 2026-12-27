@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { isAdmin, unauthorized } from '@/lib/admin-auth';
 import { describeError } from '@/lib/cart-sequence/redact';
+import { workChanged } from '@/lib/cron-work';
 import { isWhatsAppQuietHours } from '@/lib/quiet-hours';
 import { CAMPAIGN_ERROR, isPositiveSafeInteger } from '@/lib/wa-marketing/campaign-api';
 import {
@@ -117,5 +118,7 @@ export async function POST(request: Request) {
     // The campaign may have been created before this failed.
     console.error('Admin WhatsApp campaign start error:', describeError(e));
     return error(TEXT.unclear, 500);
+  } finally {
+    workChanged('whatsapp-campaigns');
   }
 }

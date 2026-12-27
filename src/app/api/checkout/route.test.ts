@@ -74,6 +74,8 @@ vi.mock('@/lib/rate-limit', () => ({
   },
 }));
 
+const changed = vi.hoisted(() => ({ jobs: [] as string[] }));
+vi.mock('@/lib/cron-work', () => ({ workChanged: (job: string) => changed.jobs.push(job) }));
 vi.mock('@/lib/cart-sequence/repository', () => ({ postgresCartSequenceRepository: {} }));
 
 import { POST } from './route';
@@ -113,6 +115,7 @@ const itemPrices = () =>
 const wroteOrder = () => db.statements.some((s) => s.text.includes('INSERT INTO orders'));
 
 beforeEach(() => {
+  changed.jobs = [];
   deferred.tasks = [];
   db.statements = [];
   db.coupon = null;
@@ -405,6 +408,7 @@ describe('POST /api/checkout WhatsApp reminder consent', () => {
     expect(intake.calls[0].createdAt).toBeInstanceOf(Date);
     expect(Number.isNaN((intake.calls[0].createdAt as Date).getTime())).toBe(false);
     expect(intake.withdrawals).toEqual([]);
+    expect(changed.jobs).toEqual(['cart-sequences']);
   });
 
   it('runs no consent UPDATE and starts nothing when the box is unticked or missing', async () => {
@@ -414,6 +418,7 @@ describe('POST /api/checkout WhatsApp reminder consent', () => {
       expect(consentUpdates()).toHaveLength(0);
     }
     expect(intake.calls).toHaveLength(0);
+    expect(changed.jobs).toEqual([]);
   });
 
   it('returns the payment URL before any reminder work runs', async () => {

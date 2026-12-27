@@ -10,6 +10,15 @@ vi.mock('@/lib/email-campaigns/resend-batch', () => ({ sendBatch: vi.fn(async ()
 const shop = vi.hoisted(() => ({ ready: vi.fn((options: { real: boolean }) => options.real) }));
 vi.mock('@/lib/email-campaigns/shop', () => ({ isSenderReady: shop.ready }));
 
+const work = vi.hoisted(() => ({ waiting: true, asked: [] as string[], changed: [] as string[] }));
+vi.mock('@/lib/cron-work', () => ({
+  hasWork: async (job: string) => {
+    work.asked.push(job);
+    return work.waiting;
+  },
+  workChanged: (job: string) => work.changed.push(job),
+}));
+
 import { GET } from './route';
 import * as resend from '@/lib/email-campaigns/resend-batch';
 
@@ -23,6 +32,7 @@ function request(authorization?: string) {
 
 describe('GET /api/cron/email-drain-campaigns', () => {
   beforeEach(() => {
+    Object.assign(work, { waiting: true, asked: [], changed: [] });
     drain.run.mockReset();
     drain.run.mockResolvedValue(SUMMARY);
     shop.ready.mockClear();
@@ -32,6 +42,7 @@ describe('GET /api/cron/email-drain-campaigns', () => {
   });
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -98,5 +109,30 @@ describe('GET /api/cron/email-drain-campaigns', () => {
     expect(await response.json()).toEqual({ error: 'Run failed' });
     expect(spy).toHaveBeenCalledTimes(1);
     expect(String(spy.mock.calls[0].join(' '))).not.toContain('dana@example.com');
+  });
+
+  it('stops before the loop when nothing waits', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-08T12:00:00+02:00') });
+    work.waiting = false;
+
+    const response = await GET(request(`Bearer ${SECRET}`));
+
+    expect(await response.json()).toEqual({ idle: true });
+    expect(work.asked).toEqual(['email-campaigns']);
+    expect(work.changed).toEqual([]);
+    expect(drain.run).not.toHaveBeenCalled();
+  });
+
+  it('does not look for work in quiet hours', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-11T23:00:00+02:00') });
+    await GET(request(`Bearer ${SECRET}`));
+    expect(work.asked).toEqual([]);
+    expect(work.changed).toEqual([]);
+  });
+
+  it('looks again after a run that did something', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-08T12:00:00+02:00') });
+    await GET(request(`Bearer ${SECRET}`));
+    expect(work.changed).toEqual(['email-campaigns']);
   });
 });

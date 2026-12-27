@@ -37,6 +37,15 @@ vi.mock('@/lib/db', () => ({
   },
 }));
 
+const work = vi.hoisted(() => ({ waiting: true, asked: [] as string[], changed: [] as string[] }));
+vi.mock('@/lib/cron-work', () => ({
+  hasWork: async (job: string) => {
+    work.asked.push(job);
+    return work.waiting;
+  },
+  workChanged: (job: string) => work.changed.push(job),
+}));
+
 import { GET } from './route';
 
 const SECRET = 'test-cron-secret';
@@ -67,6 +76,7 @@ function stubWhatsApp() {
 
 describe('GET /api/cron/wa-drain-campaigns', () => {
   beforeEach(() => {
+    Object.assign(work, { waiting: true, asked: [], changed: [] });
     db.calls = 0;
     db.statements = [];
     db.used = 0;
@@ -218,5 +228,36 @@ describe('GET /api/cron/wa-drain-campaigns', () => {
     expect((await GET(request('Bearer undefined'))).status).toBe(401);
     expect((await GET(request('Bearer '))).status).toBe(401);
     expect(db.calls).toBe(0);
+  });
+
+  it('stops before the database when nothing waits', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-08T12:00:00+02:00') });
+    stubWhatsApp();
+    vi.stubEnv('WHATSAPP_ACCESS_TOKEN', 'test-access-token');
+    work.waiting = false;
+
+    const response = await GET(request(`Bearer ${SECRET}`));
+
+    expect(await response.json()).toEqual({ idle: true });
+    expect(work.asked).toEqual(['whatsapp-campaigns']);
+    expect(work.changed).toEqual([]);
+    expect(db.calls).toBe(0);
+  });
+
+  it('does not look for work in quiet hours', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-11T23:00:00+02:00') });
+    stubWhatsApp();
+    vi.stubEnv('WHATSAPP_ACCESS_TOKEN', 'test-access-token');
+    await GET(request(`Bearer ${SECRET}`));
+    expect(work.asked).toEqual([]);
+    expect(work.changed).toEqual([]);
+  });
+
+  it('looks again after a run that did something', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-08T12:00:00+02:00') });
+    stubWhatsApp();
+    vi.stubEnv('WHATSAPP_ACCESS_TOKEN', 'test-access-token');
+    await GET(request(`Bearer ${SECRET}`));
+    expect(work.changed).toEqual(['whatsapp-campaigns']);
   });
 });

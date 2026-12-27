@@ -8,7 +8,8 @@ import { OrderFacts } from '@/components/admin/orders/OrderFacts';
 import { OrderItems } from '@/components/admin/orders/OrderItems';
 import { OrderMore } from '@/components/admin/orders/OrderMore';
 import { OrderNextStep } from '@/components/admin/orders/OrderNextStep';
-import { useOrders } from '@/components/admin/orders/OrdersProvider';
+import { OlderState } from '@/components/admin/orders/OlderState';
+import { useOlderOrders, useOrders } from '@/components/admin/orders/OrdersProvider';
 import { useAction } from '@/components/admin/useAction';
 import { PageHeader } from '@/components/admin/PageHeader';
 import { ERROR } from '@/components/admin/styles';
@@ -64,19 +65,22 @@ export default function OrderPage() {
   // Holds the title while the list opens.
   const [isDeleted, setIsDeleted] = useState(false);
   const order = orders?.find((candidate) => candidate.id === id);
+  const older = useOlderOrders(!order && !isDeleted);
+  const isMissing = orders !== null && !order && (isDeleted || older === 'ready');
 
   // What the list announced belongs to the list.
   useEffect(() => setNotice(null), [setNotice]);
 
   const missing = isDeleted ? 'ההזמנה נמחקה' : 'ההזמנה לא נמצאה';
-  const title = order ? customerName(order) : orders ? missing : 'הזמנה';
+  const title = order ? customerName(order) : isMissing ? missing : 'הזמנה';
   return (
     <>
       <PageHeader title={title} back={BACK} />
       <div className="mx-auto flex max-w-2xl flex-col gap-[18px] px-4 pt-5 md:px-0">
         <LoadState />
+        {orders && !order && !isDeleted && <OlderState state={older} />}
         {order && <Order order={order} onDeleted={() => setIsDeleted(true)} />}
-        {orders && !order && !isDeleted && <p className="leading-normal">יכול להיות שהיא נמחקה. אפשר לחפש אותה ברשימת ההזמנות לפי שם, מייל או נייד.</p>}
+        {isMissing && !isDeleted && <p className="leading-normal">יכול להיות שהיא נמחקה. אפשר לחפש אותה ברשימת ההזמנות לפי שם, מייל או נייד.</p>}
       </div>
     </>
   );

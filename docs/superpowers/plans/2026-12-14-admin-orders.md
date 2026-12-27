@@ -58,7 +58,7 @@ Types `AdminOrder`, `OrderStatus`, `OrderFilter = 'ready' | 'unpaid' | 'sent' | 
 ### 2. Server (`/api/orders`, `/api/admin/orders/export`, the script)
 
 - `PATCH /api/orders` takes `orderId` or `orderIds` (up to 500) with `status` and an optional `from`; answers the orders it changed, or 404 when it changed none.
-- `GET /api/orders` adds `exported_at` and `shipped_at`.
+- `GET /api/orders` adds `exported_at` and `shipped_at`. Since 27.12.2026 it answers the orders that wait for something and those ordered or sent in the last 30 days, with `older: { all, sent }` for the filter numbers. `?part=older` answers the rest, which the screens load only for a search, an old order, a club member's orders, or the end of a list.
 - `POST /api/admin/orders/export` takes `{ type, again, preorders }`, answers the CSV and stamps exactly the orders in it; 409 when there are none.
 
 ### 3. Frame (`AdminShell`, `AdminLogin`, `AdminHeader`, `AdminMenu`, `HideOnAdmin`)

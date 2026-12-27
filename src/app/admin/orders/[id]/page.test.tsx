@@ -14,9 +14,9 @@ import { anOrder, fakeAdminServer } from '@/components/admin/testing';
 import type { AdminOrder } from '@/lib/admin/orders';
 import OrderPage from './page';
 
-const open = (order: Partial<AdminOrder> = {}, id = 'dana-1') => {
+const open = (order: Partial<AdminOrder> = {}, id = 'dana-1', older: string[] = []) => {
   nav.id = id;
-  const server = fakeAdminServer([anOrder('dana-1', order)]);
+  const server = fakeAdminServer([anOrder('dana-1', order)], { older });
   render(
     <AdminShell>
       <OrderPage />
@@ -131,5 +131,27 @@ describe('the order page', () => {
     open({}, 'nobody');
     expect(await screen.findByRole('heading', { name: 'ההזמנה לא נמצאה' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'להזמנות' }).getAttribute('href')).toBe('/admin');
+  });
+
+  it('opens an older order that the first load leaves out', async () => {
+    open({ status: 'SHIPPED', shipped_at: '2026-01-06T09:00:00.000Z' }, 'dana-1', ['dana-1']);
+    expect(await screen.findByRole('heading', { level: 1, name: 'דנה כהן' })).toBeTruthy();
+    expect(screen.queryByText('ההזמנה לא נמצאה')).toBeNull();
+  });
+
+  it('deletes an older order', async () => {
+    const server = open({ status: 'CANCELLED' }, 'dana-1', ['dana-1']);
+    fireEvent.click(await button(/למחוק את ההזמנה/));
+    fireEvent.click(await button('למחוק לתמיד'));
+    await waitFor(() => expect(server.orders).toEqual([]));
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/admin'));
+  });
+
+  it('puts an older order back in the queue', async () => {
+    const server = open({ status: 'SHIPPED', shipped_at: '2026-01-06T09:00:00.000Z' }, 'dana-1', ['dana-1']);
+    await screen.findByRole('heading', { level: 1, name: 'דנה כהן' });
+    fireEvent.click(await button(/להחזיר/));
+    await waitFor(() => expect(server.orders[0].status).toBe('PAID'));
+    expect(await screen.findByText('שולמה, מחכה לשליחה')).toBeTruthy();
   });
 });

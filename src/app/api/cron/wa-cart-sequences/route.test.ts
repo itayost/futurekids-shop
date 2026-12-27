@@ -19,6 +19,15 @@ vi.mock('@/lib/db', () => ({
   },
 }));
 
+const work = vi.hoisted(() => ({ waiting: true, asked: [] as string[], changed: [] as string[] }));
+vi.mock('@/lib/cron-work', () => ({
+  hasWork: async (job: string) => {
+    work.asked.push(job);
+    return work.waiting;
+  },
+  workChanged: (job: string) => work.changed.push(job),
+}));
+
 import { GET } from './route';
 
 const SECRET = 'test-cron-secret';
@@ -38,6 +47,7 @@ function request(authorization?: string) {
 
 describe('GET /api/cron/wa-cart-sequences', () => {
   beforeEach(() => {
+    Object.assign(work, { waiting: true, asked: [], changed: [] });
     db.calls = 0;
     db.statements = [];
     db.due = [];
@@ -112,6 +122,7 @@ describe('GET /api/cron/wa-cart-sequences', () => {
     vi.stubEnv('WHATSAPP_VERIFY_TOKEN', 'test-verify-token');
     vi.stubEnv('WHATSAPP_CART_TEMPLATE_STEP1', 'step1');
     vi.stubEnv('WHATSAPP_DRY_RUN', 'false');
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-08T12:00:00+02:00') });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"error":"internal error"}', { status: 500 })));
     vi.spyOn(console, 'error').mockImplementation(() => {});
     db.due = [{ id: '1', next_step: 1 }];
@@ -120,5 +131,47 @@ describe('GET /api/cron/wa-cart-sequences', () => {
 
     expect(response.status).toBe(503);
     expect(db.calls).toBe(0);
+  });
+
+  it('stops before the database when nothing waits', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-08T12:00:00+02:00') });
+    vi.stubEnv('WHATSAPP_PHONE_NUMBER_ID', 'test-phone-id');
+    vi.stubEnv('WHATSAPP_ACCESS_TOKEN', 'test-access-token');
+    vi.stubEnv('WHATSAPP_APP_SECRET', 'test-app-secret');
+    vi.stubEnv('WHATSAPP_VERIFY_TOKEN', 'test-verify-token');
+    vi.stubEnv('WHATSAPP_CART_TEMPLATE_STEP1', 'step1');
+    work.waiting = false;
+
+    const response = await GET(request(`Bearer ${SECRET}`));
+
+    expect(await response.json()).toEqual({ idle: true });
+    expect(work.asked).toEqual(['cart-sequences']);
+    expect(work.changed).toEqual([]);
+    expect(db.calls).toBe(0);
+  });
+
+  it('does not look for work in quiet hours', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-11T23:00:00+02:00') });
+    vi.stubEnv('WHATSAPP_PHONE_NUMBER_ID', 'test-phone-id');
+    vi.stubEnv('WHATSAPP_ACCESS_TOKEN', 'test-access-token');
+    vi.stubEnv('WHATSAPP_APP_SECRET', 'test-app-secret');
+    vi.stubEnv('WHATSAPP_VERIFY_TOKEN', 'test-verify-token');
+    vi.stubEnv('WHATSAPP_CART_TEMPLATE_STEP1', 'step1');
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    await GET(request(`Bearer ${SECRET}`));
+    expect(work.asked).toEqual([]);
+    expect(work.changed).toEqual([]);
+  });
+
+  it('looks again after a run that did something', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-08T12:00:00+02:00') });
+    vi.stubEnv('WHATSAPP_PHONE_NUMBER_ID', 'test-phone-id');
+    vi.stubEnv('WHATSAPP_ACCESS_TOKEN', 'test-access-token');
+    vi.stubEnv('WHATSAPP_APP_SECRET', 'test-app-secret');
+    vi.stubEnv('WHATSAPP_VERIFY_TOKEN', 'test-verify-token');
+    vi.stubEnv('WHATSAPP_CART_TEMPLATE_STEP1', 'step1');
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    await GET(request(`Bearer ${SECRET}`));
+    expect(work.changed).toEqual(['cart-sequences']);
   });
 });

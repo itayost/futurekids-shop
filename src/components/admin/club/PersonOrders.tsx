@@ -5,12 +5,14 @@ import { ChevronLeft } from 'lucide-react';
 import { formatMoney, formatWhen, itemsText, statusLabel } from '@/lib/admin/orders-text';
 import { orderPath } from '@/lib/admin/path';
 import { LoadState } from '../orders/LoadState';
-import { useOrders } from '../orders/OrdersProvider';
+import { OlderState } from '../orders/OlderState';
+import { useOlderOrders, useOrders } from '../orders/OrdersProvider';
 import { SHEET } from '../styles';
 
 // Every order that was made with this email, paid or not.
 export function PersonOrders({ email }: { email: string }) {
   const { orders, now } = useOrders();
+  const older = useOlderOrders(true);
   const theirs = orders?.filter((order) => order.email?.trim().toLowerCase() === email);
 
   return (
@@ -19,7 +21,8 @@ export function PersonOrders({ email }: { email: string }) {
         הזמנות
       </h2>
       {!theirs && <LoadState />}
-      {theirs?.length === 0 && <p className="text-[15px]">עוד אין הזמנות עם המייל הזה.</p>}
+      {theirs && <OlderState state={older} />}
+      {theirs?.length === 0 && older === 'ready' && <p className="text-[15px]">עוד אין הזמנות עם המייל הזה.</p>}
       {theirs && theirs.length > 0 && (
         <ul className={SHEET}>
           {theirs.map((order) => (
