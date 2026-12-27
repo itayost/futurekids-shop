@@ -78,7 +78,7 @@ describe('renderCampaignEmail', () => {
     for (const line of [
       'KidCode, ספרי מדע וטכנולוגיה לילדים',
       'kidcode.org.il',
-      'קיבלת את המייל כי הצטרפת למועדון KidCode.',
+      'קיבלת את המייל כי אישרת לקבל עדכונים מ-KidCode.',
       'להסרה מרשימת התפוצה',
     ]) {
       expect(html).toContain(line);

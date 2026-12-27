@@ -11,7 +11,7 @@ const INK = '#545454';
 const CREAM = '#fefce8';
 const PINK = '#ec4899';
 const FONT = 'Arial,Helvetica,sans-serif';
-const REASON_LINE = 'קיבלת את המייל כי הצטרפת למועדון KidCode.';
+const REASON_LINE = 'קיבלת את המייל כי אישרת לקבל עדכונים מ-KidCode.';
 const UNSUBSCRIBE_LABEL = 'להסרה מרשימת התפוצה';
 
 export interface RenderInput {
