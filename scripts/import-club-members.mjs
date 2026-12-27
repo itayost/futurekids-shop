@@ -39,7 +39,8 @@ const TITLE = /^(ד["״']?ר['׳]?|פרופ['׳]?|dr\.?|prof\.?|מר|גב['׳]?)
 const clean = (value) => String(value ?? '').replace(DIRECTION_MARKS, '').trim();
 
 /** Rows of cells. Handles quoted cells, doubled quotes and line breaks inside quotes. */
-export function parseCsv(text) {
+export function parseCsv(file) {
+  const text = file.replace(/^\ufeff/, ''); // Excel's mark would hide an opening quote
   const rows = [];
   let row = [];
   let cell = '';

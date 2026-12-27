@@ -10,6 +10,10 @@ describe('parseCsv', () => {
       ['ד"ר לוי', 'b@x.test'],
     ]);
   });
+
+  it('reads a quoted first cell after the byte order mark that Excel writes', () => {
+    expect(parseCsv('\ufeff"כהן, דנה",a@x.test')).toEqual([['כהן, דנה', 'a@x.test']]);
+  });
 });
 
 describe('firstNameOf', () => {
