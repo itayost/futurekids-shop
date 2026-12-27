@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { isAdmin, unauthorized } from '@/lib/admin-auth';
 import { describeError } from '@/lib/cart-sequence/redact';
+import { workChanged } from '@/lib/cron-work';
 import { CAMPAIGN_ERROR, parsePositiveId } from '@/lib/wa-marketing/campaign-api';
 import { finishCampaign, pauseCampaign, resumeCampaign } from '@/lib/wa-marketing/campaigns';
 import { MANUAL_PAUSE_NOTE } from '@/lib/wa-marketing/message-notes';
@@ -38,5 +39,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   } catch (error) {
     console.error('Admin WhatsApp campaign update error:', describeError(error));
     return NextResponse.json({ error: 'השינוי לא נשמר. אפשר לנסות שוב.' }, { status: 500 });
+  } finally {
+    workChanged('whatsapp-campaigns');
   }
 }

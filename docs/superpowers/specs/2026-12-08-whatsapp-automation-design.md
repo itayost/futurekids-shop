@@ -190,6 +190,18 @@ Phones are stored in E.164 (`+9725XXXXXXXX`).
 - `wa_templates`, `campaigns`, `campaign_recipients`: as in the reference project's
   `src/lib/db/schema.sql`, without the audience tag (see campaigns below).
 
+### Idle runs (all the every-minute crons)
+
+Since 27.12.2026 a run first asks `src/lib/cron-work.ts` whether it has work, and
+stops before the database when it has none. A query a minute kept the database
+awake around the clock and used up its monthly compute, which took the shop down.
+The answer sits in Next's cache: for the reminders, when the next one is due; for
+the campaigns, whether one is sending. Whatever gives a job work calls
+`workChanged(job)`: a checkout that starts a series, a campaign that starts or
+resumes, and every run that did something. New code that does so must call it
+too. The first run of each hour looks in the database anyway, so work whose call
+was missed waits an hour at most.
+
 ### Cart reminder sending (`/api/cron/wa-cart-sequences`, every minute)
 
 Timing, copied from the reference project's `src/lib/cart-sequence/steps.ts`: step 1 at 15

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { isAdmin, unauthorized } from '@/lib/admin-auth';
 import { describeError } from '@/lib/cart-sequence/redact';
+import { workChanged } from '@/lib/cron-work';
 import { startCampaign, whyNotStarted, type StartInput, type StartRefusal } from '@/lib/email-campaigns/campaigns';
 import { loadEmailCampaignConfig } from '@/lib/email-campaigns/config';
 import { emailProblems } from '@/lib/email-campaigns/content';
@@ -80,5 +81,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   } catch (e) {
     console.error('Admin email send error:', describeError(e));
     return error(TEXT.failed, 500);
+  } finally {
+    // Also after an error: the campaign may have started before it.
+    workChanged('email-campaigns');
   }
 }

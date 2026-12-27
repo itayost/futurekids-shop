@@ -9,8 +9,8 @@ import { anOrder, fakeAdminServer } from '@/components/admin/testing';
 import type { AdminOrder } from '@/lib/admin/orders';
 import OrdersPage from './page';
 
-const open = (orders: AdminOrder[]) => {
-  const server = fakeAdminServer(orders);
+const open = (orders: AdminOrder[], older: string[] = []) => {
+  const server = fakeAdminServer(orders, { older });
   render(
     <AdminShell>
       <OrdersPage />
@@ -158,5 +158,52 @@ describe('the orders list', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('ההזמנות לא נטענו');
     fireEvent.click(screen.getByRole('button', { name: 'לנסות שוב' }));
     expect(await screen.findByRole('heading', { name: 'הזמנה אחת לשליחה' })).toBeTruthy();
+  });
+
+  describe('with older orders that the first load leaves out', () => {
+    const search = async (value: string) => fireEvent.change(await screen.findByRole('searchbox'), { target: { value } });
+
+    it('counts them without loading them', async () => {
+      const server = open([dana, sent, { ...sent, id: 'old' }], ['old']);
+      await screen.findByRole('heading', { name: 'הזמנה אחת לשליחה' });
+      expect(filter(/נשלחו/).textContent).toContain('2');
+      expect(filter(/הכול/).textContent).toContain('3');
+      expect(server.olderLoads).toBe(0);
+    });
+
+    it('finds them in a search, loading them once', async () => {
+      const server = open([dana, sent], ['sent']);
+      await search('נועה');
+      expect(screen.queryByText('לא מצאנו הזמנה כזאת')).toBeNull();
+      expect(await screen.findByText('נמצאה הזמנה אחת')).toBeTruthy();
+      await search('אין כזה');
+      expect(screen.getByText('לא מצאנו הזמנה כזאת')).toBeTruthy();
+      await search('נועה מ');
+      expect(server.olderLoads).toBe(1);
+    });
+
+    it('says when a search could not look in them, and tries again', async () => {
+      const server = open([dana, sent], ['sent']);
+      await screen.findByRole('heading', { name: 'הזמנה אחת לשליחה' });
+      server.failNext = { path: '/api/orders', method: 'GET', status: 500 };
+      await search('נועה');
+      expect((await screen.findByRole('alert')).textContent).toContain('ההזמנות הישנות לא נטענו');
+      expect(screen.queryByText('לא מצאנו הזמנה כזאת')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'לנסות שוב' }));
+      expect(await screen.findByText('נמצאה הזמנה אחת')).toBeTruthy();
+    });
+
+    it('loads them when the list runs past the recent ones', async () => {
+      const recent = Array.from({ length: 55 }, (_, i) => ({ ...sent, id: `new${i}` }));
+      const old = Array.from({ length: 10 }, (_, i) => ({ ...sent, id: `old${i}`, created_at: '2026-01-05T09:00:00.000Z', shipped_at: null }));
+      const server = open([...recent, ...old], old.map(({ id }) => id));
+      expect(await screen.findByText('אין הזמנות שמחכות לשליחה')).toBeTruthy();
+      expect(names()).toHaveLength(50);
+      expect(server.olderLoads).toBe(0);
+      fireEvent.click(screen.getByRole('button', { name: 'להציג עוד' }));
+      await waitFor(() => expect(names()).toHaveLength(65));
+      expect(server.olderLoads).toBe(1);
+      expect(screen.queryByRole('button', { name: 'להציג עוד' })).toBeNull();
+    });
   });
 });

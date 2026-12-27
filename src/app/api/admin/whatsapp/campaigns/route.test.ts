@@ -27,6 +27,9 @@ vi.mock('@/lib/wa-marketing/campaigns', async (original) => {
 });
 vi.mock('@/lib/quiet-hours', () => ({ isWhatsAppQuietHours: () => state.quiet }));
 
+const changed = vi.hoisted(() => ({ jobs: [] as string[] }));
+vi.mock('@/lib/cron-work', () => ({ workChanged: (job: string) => changed.jobs.push(job) }));
+
 import { GET, POST } from './route';
 
 const ENV = {
@@ -75,6 +78,7 @@ describe('admin WhatsApp campaigns route', () => {
     state.db = await createTestDb();
   });
   beforeEach(async () => {
+    changed.jobs = [];
     state.admin = true;
     state.quiet = false;
     state.createCalls = 0;
@@ -231,6 +235,7 @@ describe('admin WhatsApp campaigns route', () => {
       fakeMeta();
       const res = await POST(post({ messageId: id, confirmedCount: 3 }));
       expect(res.status).toBe(201);
+      expect(changed.jobs).toEqual(['whatsapp-campaigns']);
       const { id: campaignId } = await res.json();
       const rows = await sql`SELECT status FROM campaigns WHERE id = ${campaignId}`;
       expect(rows[0].status).toBe('sending');

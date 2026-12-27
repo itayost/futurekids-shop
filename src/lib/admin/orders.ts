@@ -39,6 +39,28 @@ export interface AdminOrder {
   items: AdminOrderItem[];
 }
 
+// The orders that GET /api/orders leaves out until they are asked for: how many
+// there are, and how many of them were sent.
+export interface OlderCounts {
+  all: number;
+  sent: number;
+  // Differs once any of them changed, came or went.
+  version: string;
+}
+
+export interface RecentOrders {
+  orders: AdminOrder[];
+  older: OlderCounts;
+}
+
+// One list, newest first. An order in both is shown as the recent load has it.
+export function withOlder(recent: AdminOrder[], older: AdminOrder[]): AdminOrder[] {
+  const known = new Set(recent.map((order) => order.id));
+  return [...recent, ...older.filter((order) => !known.has(order.id))].sort(
+    (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)
+  );
+}
+
 const FILTER_STATUSES: Record<Exclude<OrderFilter, 'all'>, OrderStatus[]> = {
   ready: ['PAID'],
   unpaid: ['PENDING'],

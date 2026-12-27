@@ -13,6 +13,9 @@ vi.mock('@/lib/db', () => ({
   sql: (s: TemplateStringsArray, ...v: unknown[]) => state.db!.sql(s, ...v),
 }));
 
+const changed = vi.hoisted(() => ({ jobs: [] as string[] }));
+vi.mock('@/lib/cron-work', () => ({ workChanged: (job: string) => changed.jobs.push(job) }));
+
 import { PATCH } from './route';
 
 const ENV = {
@@ -43,6 +46,7 @@ describe('admin WhatsApp campaign PATCH route', () => {
     state.db = await createTestDb();
   });
   beforeEach(async () => {
+    changed.jobs = [];
     state.admin = true;
     vi.unstubAllEnvs();
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -100,6 +104,7 @@ describe('admin WhatsApp campaign PATCH route', () => {
     await sql`UPDATE campaigns SET note = 'x' WHERE id = ${id}`;
     const res = await patch(id, { action: 'resume' });
     expect(res.status).toBe(200);
+    expect(changed.jobs).toContain('whatsapp-campaigns');
     const rows = await sql`SELECT status, note FROM campaigns WHERE id = ${id}`;
     expect(rows[0]).toMatchObject({ status: 'sending', note: '' });
   });

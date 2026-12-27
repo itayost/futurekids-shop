@@ -84,7 +84,20 @@ const readBody = (body: RequestInit['body']): Call['body'] => {
 
 export function fakeAdminServer(
   initial: AdminOrder[] = [],
-  { people = [], coupons = [], whatsapp, emails }: { people?: Person[]; coupons?: Coupon[]; whatsapp?: FakeWhatsapp; emails?: FakeEmails } = {}
+  {
+    older = [],
+    people = [],
+    coupons = [],
+    whatsapp,
+    emails,
+  }: {
+    // Ids of orders the first load leaves out, unless they wait for something.
+    older?: string[];
+    people?: Person[];
+    coupons?: Coupon[];
+    whatsapp?: FakeWhatsapp;
+    emails?: FakeEmails;
+  } = {}
 ) {
   const server = {
     orders: initial,
@@ -93,6 +106,9 @@ export function fakeAdminServer(
     signedIn: true,
     password: 'right',
     calls: [] as Call[],
+    olderLoads: 0,
+    // Refuses the load of the older orders for as long as it is set.
+    failOlder: false,
     // Answers this status once for the next matching request.
     failNext: null as { path: string; method: string; status: number } | null,
     // Answers the next load of the orders late, with the orders as they are now.
@@ -105,6 +121,18 @@ export function fakeAdminServer(
       return () => release();
     },
     changes: () => server.calls.filter((call) => call.method !== 'GET' && call.path !== '/api/admin/auth'),
+  };
+
+  const isOlder = (o: AdminOrder) => older.includes(o.id) && o.status !== 'PAID' && o.status !== 'PENDING';
+  const load = (part: string | null) => {
+    const left = server.orders.filter(isOlder);
+    if (part === 'older') {
+      server.olderLoads += 1;
+      if (server.failOlder) return answer(500);
+      return answer(200, { orders: left });
+    }
+    const sent = left.filter((o) => o.status !== 'CANCELLED').length;
+    return answer(200, { orders: server.orders.filter((o) => !isOlder(o)), older: { all: left.length, sent, version: JSON.stringify(left) } });
   };
 
   const patch = ({ orderIds, status, from }: Record<string, unknown>) => {
@@ -188,7 +216,7 @@ export function fakeAdminServer(
       server.orders = server.orders.filter((o) => o.id !== url.searchParams.get('id'));
       return answer(200);
     }
-    return answer(200, { orders: server.orders });
+    return load(url.searchParams.get('part'));
   };
 
   vi.stubGlobal('fetch', async (input: string, init: RequestInit = {}) => {

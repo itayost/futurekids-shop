@@ -14,12 +14,16 @@ vi.mock('@/lib/email-campaigns/campaigns', () => ({
   },
 }));
 
+const changed = vi.hoisted(() => ({ jobs: [] as string[] }));
+vi.mock('@/lib/cron-work', () => ({ workChanged: (job: string) => changed.jobs.push(job) }));
+
 import { POST } from './route';
 
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const req = () => new Request('http://localhost/api/admin/emails/1/resume', { method: 'POST' });
 
 beforeEach(() => {
+  changed.jobs = [];
   Object.assign(state, { admin: true, result: null, fails: false, calls: [] });
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -46,6 +50,7 @@ describe('POST /api/admin/emails/[id]/resume', () => {
     expect(res.status).toBe(200);
     expect(state.calls).toEqual([1]);
     expect(await res.json()).toEqual({ ok: true });
+    expect(changed.jobs).toEqual(['email-campaigns']);
   });
 
   it('answers 500 on a store error', async () => {
