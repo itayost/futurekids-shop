@@ -116,7 +116,7 @@ The button links to `/api/email/click` with the campaign id, the person's addres
 
 ### Unsubscribes
 
-The existing link and page stay as they are (`/api/club/unsubscribe`, which calls `unsubscribeEmailFromClub`). The campaign email adds `c=<campaign id>` to the link; after unsubscribing, the route also sets `unsubscribed_at` on that person's row in that campaign, for the result screen. The campaign id is not signed: a forged one only miscounts.
+The existing link stays (`/api/club/unsubscribe`, which calls `unsubscribeEmailFromClub`). Since 27.12.2026 opening it only asks, with one button: mail security scanners open every link and removed people who never clicked. The button, or the mail app's own unsubscribe button, sends the POST that removes. The campaign email adds `c=<campaign id>` to the link; after unsubscribing, the route also sets `unsubscribed_at` on that person's row in that campaign, for the result screen. The campaign id is not signed: a forged one only miscounts.
 
 ### Bounces and spam complaints
 

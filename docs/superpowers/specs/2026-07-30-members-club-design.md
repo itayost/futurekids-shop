@@ -50,8 +50,9 @@ table-based inline-styled RTL in the brand language.
 
 Stateless HMAC-signed links (`UNSUBSCRIBE_SECRET`, timing-safe verify):
 `?e=<base64url(email)>&t=<hmac>` - no token rows; same format for members
-and one-off reminder recipients. Route upserts `unsubscribed_at` and
-returns a Hebrew RTL confirmation page; POST supports RFC 8058 one-click.
+and one-off reminder recipients. GET shows a Hebrew RTL page with one
+button and changes nothing (mail scanners open links); POST, from that button
+or from RFC 8058 one-click, upserts `unsubscribed_at` and shows that it is done.
 Re-subscribing through the popup clears the flag (explicit re-consent).
 
 ### Signup - `POST /api/club/subscribe`
