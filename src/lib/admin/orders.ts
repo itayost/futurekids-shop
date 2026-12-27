@@ -44,6 +44,8 @@ export interface AdminOrder {
 export interface OlderCounts {
   all: number;
   sent: number;
+  // Differs once any of them changed, came or went.
+  version: string;
 }
 
 export interface RecentOrders {

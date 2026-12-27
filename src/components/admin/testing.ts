@@ -107,6 +107,8 @@ export function fakeAdminServer(
     password: 'right',
     calls: [] as Call[],
     olderLoads: 0,
+    // Refuses the load of the older orders for as long as it is set.
+    failOlder: false,
     // Answers this status once for the next matching request.
     failNext: null as { path: string; method: string; status: number } | null,
     // Answers the next load of the orders late, with the orders as they are now.
@@ -126,10 +128,11 @@ export function fakeAdminServer(
     const left = server.orders.filter(isOlder);
     if (part === 'older') {
       server.olderLoads += 1;
+      if (server.failOlder) return answer(500);
       return answer(200, { orders: left });
     }
     const sent = left.filter((o) => o.status !== 'CANCELLED').length;
-    return answer(200, { orders: server.orders.filter((o) => !isOlder(o)), older: { all: left.length, sent } });
+    return answer(200, { orders: server.orders.filter((o) => !isOlder(o)), older: { all: left.length, sent, version: JSON.stringify(left) } });
   };
 
   const patch = ({ orderIds, status, from }: Record<string, unknown>) => {

@@ -59,10 +59,15 @@ async function readOrders(where: ReturnType<typeof isRecent>): Promise<AdminOrde
 export const recentOrders = () => readOrders(isRecent());
 export const olderOrders = () => readOrders(sql`${isRecent()} IS NOT TRUE`);
 
-/** How many orders recentOrders leaves out, for the numbers on the filters. */
+/**
+ * How many orders recentOrders leaves out, for the numbers on the filters, and
+ * a short mark of what they look like, so a screen that holds them knows when
+ * to read them again. It covers what the admin can change in an order.
+ */
 export async function countOlderOrders(): Promise<OlderCounts> {
   const rows = await sql`
-    SELECT count(*)::int AS "all", count(*) FILTER (WHERE o.status IN ('SHIPPED', 'DELIVERED'))::int AS sent
+    SELECT count(*)::int AS "all", count(*) FILTER (WHERE o.status IN ('SHIPPED', 'DELIVERED'))::int AS sent,
+      md5(COALESCE(string_agg(concat_ws('|', o.id, o.status, o.shipped_at, o.exported_at), ',' ORDER BY o.id), '')) AS version
     FROM orders o WHERE ${isRecent()} IS NOT TRUE`;
-  return { all: Number(rows[0].all), sent: Number(rows[0].sent) };
+  return { all: Number(rows[0].all), sent: Number(rows[0].sent), version: String(rows[0].version) };
 }

@@ -33,7 +33,7 @@ describe('recent and older orders', () => {
 
     expect(ids(await recentOrders())).toEqual(['new-paid', 'new-sent', 'old-sent-now', 'old-unpaid', 'old-paid']);
     expect(ids(await olderOrders())).toEqual(['old-cancelled', 'old-sent', 'old-delivered', 'old-sent-undated']);
-    expect(await countOlderOrders()).toEqual({ all: 4, sent: 3 });
+    expect(await countOlderOrders()).toMatchObject({ all: 4, sent: 3 });
   });
 
   it('brings the items of an order, and an empty list when it has none', async () => {
@@ -48,6 +48,23 @@ describe('recent and older orders', () => {
 
   it('answers zeros for a new shop', async () => {
     expect(await recentOrders()).toEqual([]);
-    expect(await countOlderOrders()).toEqual({ all: 0, sent: 0 });
+    expect(await countOlderOrders()).toMatchObject({ all: 0, sent: 0 });
+  });
+
+  it('gives the older orders another version when one of them changes, and only then', async () => {
+    await add('old-a', 'SHIPPED', 60, 55);
+    await add('old-b', 'SHIPPED', 70, 65);
+    const versions = [(await countOlderOrders()).version];
+    const next = async () => versions.push((await countOlderOrders()).version);
+
+    await add('new', 'PAID', 1);
+    await next();
+    expect(versions[1]).toBe(versions[0]);
+
+    await state.db!.sql`UPDATE orders SET status = 'DELIVERED' WHERE id = 'old-a'`;
+    await next();
+    await state.db!.sql`DELETE FROM orders WHERE id = 'old-b'`;
+    await next();
+    expect(new Set(versions).size).toBe(3);
   });
 });

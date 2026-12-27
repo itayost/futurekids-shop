@@ -147,6 +147,40 @@ describe('the order page', () => {
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/admin'));
   });
 
+  it('follows an older order that changed in another tab', async () => {
+    const server = open({ status: 'SHIPPED', shipped_at: '2026-01-06T09:00:00.000Z' }, 'dana-1', ['dana-1']);
+    await button(/להחזיר/);
+    server.orders = server.orders.map((order) => ({ ...order, status: 'CANCELLED', shipped_at: null }));
+    const later = Date.now() + 2 * 60_000;
+    vi.spyOn(Date, 'now').mockReturnValue(later);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /להחזיר/ })).toBeNull());
+    expect(screen.getByRole('heading', { level: 1, name: 'דנה כהן' })).toBeTruthy();
+    expect(server.olderLoads).toBe(2);
+
+    // Nothing changed since, so coming back again does not load them again.
+    vi.spyOn(Date, 'now').mockReturnValue(later + 2 * 60_000);
+    const loads = () => server.calls.filter(({ method, path }) => method === 'GET' && path === '/api/orders').length;
+    const before = loads();
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(loads()).toBe(before + 1));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(server.olderLoads).toBe(2);
+  });
+
+  it('says so when an older order changed and could not be read again', async () => {
+    const server = open({ status: 'SHIPPED', shipped_at: '2026-01-06T09:00:00.000Z' }, 'dana-1', ['dana-1']);
+    await button(/להחזיר/);
+    server.orders = server.orders.map((order) => ({ ...order, status: 'CANCELLED', shipped_at: null }));
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2 * 60_000);
+    server.failOlder = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect((await screen.findByRole('alert')).textContent).toContain('ההזמנות הישנות לא נטענו');
+    server.failOlder = false;
+    fireEvent.click(await button('לנסות שוב'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'דנה כהן' })).toBeTruthy();
+  });
+
   it('puts an older order back in the queue', async () => {
     const server = open({ status: 'SHIPPED', shipped_at: '2026-01-06T09:00:00.000Z' }, 'dana-1', ['dana-1']);
     await screen.findByRole('heading', { level: 1, name: 'דנה כהן' });
