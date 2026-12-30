@@ -1,7 +1,7 @@
 import Image from 'next/image';
 
 // Outlets & institutions that featured KidCode (assets in public/press-logos/).
-// w and h are the file's real size; the page shows every logo HEIGHT px high.
+// w and h are the file's real size.
 const pressLogos = [
   { src: '/press-logos/themarker.webp', alt: 'דה מרקר', w: 1280, h: 268 },
   { src: '/press-logos/ynet.webp', alt: 'Ynet', w: 960, h: 411 },
@@ -24,9 +24,10 @@ const pressLogos = [
   // Pending identification: green-unknown.webp
 ];
 
-// The tallest a logo is shown. Asking for it at this size, and not at the file's
-// own, keeps the strip's 18 pictures small.
-const HEIGHT = 48;
+// The height each logo is asked for, instead of the file's own, which keeps the
+// strip's 18 pictures small. It is shown 40px high on phones, and next/image
+// serves at most twice what is asked: 120px, sharp on a 3x phone screen.
+const HEIGHT = 60;
 
 export default function LogoMarquee() {
   return (
