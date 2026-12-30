@@ -91,6 +91,8 @@ export default async function ProductPage({ params }: Props) {
                 alt={product.name}
                 width={280}
                 height={400}
+                loading="eager"
+                fetchPriority="high"
                 className="max-h-full max-w-full object-contain rounded-lg"
               />
             </div>

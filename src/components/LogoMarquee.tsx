@@ -1,7 +1,7 @@
 import Image from 'next/image';
 
 // Outlets & institutions that featured KidCode (assets in public/press-logos/).
-// Real intrinsic dimensions so each logo reserves correct width before load.
+// w and h are the file's real size; the page shows every logo HEIGHT px high.
 const pressLogos = [
   { src: '/press-logos/themarker.webp', alt: 'דה מרקר', w: 1280, h: 268 },
   { src: '/press-logos/ynet.webp', alt: 'Ynet', w: 960, h: 411 },
@@ -24,6 +24,10 @@ const pressLogos = [
   // Pending identification: green-unknown.webp
 ];
 
+// The tallest a logo is shown. Asking for it at this size, and not at the file's
+// own, keeps the strip's 18 pictures small.
+const HEIGHT = 48;
+
 export default function LogoMarquee() {
   return (
     <section className="bg-white border-b-4 border-[#545454] py-8 overflow-hidden">
@@ -40,8 +44,8 @@ export default function LogoMarquee() {
               key={idx}
               src={logo.src}
               alt={idx < pressLogos.length ? logo.alt : ''}
-              width={logo.w}
-              height={logo.h}
+              width={Math.round((HEIGHT * logo.w) / logo.h)}
+              height={HEIGHT}
               loading="eager"
               aria-hidden={idx >= pressLogos.length || undefined}
               className="h-10 md:h-12 w-auto object-contain shrink-0"
