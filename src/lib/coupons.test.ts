@@ -221,7 +221,7 @@ describe('coupons during the sale', () => {
     const result = validateCouponForCart(club, lines, during);
     expect(result.valid).toBe(false);
     expect(result.discount).toBe(0);
-    expect(result.message).toContain('במבצע סוף שנה');
+    expect(result.message).toContain('במבצע תחילת שנה');
   });
 
   // Renamed and kept running on 15.12.2026, with no end date for now.

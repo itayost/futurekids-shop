@@ -13,7 +13,7 @@ export function SaleBar() {
       className="when-sale bg-[#facc15] px-3 py-2 text-center leading-snug text-[#3a3a3a] md:px-4 md:py-[11px]"
     >
       <p>
-        <span className="block text-[17px] font-black md:inline md:text-[21px]">
+        <span className="block text-[16px] font-black md:inline md:text-[21px]">
           מבצע {SALE.name}
           <span className="mx-[0.4em]" aria-hidden="true">·</span>
           <span className="sr-only">, </span>

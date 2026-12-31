@@ -25,7 +25,7 @@ describe('isSaleActive', () => {
 
 describe('SALE', () => {
   it('is 15% off', () => expect(SALE.percent).toBe(15));
-  it('is called the end-of-year sale', () => expect(SALE.name).toBe('סוף שנה'));
+  it('is called the start-of-year sale', () => expect(SALE.name).toBe('תחילת שנה'));
 });
 
 describe('salePriceOf', () => {

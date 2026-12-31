@@ -7,7 +7,7 @@ const DURING = Date.parse('2026-11-20T12:00:00+02:00');
 const REGULAR = Date.parse('2026-11-28T12:00:00+02:00');
 // The days of the ended Shopping IL sale, now priced like any other day.
 const SHOPPING_IL = Date.parse('2026-11-04T12:00:00+02:00');
-// The sitewide sale, 15% off from 29.11, renamed the end-of-year sale on 15.12
+// The sitewide sale, 15% off from 29.11, now the start-of-year sale,
 // and kept running. It takes the riddles book from ₪120 to ₪102.
 const SALE_DAY = Date.parse('2026-12-07T12:00:00+02:00');
 const PAST_FIRST_END = Date.parse('2026-12-16T00:00:00+02:00');
