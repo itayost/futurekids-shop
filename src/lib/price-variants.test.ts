@@ -46,11 +46,11 @@ describe('priceVariants for the riddles book', () => {
     }
   });
 
-  // The client's call of 15.12.2026: the sale runs on as the end-of-year sale.
-  it('names the end-of-year sale and strikes ₪120, on past 15.12', () => {
+  // The client's call: the sale runs on, now as the start-of-year sale.
+  it('names the start-of-year sale and strikes ₪120, on past 15.12', () => {
     for (const when of ['2026-12-15T23:59:59+02:00', '2026-12-16T00:00:00+02:00', '2027-06-01T12:00:00+03:00']) {
       const [shown] = shownAt(variants, when);
-      expect(shown).toMatchObject({ key: 'sale', price: 102, was: 120, label: 'מבצע סוף שנה', percent: 15, noCoupons: true });
+      expect(shown).toMatchObject({ key: 'sale', price: 102, was: 120, label: 'מבצע תחילת שנה', percent: 15, noCoupons: true });
     }
   });
 

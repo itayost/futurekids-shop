@@ -55,7 +55,7 @@ describe.each(OFFERS)('%s', (_name, prices, contents) => {
 
   it('names the sale and strikes the regular price during it', () => {
     const [shown] = shownAt(prices, DURING_SALE);
-    expect(shown.tag).toBe('מבצע סוף שנה');
+    expect(shown.tag).toBe('מבצע תחילת שנה');
     expect(shown.was).toBe(priceCart(lines, OUTSIDE_SALE).total);
   });
 });
@@ -63,7 +63,7 @@ describe.each(OFFERS)('%s', (_name, prices, contents) => {
 describe('riddles', () => {
   it('names the sale and strikes ₪120 during it', () => {
     const [shown] = shownAt(productPrices(riddlesBook), DURING_SALE);
-    expect(shown).toMatchObject({ now: 102, was: 120, tag: 'מבצע סוף שנה' });
+    expect(shown).toMatchObject({ now: 102, was: 120, tag: 'מבצע תחילת שנה' });
   });
 
   // The client's prices of 24.12.2026.

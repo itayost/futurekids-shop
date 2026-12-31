@@ -8,9 +8,9 @@ import { activePromo, discountedPrice } from './promo';
 // all take the name from here too. No end date is shown anywhere, at the
 // client's request.
 export const SALE = {
-  // Began as the Hanukkah sale; renamed the end-of-year sale on 15.12.2026,
-  // when the client chose to keep it running.
-  name: 'סוף שנה',
+  // Began as the Hanukkah sale; renamed the end-of-year sale on 15.12.2026
+  // and the start-of-year sale for the new year, as the client chose to keep it running.
+  name: 'תחילת שנה',
   percent: 15,
   // Picks up at midnight Israel time (UTC+2 through December) where Black Friday
   // closed, 29.11.

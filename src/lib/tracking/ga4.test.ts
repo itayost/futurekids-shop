@@ -5,7 +5,7 @@ import { cartEcommerce, lineFor, listEcommerce, toItem } from './ga4';
 
 // A day with no sale and no launch price running: the sale's eve.
 const REGULAR_DAY = Date.parse('2026-11-28T12:00:00+02:00');
-// The sitewide sale, 15% off from 29.11, now the end-of-year sale.
+// The sitewide sale, 15% off from 29.11, now the start-of-year sale.
 const HANUKKAH = Date.parse('2026-12-07T12:00:00+02:00');
 
 describe('lineFor', () => {
